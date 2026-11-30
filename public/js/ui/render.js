@@ -386,11 +386,11 @@ export function initRenderer(controller) {
     if (voiceAiBadge) {
       if (voiceInfo.geminiConfigured && !voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p1';
-        voiceAiBadge.textContent = `Gemini (${voiceInfo.model}) + محلل سريع`;
+        voiceAiBadge.textContent = `Gemini Live (${voiceInfo.liveModel || 'gemini-3.8-live'}) + مصري`;
         if (voiceAiHint) {
           voiceAiHint.textContent = voiceInfo.lastError
             ? `آخر تنبيه (${voiceInfo.lastFallbackReason || 'error'}): ${voiceInfo.lastError}`
-            : `متصل وجاهز (${voiceInfo.model} • ${voiceInfo.ttsModel || 'TTS'})`;
+            : `متصل وجاهز • النص: ${voiceInfo.model} • الصوت: ${voiceInfo.voice || 'ar-eg-assistant-3'} • المباشر: ${voiceInfo.liveModel || 'gemini-3.8-live'}`;
         }
       } else if (voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p3';

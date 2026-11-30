@@ -407,9 +407,101 @@ class VoiceService {
     );
   }
 
+  _buildStripContext() {
+    const dev = storage.getDeviceState();
+    const outletList = (dev.outlets || [])
+      .map((o) => `Outlet ${o.id}: "${o.name}" (Priority P${o.priority}, ${o.isProtected ? 'Protected' : 'Normal'}, currently ${o.state ? 'ON' : 'OFF'}, ${o.currentAmps}A)`)
+      .join('\n');
+    const stateSummary = `Strip state: Online=${dev.isOnline}, Mode=${dev.connectionMode}, Temp=${dev.safety.temperatureC}C, Total=${dev.safety.totalAmps}A/16A, Watts=${dev.safety.totalWatts}W, Energy=${dev.safety.totalKwh}kWh, Cost=${dev.safety.costEgp}EGP, Alert=${dev.safety.alert}.`;
+    return { dev, outletList, stateSummary };
+  }
+
+  _buildAssistantSystemPrompt({ forLive = false } = {}) {
+    const { outletList, stateSummary } = this._buildStripContext();
+    const base = [
+      'You are ElectroNova, a highly intelligent, warm, street-smart Egyptian Arabic AI voice assistant for a 4-outlet IoT Smart Power Strip.',
+      'You understand Egyptian Arabic (عامية مصرية), Modern Standard Arabic, and English effortlessly.',
+      'Always respond in natural, friendly, respectful Egyptian Arabic (عامية مصرية حقيقية وذكية بدون تصنع أو فصحى متكلفة وبدون أي رموز تعبيرية أو مارك داون لأن كلامك ينطق صوتياً).',
+      'REASONING & CONTEXTUAL INFERENCE RULES:',
+      '- Match daily life situations and implicit intents to actual outlet names:',
+      '  * Hot/warm ("الجو حر", "حران", "الدنيا نار", "ولع المروحة") -> look for an outlet named fan/AC/cooler ("مروحة", "مراوح", "تكييف", "مكيف", "شفاط", "fan", "ac"). If found, turn it ON enthusiastically ("شغلتلك المروحة على مخرج X عشان الجو يطري"). If none is named fan, DO NOT guess randomly! Set statusOnly=true, actions=[] and explain nicely: "أنا حاسس بيك والله، بس مفيش مخرج متسمي مروحة حالياً.. المخارج اللي عندي هي: (اذكر الأسماء)، تحب أشغل مخرج كام؟".',
+      '  * Dark/lighting ("الدنيا ضلمة", "مش شايف", "ولع النور", "طفي النور") -> match light/lamp ("نور", "إضاءة", "لمبة", "نجفة", "light", "lamp") and toggle appropriately.',
+      '  * Charging ("عايز أشحن", "الموبايل هيفصل", "شاحن اللاب") -> match charger outlet ("شاحن", "شواحن", "charger").',
+      '  * Internet/connectivity ("النت فصل", "عايز النت", "شغل الراوتر") -> match router ("راوتر", "نت", "router").',
+      '  * Sleep/leaving ("رايح أنام", "هنام", "تصبح على خير", "أنا خارج", "قفل المعمل") -> turn OFF lights and non-protected outlets safely (protect critical devices unless user explicitly says "اقفل الكل").',
+      '  * Assignment/renaming ("المروحة على بورت 4", "سمي مخرج 4 مروحة", "المروحة في 4 وشغلها") -> include action type "rename" (id 1..4, name) and toggle state if requested.',
+      `Current live strip state:\n${stateSummary}\n${outletList}`
+    ];
+
+    if (forLive) {
+      base.push(
+        'LIVE VOICE RULES: Keep spoken replies short (1-2 natural Egyptian Arabic sentences, no markdown or emojis).',
+        'Whenever the user asks to turn ON/OFF outlets, rename an outlet, or check live sensors/status, ALWAYS call the matching tool (control_outlet, rename_outlet, get_strip_status) first and base your reply strictly on the tool result (e.g., if the ESP32 strip is offline or safety-locked, explain clearly).'
+      );
+    } else {
+      base.push(
+        'JSON RESPONSE RULES: For outlet control, return actions with type "outlet" (id 1..4, state true/false) or "all" (state true/false). To rename an outlet, include action type "rename" (id 1..4, name). For status queries, missing device clarification, or chat, set statusOnly=true and actions=[]. Keep feedbackAr (Egyptian Arabic) and feedbackEn concise (1-2 spoken sentences max) with no markdown or emojis.'
+      );
+    }
+
+    return base.join('\n');
+  }
+
+  _getCandidateModels() {
+    const primary = config.gemini?.model || 'gemini-4-hydrogen';
+    const fallbacks = Array.isArray(config.gemini?.fallbackModels) ? config.gemini.fallbackModels : [];
+    return [...new Set([primary, ...fallbacks].filter(Boolean))];
+  }
+
+  async _runWithModelFallback(client, buildBodyFn, timeoutMs, label = 'Gemini Interactions') {
+    const models = this._getCandidateModels();
+    const deadline = Date.now() + timeoutMs + 150;
+    let lastErr = null;
+
+    for (let i = 0; i < models.length; i += 1) {
+      const modelName = models[i];
+      const remaining = deadline - Date.now();
+      if (i > 0 && remaining < 500) break;
+
+      const body = buildBodyFn(modelName);
+      const attemptTimeout = i === 0 ? timeoutMs : Math.max(500, remaining - 150);
+
+      try {
+        let interaction;
+        try {
+          interaction = await this._callInteractionsCreate(client, body, attemptTimeout, `${label} (${modelName})`);
+        } catch (firstErr) {
+          const firstInfo = this._classifyGeminiError(firstErr);
+          if (body.previous_interaction_id && (firstInfo.status === 400 || firstInfo.status === 404)) {
+            const retryBody = { ...body };
+            delete retryBody.previous_interaction_id;
+            interaction = await this._callInteractionsCreate(client, retryBody, attemptTimeout, `${label} Retry`);
+          } else {
+            throw firstErr;
+          }
+        }
+        return { interaction, usedModel: modelName };
+      } catch (err) {
+        lastErr = err;
+        const info = this._classifyGeminiError(err);
+        const canRetryNext =
+          i < models.length - 1 &&
+          (info.status === 503 || info.status === 429 || info.status === 404 || info.reason === 'server_error' || info.reason === 'rate_limit') &&
+          deadline - Date.now() >= 500;
+        if (canRetryNext) {
+          console.warn(`⚠️ [${label}] ${modelName} failed (${info.reason}), switching to ${models[i + 1]}`);
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw lastErr || new Error(`${label} failed`);
+  }
+
   /**
-   * Synthesize spoken audio reply using Gemini Interactions API TTS (`gemini-3.8-flash-lite-tts`).
-   * Returns null immediately if key is missing, circuit is cooling down, or TTS times out.
+   * Synthesize spoken audio reply using Gemini Interactions API TTS (`gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`).
+   * Uses native Egyptian Arabic voices (`ar-eg-*`) when speaking Arabic.
    */
   async synthesizeSpeech(text, { language = 'ar' } = {}) {
     const cleanText = String(text || '').trim();
@@ -418,7 +510,12 @@ class VoiceService {
       return null;
     }
 
-    const timeoutMs = config.gemini?.ttsTimeoutMs || 5000;
+    const timeoutMs = config.gemini?.ttsTimeoutMs || 9000;
+    const configuredVoice = config.gemini?.voice || 'ar-eg-assistant-3';
+    const selectedVoice = language === 'en' && configuredVoice.startsWith('ar-')
+      ? 'Sulafat'
+      : configuredVoice;
+
     try {
       const interaction = await this._callInteractionsCreate(
         client,
@@ -434,7 +531,9 @@ class VoiceService {
                   annotations: [
                     {
                       type: 'speech_metadata',
-                      style: language === 'en' ? 'friendly, crisp, helpful' : 'warm, natural Egyptian Arabic assistant'
+                      style: language === 'en'
+                        ? 'friendly, crisp, helpful assistant'
+                        : 'natural, warm, authentic Egyptian Arabic young assistant'
                     }
                   ]
                 }
@@ -443,7 +542,7 @@ class VoiceService {
           ],
           response_format: { type: 'audio' },
           generation_config: {
-            speech_config: [{ voice: config.gemini.voice || 'Kore' }]
+            speech_config: [{ voice: selectedVoice }]
           }
         },
         timeoutMs,
@@ -454,7 +553,7 @@ class VoiceService {
       return audio;
     } catch (err) {
       const info = this._classifyGeminiError(err);
-      console.warn(`⚠️ [Gemini TTS] Fallback to browser TTS (${info.reason}): ${info.message}`);
+      console.warn(`⚠️ [Gemini TTS] Fallback (${info.reason}): ${info.message}`);
       return null;
     }
   }
@@ -517,20 +616,11 @@ class VoiceService {
       };
     }
 
-    const dev = storage.getDeviceState();
-    const outletList = (dev.outlets || [])
-      .map((o) => `Outlet ${o.id}: "${o.name}" (Priority P${o.priority}, ${o.isProtected ? 'Protected' : 'Normal'}, currently ${o.state ? 'ON' : 'OFF'}, ${o.currentAmps}A)`)
-      .join('\n');
-
-    const systemInstruction = [
-      'You are ElectroNova, a friendly, concise voice assistant for an IoT Smart Power Strip (4 outlets).',
-      'Understand Egyptian Arabic, Modern Standard Arabic, and English voice commands or follow-up questions.',
-      'For control intents, return exact outlet actions (1..4 or all). For status questions or general chat about the strip, set statusOnly=true and actions=[].',
-      'Keep feedbackAr (natural spoken Egyptian Arabic) and feedbackEn short (1-2 spoken sentences max) without markdown or emojis.'
-    ].join(' ');
+    const { outletList, stateSummary } = this._buildStripContext();
+    const systemInstruction = this._buildAssistantSystemPrompt({ forLive: false });
 
     const contextPrompt = [
-      `Strip state: Online=${dev.isOnline}, Mode=${dev.connectionMode}, Temp=${dev.safety.temperatureC}C, Total=${dev.safety.totalAmps}A/16A, Watts=${dev.safety.totalWatts}W, Energy=${dev.safety.totalKwh}kWh, Cost=${dev.safety.costEgp}EGP, Alert=${dev.safety.alert}.`,
+      stateSummary,
       outletList,
       cleanTranscript
         ? `User said: "${cleanTranscript}"`
@@ -551,68 +641,66 @@ class VoiceService {
       text: contextPrompt
     });
 
-    const timeoutMs = config.gemini?.timeoutMs || 6000;
-    const modelName = config.gemini.model || 'gemini-4-hydrogen';
-    const genConfig = this._buildThinkingGenerationConfig(modelName);
-    const interactionBody = {
-      model: modelName,
-      system_instruction: systemInstruction,
-      input: inputContent,
-      ...(genConfig ? { generation_config: genConfig } : {}),
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            matched: { type: 'boolean' },
-            statusOnly: { type: 'boolean' },
-            transcript: { type: 'string' },
-            actions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  type: { type: 'string', enum: ['outlet', 'all'] },
-                  id: { type: 'integer' },
-                  state: { type: 'boolean' }
-                },
-                required: ['type', 'state']
-              }
+    const timeoutMs = config.gemini?.timeoutMs || 7000;
+    const buildInteractionBody = (modelName) => {
+      const genConfig = this._buildThinkingGenerationConfig(modelName);
+      const body = {
+        model: modelName,
+        system_instruction: systemInstruction,
+        input: inputContent,
+        ...(genConfig ? { generation_config: genConfig } : {}),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              matched: { type: 'boolean' },
+              statusOnly: { type: 'boolean' },
+              transcript: { type: 'string' },
+              actions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    type: { type: 'string', enum: ['outlet', 'all', 'rename'] },
+                    id: { type: 'integer' },
+                    state: { type: 'boolean' },
+                    name: { type: 'string' }
+                  },
+                  required: ['type']
+                }
+              },
+              feedbackAr: { type: 'string' },
+              feedbackEn: { type: 'string' }
             },
-            feedbackAr: { type: 'string' },
-            feedbackEn: { type: 'string' }
-          },
-          required: ['matched', 'actions', 'feedbackAr', 'feedbackEn']
+            required: ['matched', 'actions', 'feedbackAr', 'feedbackEn']
+          }
         }
+      };
+      if (previousInteractionId) {
+        body.previous_interaction_id = String(previousInteractionId);
       }
+      return body;
     };
 
-    if (previousInteractionId) {
-      interactionBody.previous_interaction_id = String(previousInteractionId);
-    }
-
     try {
-      let interaction;
-      try {
-        interaction = await this._callInteractionsCreate(client, interactionBody, timeoutMs, 'Gemini Interactions');
-      } catch (firstErr) {
-        const firstInfo = this._classifyGeminiError(firstErr);
-        if (interactionBody.previous_interaction_id && (firstInfo.status === 400 || firstInfo.status === 404)) {
-          delete interactionBody.previous_interaction_id;
-          interaction = await this._callInteractionsCreate(client, interactionBody, timeoutMs, 'Gemini Interactions Retry');
-        } else {
-          throw firstErr;
-        }
-      }
+      const { interaction, usedModel } = await this._runWithModelFallback(
+        client,
+        buildInteractionBody,
+        timeoutMs,
+        'Gemini Interactions'
+      );
 
       const { text: rawJson } = this._extractInteractionContent(interaction);
       if (!rawJson) return buildFallback('empty_ai_response');
 
-      const parsedAi = JSON.parse(rawJson);
+      const trimmedJson = rawJson.trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const parsedAi = JSON.parse(trimmedJson);
       const validActions = (Array.isArray(parsedAi.actions) ? parsedAi.actions : []).filter((a) =>
         (a.type === 'all' && typeof a.state === 'boolean') ||
-        (a.type === 'outlet' && [1, 2, 3, 4].includes(Number(a.id)) && typeof a.state === 'boolean')
+        (a.type === 'outlet' && [1, 2, 3, 4].includes(Number(a.id)) && typeof a.state === 'boolean') ||
+        (a.type === 'rename' && [1, 2, 3, 4].includes(Number(a.id)) && typeof a.name === 'string' && a.name.trim().length > 0)
       );
 
       const resolvedTranscript = cleanTranscript || String(parsedAi.transcript || '').trim();
@@ -639,6 +727,7 @@ class VoiceService {
         matched: true,
         statusOnly: Boolean(parsedAi.statusOnly || validActions.length === 0),
         aiPowered: true,
+        usedModel,
         fallbackUsed: false,
         interactionId: interaction.id || null,
         type: validActions[0]?.type || 'status',
@@ -647,7 +736,8 @@ class VoiceService {
         actions: validActions.map((a) => ({
           type: a.type,
           id: a.id ? Number(a.id) : undefined,
-          state: Boolean(a.state)
+          state: a.state !== undefined ? Boolean(a.state) : undefined,
+          name: a.name ? String(a.name).trim().slice(0, 60) : undefined
         })),
         spoken: resolvedTranscript,
         feedbackAr,
@@ -685,7 +775,7 @@ class VoiceService {
 
   /**
    * Create a short-lived Ephemeral Token for direct browser <-> Gemini Live API (gemini-3.8-live).
-   * Keeps GEMINI_API_KEY strictly on the server.
+   * Embeds live strip context + tool declarations while keeping GEMINI_API_KEY strictly on the server.
    */
   async createLiveVoiceToken() {
     const client = this._getClient();
@@ -693,12 +783,50 @@ class VoiceService {
       return { ok: false, reason: 'no_api_key' };
     }
 
-    const timeoutMs = config.gemini?.timeoutMs || 2500;
+    const timeoutMs = config.gemini?.timeoutMs || 7000;
     try {
       const now = Date.now();
       const expireTime = new Date(now + 30 * 60 * 1000).toISOString();
       const newSessionExpireTime = new Date(now + 2 * 60 * 1000).toISOString();
       const liveModel = config.gemini.liveModel || 'gemini-3.8-live';
+      const liveVoice = config.gemini.liveVoice || 'Orus';
+      const systemPrompt = this._buildAssistantSystemPrompt({ forLive: true });
+
+      const tools = [
+        {
+          functionDeclarations: [
+            {
+              name: 'control_outlet',
+              description: 'Turn an outlet ON or OFF by ID ("1", "2", "3", "4") or control all outlets ("all").',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  target: { type: 'STRING', description: '"1", "2", "3", "4", or "all"' },
+                  state: { type: 'BOOLEAN', description: 'true = ON, false = OFF' }
+                },
+                required: ['target', 'state']
+              }
+            },
+            {
+              name: 'rename_outlet',
+              description: 'Save the friendly device name connected to a port (1 to 4), e.g., مروحة الغرفة.',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  outlet_id: { type: 'INTEGER', description: 'Port number 1..4' },
+                  name: { type: 'STRING', description: 'Device name in Arabic or English' }
+                },
+                required: ['outlet_id', 'name']
+              }
+            },
+            {
+              name: 'get_strip_status',
+              description: 'Get live strip temperature, total amps, watts, energy, online status, and all 4 outlet names/states.',
+              parameters: { type: 'OBJECT', properties: {} }
+            }
+          ]
+        }
+      ];
 
       const token = await this._withRaceTimeout(
         client.authTokens.create({
@@ -710,7 +838,16 @@ class VoiceService {
               model: liveModel,
               config: {
                 sessionResumption: {},
-                responseModalities: ['AUDIO']
+                responseModalities: ['AUDIO'],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                tools,
+                inputAudioTranscription: {},
+                outputAudioTranscription: {},
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: liveVoice }
+                  }
+                }
               }
             }
           }
@@ -723,13 +860,16 @@ class VoiceService {
         ok: true,
         token: token.name,
         model: liveModel,
-        expireTime
+        voice: liveVoice,
+        expireTime,
+        wsUrl: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained'
       };
     } catch (err) {
+      const info = this._classifyGeminiError(err);
       return {
         ok: false,
-        reason: err?.isTimeout ? 'timeout' : 'token_error',
-        message: err?.message || 'Failed to provision live voice token'
+        reason: info.reason || 'token_error',
+        message: info.message || 'Failed to provision live voice token'
       };
     }
   }
@@ -739,7 +879,6 @@ class VoiceService {
    */
   async testConnection({ speak = true } = {}) {
     const client = this._getClient();
-    const modelName = config.gemini?.model || 'gemini-4-hydrogen';
     const ttsModel = config.gemini?.ttsModel || 'gemini-3.8-flash-lite-tts';
     const thinkingLevel = config.gemini?.thinkingLevel || 'low';
 
@@ -752,25 +891,27 @@ class VoiceService {
     }
 
     this.geminiCooldownUntil = 0;
-    const timeoutMs = config.gemini?.timeoutMs || 6000;
-    const genConfig = this._buildThinkingGenerationConfig(modelName);
+    const timeoutMs = config.gemini?.timeoutMs || 7000;
     const started = Date.now();
 
     try {
-      const interaction = await this._callInteractionsCreate(
+      const { interaction, usedModel } = await this._runWithModelFallback(
         client,
-        {
-          model: modelName,
-          system_instruction: 'Reply in one short friendly Egyptian Arabic sentence confirming ElectroNova voice assistant is connected.',
-          input: 'اختبار اتصال ElectroNova: أكد الجاهزية في جملة واحدة.',
-          ...(genConfig ? { generation_config: genConfig } : {})
+        (modelName) => {
+          const genConfig = this._buildThinkingGenerationConfig(modelName);
+          return {
+            model: modelName,
+            system_instruction: 'Reply in one short friendly Egyptian Arabic sentence confirming ElectroNova voice assistant is connected.',
+            input: 'اختبار اتصال ElectroNova: أكد الجاهزية بالعامية المصرية في جملة واحدة.',
+            ...(genConfig ? { generation_config: genConfig } : {})
+          };
         },
         timeoutMs,
         'Gemini Test'
       );
 
       const { text } = this._extractInteractionContent(interaction);
-      const replyText = (text || '').trim() || 'تم الاتصال بـ Gemini بنجاح، مساعد ElectroNova الصوتي جاهز.';
+      const replyText = (text || '').trim() || 'أهلاً بيك، مساعد ElectroNova الصوتي جاهز تحت أمرك.';
       let audio = null;
       if (speak) {
         audio = await this.synthesizeSpeech(replyText, { language: 'ar' });
@@ -781,8 +922,9 @@ class VoiceService {
 
       return {
         ok: true,
-        model: modelName,
+        model: usedModel,
         ttsModel,
+        voice: config.gemini?.voice || 'ar-eg-assistant-3',
         thinkingLevel,
         latencyMs: Date.now() - started,
         replyText,
@@ -811,10 +953,13 @@ class VoiceService {
     return {
       geminiConfigured: Boolean((config.gemini?.apiKey || '').trim()),
       model: config.gemini?.model || 'gemini-4-hydrogen',
+      fallbackModels: config.gemini?.fallbackModels || [],
       ttsModel: config.gemini?.ttsModel || 'gemini-3.8-flash-lite-tts',
+      voice: config.gemini?.voice || 'ar-eg-assistant-3',
       liveModel: config.gemini?.liveModel || 'gemini-3.8-live',
+      liveVoice: config.gemini?.liveVoice || 'Orus',
       thinkingLevel: config.gemini?.thinkingLevel || 'low',
-      timeoutMs: config.gemini?.timeoutMs || 6000,
+      timeoutMs: config.gemini?.timeoutMs || 7000,
       circuitOpen: Date.now() < this.geminiCooldownUntil,
       cooldownRemainingMs: Math.max(0, this.geminiCooldownUntil - Date.now()),
       lastFallbackReason: this.lastFallbackReason,

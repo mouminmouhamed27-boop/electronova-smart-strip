@@ -9,7 +9,8 @@ import { evaluateCommandSafety, isDeviceReady } from './safety.js';
 import { parseCommand } from '../voice/parser.js';
 import { createVoiceEngine, isSpeechSupported } from '../voice/engine.js';
 import { createVoiceRouter } from '../voice/router.js';
-import { playSpokenReply, stopSpeaking } from '../voice/speechOut.js';
+import { playSpokenReply, stopSpeaking, isSpeaking } from '../voice/speechOut.js';
+import { createLiveVoiceClient } from '../voice/liveClient.js';
 import { loadConfig, saveConfig, resetConfig } from '../config.js';
 import { STRINGS } from '../strings.js';
 import { playConfirmBeep, playErrorBeep } from '../voice/beep.js';
@@ -595,7 +596,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   let wantListening = false;
   let pausedForSpeech = false;
+  let speechResumeTimer = null;
   let voiceEngine = null;
+  let liveSession = null;
   let mediaRecorder = null;
   let mediaStream = null;
   let audioChunks = [];
@@ -633,10 +636,14 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const bar = store.getState().assistantBar;
     if (!bar.voiceReplyEnabled || !text) return;
 
+    clearTimeout(speechResumeTimer);
     const shouldResumeMic = wantListening && voiceEngine;
-    if (shouldResumeMic) {
-      pausedForSpeech = true;
-      try { voiceEngine.stop(); } catch (_) {}
+    pausedForSpeech = true;
+    if (voiceEngine) {
+      try {
+        if (typeof voiceEngine.setMuted === 'function') voiceEngine.setMuted(true);
+        voiceEngine.stop();
+      } catch (_) {}
     }
 
     playSpokenReply({
@@ -644,16 +651,23 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       mimeType,
       text,
       lang: bar.lang || 'ar-EG',
+      allowBrowserTts: Boolean(config.browserTtsFallback),
       onStart() {
-        patchAssistantBar({ speaking: true });
+        patchAssistantBar({ speaking: true, statusMode: 'working' });
       },
       onEnd() {
         patchAssistantBar({ speaking: false });
-        if (pausedForSpeech) {
+        if (shouldResumeMic && wantListening && voiceEngine) {
+          clearTimeout(speechResumeTimer);
+          speechResumeTimer = setTimeout(() => {
+            pausedForSpeech = false;
+            if (wantListening && voiceEngine) {
+              if (typeof voiceEngine.setMuted === 'function') voiceEngine.setMuted(false);
+              try { voiceEngine.start(); } catch (_) {}
+            }
+          }, 450);
+        } else {
           pausedForSpeech = false;
-          if (wantListening && voiceEngine) {
-            try { voiceEngine.start(); } catch (_) {}
-          }
         }
       }
     });
@@ -667,6 +681,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const voiceRouter = createVoiceRouter({
       getMode: () => config.voiceMode || 'instant',
       onTranscript(txt, isFinal) {
+        if (pausedForSpeech || isSpeaking()) return;
         if (!isFinal) {
           handledByRouterInTurn = false;
           patchAssistantBar({ statusText: `🎙️ ${txt}`, statusMode: 'listening' });
@@ -674,6 +689,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         }
         // On final transcript: if deterministic router didn't already fire, send to conversational AI / status analyzer
         queueMicrotask(() => {
+          if (pausedForSpeech || isSpeaking()) return;
           if (!handledByRouterInTurn) {
             executeSmartCommand(txt, { conversational: true });
           }
@@ -681,6 +697,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         });
       },
       async onExecute(actions, heard) {
+        if (pausedForSpeech || isSpeaking()) return;
         handledByRouterInTurn = true;
         let okCount = 0;
         let lastErr = '';
@@ -796,12 +813,146 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
   }
 
+  async function startLiveVoiceSession(preUnlockedOutputCtx) {
+    let liveUserText = '';
+    let liveModelText = '';
+
+    patchAssistantBar({
+      listening: true,
+      speaking: false,
+      statusText: '🤖 جاري توصيل Gemini Live (صوت مصري مباشر)...',
+      statusMode: 'working'
+    });
+
+    try {
+      const tokRes = await transport.createLiveVoiceToken();
+      if (!tokRes?.token) {
+        throw new Error(tokRes?.message || 'تعذر الحصول على جلسة الصوت المباشر');
+      }
+
+      const client = createLiveVoiceClient({
+        token: tokRes.token,
+        model: tokRes.model || 'gemini-3.8-live',
+        wsUrl: tokRes.wsUrl,
+        outputAudioCtx: preUnlockedOutputCtx,
+        mutedOutput: store.getState().assistantBar?.voiceReplyEnabled === false,
+        onState(st) {
+          const next = {};
+          if (st.listening !== undefined) next.listening = Boolean(st.listening);
+          if (st.speaking !== undefined) next.speaking = Boolean(st.speaking);
+          if (st.connected && st.listening && !st.speaking) {
+            next.statusText = '🎙️ Gemini Live متصل — اتكلم بالعامية المصرية مباشرة';
+            next.statusMode = 'listening';
+          }
+          patchAssistantBar(next);
+        },
+        onTranscript(role, chunk) {
+          if (role === 'user') {
+            liveModelText = '';
+            liveUserText = `${liveUserText}${chunk}`.trim();
+            patchAssistantBar({ statusText: `🎙️ ${liveUserText}`, statusMode: 'listening' });
+          } else if (role === 'model') {
+            liveUserText = '';
+            liveModelText = `${liveModelText}${chunk}`.trim();
+            patchAssistantBar({ statusText: `🤖 Gemini: ${liveModelText}`, statusMode: 'ok' });
+          }
+        },
+        async onToolCall({ name, args }) {
+          const result = await transport.executeLiveVoiceAction(name, args);
+          if (result?.deviceState) {
+            handleTelemetryPayload(result.deviceState, true);
+          }
+          if (name === 'control_outlet') {
+            const label = args?.target === 'all' ? 'كل المخارج' : `مخرج ${args?.target}`;
+            const verb = args?.state ? 'تشغيل' : 'فصل';
+            addLog(`🤖 Gemini Live: ${verb} ${label}`, result?.ok ? 'ok' : 'bad');
+            if (result?.ok) onToast?.(`🤖 تم ${verb} ${label}`, 'ok');
+          } else if (name === 'rename_outlet' && result?.ok) {
+            addLog(`🤖 Gemini Live: تسمية مخرج ${args?.outlet_id} ⬅ ${args?.name}`, 'ok');
+            onToast?.(`✏️ تم حفظ اسم مخرج ${args?.outlet_id}: ${args?.name}`, 'ok');
+          }
+          return result;
+        },
+        onError(err) {
+          onToast?.(err.message || 'حدث خطأ في المحادثة المباشرة', 'warn');
+        },
+        onClose() {
+          if (liveSession === client) {
+            liveSession = null;
+          }
+          patchAssistantBar({
+            listening: false,
+            speaking: false,
+            ...(liveModelText ? {} : { statusText: '🎙️ تم إنهاء المحادثة المباشرة', statusMode: 'idle' })
+          });
+        }
+      });
+
+      liveSession = client;
+      await client.start();
+      playConfirmBeep(true, config.voiceBeeps !== false);
+      addLog('🎙️ بدء محادثة صوتية مباشرة مع Gemini 3.8 Live', 'info');
+      return true;
+    } catch (err) {
+      try { preUnlockedOutputCtx?.close(); } catch (_) {}
+      liveSession = null;
+      patchAssistantBar({ listening: false, speaking: false });
+      addLog(`⚠️ تعذر البث المباشر (${err.message}) — التحويل لتسجيل Gemini الصوتي`, 'warn');
+      // Fallback gracefully to tap-to-send Gemini audio recording (without Windows robot speech!)
+      await toggleAudioClipRecording();
+      return false;
+    }
+  }
+
   function toggleMic() {
+    if (liveSession) {
+      liveSession.stop();
+      liveSession = null;
+      patchAssistantBar({
+        listening: false,
+        speaking: false,
+        statusText: '🎙️ تم إيقاف المحادثة الصوتية',
+        statusMode: 'idle'
+      });
+      return;
+    }
+
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      toggleAudioClipRecording();
+      return;
+    }
+
+    const voiceInfo = store.getState().voiceStatus || {};
+    const canTryGeminiLive = Boolean(
+      transport?.isBackend &&
+      voiceInfo.geminiConfigured !== false &&
+      typeof WebSocket !== 'undefined' &&
+      navigator.mediaDevices?.getUserMedia
+    );
+
+    if (canTryGeminiLive) {
+      if (!ensureAuthIfBackend()) return;
+      stopSpeaking();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      let preUnlockedCtx = null;
+      if (AudioCtx) {
+        try {
+          preUnlockedCtx = new AudioCtx({ sampleRate: 24000 });
+        } catch (_) {
+          try { preUnlockedCtx = new AudioCtx(); } catch (_) {}
+        }
+        preUnlockedCtx?.resume?.().catch(() => {});
+      }
+      startLiveVoiceSession(preUnlockedCtx);
+      return;
+    }
+
     if (isSpeechSupported()) {
       const eng = ensureSpeechEngine();
       if (wantListening) {
         wantListening = false;
         pausedForSpeech = false;
+        clearTimeout(speechResumeTimer);
         stopSpeaking();
         eng?.stop();
         patchAssistantBar({
@@ -825,6 +976,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const nextVal = !store.getState().assistantBar.voiceReplyEnabled;
     config.voiceReply = nextVal;
     saveConfig(config);
+    liveSession?.setMutedOutput(!nextVal);
     if (!nextVal) stopSpeaking();
     patchAssistantBar({ voiceReplyEnabled: nextVal, ...(nextVal ? {} : { speaking: false }) });
     onToast?.(nextVal ? '🔊 تم تفعيل الرد الصوتي' : '🔇 تم كتم الرد الصوتي', 'info');

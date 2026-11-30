@@ -35,7 +35,8 @@ router.get('/', (req, res) => {
         'POST /api/voice/command (Fast-path + Gemini fallback)',
         'POST /api/voice/converse (Conversational voice audio/text + TTS)',
         'POST /api/voice/tts',
-        'POST /api/voice/live-token'
+        'POST /api/voice/live-token',
+        'POST /api/voice/live-action'
       ],
       assistants: [
         'GET /api/assistants/status',

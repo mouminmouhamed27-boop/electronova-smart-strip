@@ -10,7 +10,8 @@ export const DEFAULT_CONFIG = {
   deviceId: 'EN_SIM1',
   voiceLang: 'ar-EG',   // Arabic Egypt default as requested
   voiceMode: 'instant', // 'instant' | 'final'
-  voiceReply: true,     // Spoken reply (Gemini TTS -> browser speechSynthesis fallback)
+  voiceReply: true,     // Spoken reply (Gemini Live / Gemini Egyptian TTS)
+  browserTtsFallback: false, // Keep off by default so robotic browser SpeechSynthesis does not replace Gemini audio
   voiceBeeps: true,
   mqtt: {
     host: 'geeae33e.ala.eu-central-1.emqxsl.com',

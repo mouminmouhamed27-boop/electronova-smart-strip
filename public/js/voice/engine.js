@@ -24,6 +24,7 @@ export function createVoiceEngine({ lang = 'ar-EG', onState, onResult, onError }
   recognition.maxAlternatives = 5;
 
   let shouldRun = false;
+  let isMuted = false;
   let restartTimer = null;
 
   recognition.onstart = () => {
@@ -31,6 +32,7 @@ export function createVoiceEngine({ lang = 'ar-EG', onState, onResult, onError }
   };
 
   recognition.onresult = (event) => {
+    if (isMuted || !shouldRun) return;
     onResult?.(event);
   };
 
@@ -69,6 +71,7 @@ export function createVoiceEngine({ lang = 'ar-EG', onState, onResult, onError }
     supported: true,
     start() {
       shouldRun = true;
+      isMuted = false;
       clearTimeout(restartTimer);
       try {
         recognition.start();
@@ -76,11 +79,18 @@ export function createVoiceEngine({ lang = 'ar-EG', onState, onResult, onError }
     },
     stop() {
       shouldRun = false;
+      isMuted = true;
       clearTimeout(restartTimer);
       try {
         recognition.stop();
       } catch (_) {}
       onState?.(false);
+    },
+    setMuted(muted) {
+      isMuted = Boolean(muted);
+    },
+    isMuted() {
+      return isMuted;
     },
     setLang(nextLang) {
       recognition.lang = nextLang;

@@ -494,6 +494,10 @@
                 <input id="cfgVoiceBeeps" type="checkbox" checked>
                 <span>تشغيل أصوات التنبيه (WebAudio Beeps)</span>
               </label>
+              <label class="checkbox-row">
+                <input id="cfgBrowserTtsFallback" type="checkbox">
+                <span>استخدام صوت المتصفح الاحتياطي عند تعذر صوت Gemini (قد يبدو آلياً)</span>
+              </label>
               <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:.76rem">
                 <div class="section-header"><span style="color:var(--dim)">قناة اتصال ESP32:</span><span id="diagConnMode" class="num" style="font-weight:700">Offline</span></div>
                 <div class="section-header"><span style="color:var(--dim)">عنوان IP وإشارة Wi-Fi:</span><span class="num"><span id="diagIp">--</span> • <span id="diagRssi">--</span></span></div>

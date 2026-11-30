@@ -2,6 +2,28 @@ const voiceService = require('../services/voiceService');
 const mqttService = require('../services/mqttService');
 const storage = require('../services/storageService');
 
+function renameOutletSafe(id, name, source = 'ai_voice') {
+  const outletId = parseInt(id, 10);
+  if (![1, 2, 3, 4].includes(outletId) || typeof name !== 'string' || !name.trim()) {
+    const err = new Error('Invalid outlet_id (1-4) or empty name.');
+    err.status = 400;
+    throw err;
+  }
+  const updated = storage.updateOutletMeta(outletId, { name: name.trim() });
+  if (!updated) {
+    const err = new Error(`Outlet ${outletId} not found.`);
+    err.status = 404;
+    throw err;
+  }
+  storage.logEvent({
+    source,
+    action: 'outlet_meta_updated',
+    details: { outletId, name: updated.name }
+  });
+  mqttService.emit('telemetry', storage.getDeviceState());
+  return updated;
+}
+
 async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFastFirst = true } = {}) {
   try {
     const {
@@ -64,6 +86,7 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
       return res.json({
         success: true,
         aiPowered: Boolean(parsed.aiPowered),
+        usedModel: parsed.usedModel || null,
         fallbackUsed: Boolean(parsed.fallbackUsed),
         fallbackReason: parsed.fallbackReason || null,
         resetInteraction: Boolean(parsed.resetInteraction),
@@ -83,13 +106,17 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
     let commandResult = null;
     let executionError = null;
     let executionStatus = 403;
+    const actionSource = parsed.aiPowered ? 'ai_voice' : 'voice_fast';
 
     try {
       for (const act of actions) {
-        if (act.type === 'all') {
-          commandResult = mqttService.setAllOutlets(act.state, parsed.aiPowered ? 'ai_voice' : 'voice_fast');
+        if (act.type === 'rename') {
+          const updated = renameOutletSafe(act.id, act.name, actionSource);
+          commandResult = commandResult || { mqttDispatched: false, renamed: updated };
+        } else if (act.type === 'all') {
+          commandResult = mqttService.setAllOutlets(act.state, actionSource);
         } else if (act.type === 'outlet') {
-          commandResult = mqttService.setOutletState(act.id, act.state, parsed.aiPowered ? 'ai_voice' : 'voice_fast');
+          commandResult = mqttService.setOutletState(act.id, act.state, actionSource);
         }
       }
     } catch (err) {
@@ -117,12 +144,13 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
     return res.json({
       success: true,
       aiPowered: Boolean(parsed.aiPowered),
+      usedModel: parsed.usedModel || null,
       fallbackUsed: Boolean(parsed.fallbackUsed),
       fallbackReason: parsed.fallbackReason || null,
       resetInteraction: Boolean(parsed.resetInteraction),
       fastPath: Boolean(parsed.fastPath),
       interactionId: parsed.interactionId || null,
-      mqttDispatched: commandResult.mqttDispatched,
+      mqttDispatched: Boolean(commandResult.mqttDispatched),
       spoken: resolvedSpoken,
       message: feedback,
       feedbackSpeech: feedback,
@@ -188,10 +216,65 @@ exports.createLiveToken = async (req, res, next) => {
       success: true,
       token: result.token,
       model: result.model,
+      voice: result.voice || null,
+      wsUrl: result.wsUrl || null,
       expireTime: result.expireTime
     });
   } catch (err) {
     next(err);
+  }
+};
+
+/**
+ * Execute validated tool calls emitted by browser Gemini 3.8 Live sessions.
+ */
+exports.executeLiveAction = (req, res) => {
+  const { name, args = {} } = req.body || {};
+  if (!name || typeof name !== 'string') {
+    return res.status(400).json({ ok: false, error: 'Missing tool name' });
+  }
+
+  try {
+    if (name === 'get_strip_status') {
+      return res.json({ ok: true, deviceState: storage.getDeviceState() });
+    }
+
+    if (name === 'rename_outlet') {
+      const updated = renameOutletSafe(args.outlet_id, args.name, 'gemini_live');
+      return res.json({
+        ok: true,
+        outlet: updated,
+        deviceState: storage.getDeviceState()
+      });
+    }
+
+    if (name === 'control_outlet') {
+      const target = String(args.target || '').trim().toLowerCase();
+      const desiredState = Boolean(args.state);
+      let result;
+      if (target === 'all') {
+        result = mqttService.setAllOutlets(desiredState, 'gemini_live');
+      } else {
+        const outletId = parseInt(target, 10);
+        if (![1, 2, 3, 4].includes(outletId)) {
+          return res.status(400).json({ ok: false, error: 'Invalid target (expected 1..4 or all)' });
+        }
+        result = mqttService.setOutletState(outletId, desiredState, 'gemini_live');
+      }
+      return res.json({
+        ok: true,
+        mqttDispatched: Boolean(result?.mqttDispatched),
+        deviceState: storage.getDeviceState()
+      });
+    }
+
+    return res.status(400).json({ ok: false, error: `Unknown tool: ${name}` });
+  } catch (err) {
+    return res.status(err.status || 403).json({
+      ok: false,
+      error: err.message || 'Blocked by safety engine or device offline',
+      deviceState: storage.getDeviceState()
+    });
   }
 };
 

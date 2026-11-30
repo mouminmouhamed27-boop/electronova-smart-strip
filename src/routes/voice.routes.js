@@ -21,4 +21,7 @@ router.post('/tts', authMiddleware, voiceController.synthesizeSpeech);
 // Ephemeral token provisioning for optional real-time Gemini Live API WebSocket sessions
 router.post('/live-token', authMiddleware, voiceController.createLiveToken);
 
+// Execute tool calls triggered inside Gemini Live API sessions against hardware/storage safety engine
+router.post('/live-action', authMiddleware, voiceController.executeLiveAction);
+
 module.exports = router;

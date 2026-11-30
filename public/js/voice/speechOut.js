@@ -5,8 +5,17 @@
 let currentAudio = null;
 let currentAudioUrl = null;
 let activeFinishHandler = null;
+let isPlayingAudio = false;
+
+export function isSpeaking() {
+  return isPlayingAudio || Boolean(
+    (currentAudio && !currentAudio.paused && !currentAudio.ended) ||
+    (typeof window !== 'undefined' && window.speechSynthesis && window.speechSynthesis.speaking)
+  );
+}
 
 export function stopSpeaking() {
+  isPlayingAudio = false;
   if (currentAudio) {
     try {
       currentAudio.pause();
@@ -89,13 +98,15 @@ function base64ToBlob(base64, mimeType) {
 }
 
 /**
- * Play Gemini WAV reply if provided, otherwise immediately speak via browser SpeechSynthesis.
+ * Play Gemini WAV reply if provided.
+ * Only falls back to browser SpeechSynthesis when `allowBrowserTts` is explicitly true.
  */
-export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', onStart, onEnd } = {}) {
+export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', allowBrowserTts = false, onStart, onEnd } = {}) {
   stopSpeaking();
 
   if (audioBase64) {
     try {
+      isPlayingAudio = true;
       const blob = base64ToBlob(audioBase64, mimeType || 'audio/wav');
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
@@ -106,6 +117,7 @@ export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', o
       const finish = () => {
         if (finished) return;
         finished = true;
+        isPlayingAudio = false;
         if (currentAudio === audio) currentAudio = null;
         if (currentAudioUrl === url) {
           URL.revokeObjectURL(url);
@@ -119,7 +131,7 @@ export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', o
       audio.onended = finish;
       audio.onerror = () => {
         finish();
-        if (text) speakViaBrowserTts(text, lang, { onStart, onEnd });
+        if (allowBrowserTts && text) speakViaBrowserTts(text, lang, { onStart, onEnd });
       };
 
       onStart?.();
@@ -127,7 +139,7 @@ export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', o
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
           finish();
-          if (text) speakViaBrowserTts(text, lang, { onStart, onEnd });
+          if (allowBrowserTts && text) speakViaBrowserTts(text, lang, { onStart, onEnd });
         });
       }
       return true;
@@ -136,7 +148,7 @@ export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', o
     }
   }
 
-  if (text) {
+  if (allowBrowserTts && text) {
     return speakViaBrowserTts(text, lang, { onStart, onEnd });
   }
   onEnd?.();

@@ -179,6 +179,8 @@ export function initSettingsAndModals(controller, { showToast }) {
     document.getElementById('cfgWsToken').value = cfg.ws.token || '';
     const beepsEl = document.getElementById('cfgVoiceBeeps');
     if (beepsEl) beepsEl.checked = cfg.voiceBeeps !== false;
+    const browserTtsEl = document.getElementById('cfgBrowserTtsFallback');
+    if (browserTtsEl) browserTtsEl.checked = Boolean(cfg.browserTtsFallback);
     syncTransportFieldsVisibility();
   }
 
@@ -219,7 +221,8 @@ export function initSettingsAndModals(controller, { showToast }) {
         url: document.getElementById('cfgWsUrl').value.trim(),
         token: document.getElementById('cfgWsToken').value.trim()
       },
-      voiceBeeps: document.getElementById('cfgVoiceBeeps')?.checked ?? true
+      voiceBeeps: document.getElementById('cfgVoiceBeeps')?.checked ?? true,
+      browserTtsFallback: document.getElementById('cfgBrowserTtsFallback')?.checked ?? false
     });
     showToast('✅ تم حفظ الإعدادات وإعادة الاتصال', 'ok');
   });
@@ -241,6 +244,9 @@ export function initSettingsAndModals(controller, { showToast }) {
 
   document.getElementById('cfgVoiceBeeps')?.addEventListener('change', (e) => {
     controller.setVoiceConfig({ voiceBeeps: e.target.checked });
+  });
+  document.getElementById('cfgBrowserTtsFallback')?.addEventListener('change', (e) => {
+    controller.setVoiceConfig({ browserTtsFallback: e.target.checked });
   });
 
   document.getElementById('btnSimGoogle')?.addEventListener('click', () => {
