@@ -206,6 +206,7 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
           overcurrentTrips
         },
     assistants: raw.assistants ? { ...(prevState.assistants || {}), ...raw.assistants } : prevState.assistants,
+    voiceStatus: raw.voice ? { ...(prevState.voiceStatus || {}), ...raw.voice } : prevState.voiceStatus,
     safety: {
       temperatureC,
       volts,

@@ -28,9 +28,18 @@ function createInitialState() {
     assistants: {
       enabled: false,
       connected: false,
+      directEnabled: true,
       host: null,
       username: null,
-      linkedChannels: 0
+      linkedChannels: 0,
+      direct: null
+    },
+    voiceStatus: {
+      geminiConfigured: false,
+      model: 'gemini-4-hydrogen',
+      ttsModel: 'gemini-3.8-flash-lite-tts',
+      circuitOpen: false,
+      fallbackEngine: 'dual-language-nlp-v2'
     },
     outlets: [
       { id: 1, name: 'راوتر / جهاز أساسي', priority: 1, isProtected: true, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
@@ -71,8 +80,14 @@ function createInitialState() {
     logs: [],          // [{ text, level, time }] max 100
     assistantBar: {
       busy: false,
-      statusText: 'تحدث لـ Google Assistant / Alexa أو اكتب أمرك الذكي هنا (مثال: شغل الراوتر)',
-      statusMode: 'idle' // 'idle' | 'working' | 'ok' | 'bad'
+      listening: false,
+      recordingAudio: false,
+      speaking: false,
+      voiceReplyEnabled: true,
+      lang: 'ar-EG',
+      interactionId: null,
+      statusText: 'اضغط 🎙️ للمحادثة الصوتية أو اكتب أمرك (مثال: شغل الراوتر)',
+      statusMode: 'idle' // 'idle' | 'working' | 'listening' | 'speaking' | 'ok' | 'bad'
     }
   };
 }

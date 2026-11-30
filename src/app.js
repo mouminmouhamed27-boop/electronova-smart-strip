@@ -5,10 +5,12 @@ const rateLimit = require('express-rate-limit');
 const swaggerUi = require('swagger-ui-express');
 const swaggerDocument = require('./docs/swagger.json');
 const apiRoutes = require('./routes');
+const oauthRoutes = require('./routes/oauth.routes');
 const errorHandler = require('./middlewares/errorHandler');
 const mqttService = require('./services/mqttService');
 const keepAliveService = require('./services/keepAliveService');
 const smartnestBridge = require('./services/smartnestBridgeService');
+const voiceService = require('./services/voiceService');
 
 const app = express();
 
@@ -17,7 +19,16 @@ app.set('trust proxy', 1);
 
 // Security & Middlewares
 app.use(cors({ origin: '*' }));
-app.use(express.json({ limit: '100kb' }));
+// Allow larger JSON bodies strictly on voice endpoints (for inline mic audio base64 clips)
+app.use('/api/voice', express.json({ limit: '4mb' }));
+app.use(express.json({
+  limit: '100kb',
+  verify: (req, _res, buf) => {
+    if (req.originalUrl && req.originalUrl.startsWith('/api/assistants/alexa')) {
+      req.rawBody = buf.toString('utf8');
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
 // Lightweight healthcheck for Railway / cron-job.org / UptimeRobot monitors
@@ -28,12 +39,19 @@ app.get('/health', (req, res) => {
     mqttConnected: mqttService.isConnected,
     connectionMode: mqttService.getConnectionMode(),
     deviceId: mqttService.deviceId,
-    assistants: smartnestBridge.getStatus(),
+    assistants: {
+      ...smartnestBridge.getStatus(),
+      directEnabled: true
+    },
+    voice: voiceService.getStatus(),
     uptimeSec: Math.round(process.uptime()),
     keepAlive: keepAliveService.getStatus(),
     timestamp: new Date().toISOString()
   });
 });
+
+// Direct OAuth 2.0 Account Linking for Google Home & Amazon Alexa
+app.use('/oauth', oauthRoutes);
 
 // Serve Static Frontend Assets
 app.use(express.static(path.join(__dirname, '../public')));
@@ -64,7 +82,7 @@ app.use('/api', (req, res) => {
 
 // Fallback to frontend index.html for client routes
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api') || req.path.startsWith('/api-docs')) {
+  if (req.path.startsWith('/api') || req.path.startsWith('/api-docs') || req.path.startsWith('/oauth')) {
     return next();
   }
   res.sendFile(path.join(__dirname, '../public/index.html'));

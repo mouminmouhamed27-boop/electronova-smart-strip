@@ -8,6 +8,7 @@ const scheduleRoutes = require('./schedule.routes');
 const voiceRoutes = require('./voice.routes');
 const safetyRoutes = require('./safety.routes');
 const analyticsRoutes = require('./analytics.routes');
+const assistantRoutes = require('./assistant.routes');
 
 router.use('/auth', authRoutes);
 router.use('/outlets', outletRoutes);
@@ -16,6 +17,7 @@ router.use('/schedules', scheduleRoutes);
 router.use('/voice', voiceRoutes);
 router.use('/safety', safetyRoutes);
 router.use('/analytics', analyticsRoutes);
+router.use('/assistants', assistantRoutes);
 
 // Health check & API Overview
 router.get('/', (req, res) => {
@@ -27,7 +29,19 @@ router.get('/', (req, res) => {
     modules: {
       auth: ['POST /api/auth/login', 'POST /api/auth/register', 'GET /api/auth/me'],
       outlets: ['GET /api/outlets', 'POST /api/outlets/:id', 'POST /api/outlets/all', 'POST /api/outlets/:id/timer'],
-      voice: ['POST /api/voice/command (Supports Arabic & English)'],
+      voice: [
+        'GET /api/voice/status',
+        'POST /api/voice/command (Fast-path + Gemini fallback)',
+        'POST /api/voice/converse (Conversational voice audio/text + TTS)',
+        'POST /api/voice/tts',
+        'POST /api/voice/live-token'
+      ],
+      assistants: [
+        'GET /api/assistants/status',
+        'POST /api/assistants/google (Direct Google Smart Home Fulfillment)',
+        'POST /api/assistants/alexa (Direct Alexa Smart Home v3 + Custom Skill HTTPS)',
+        'GET/POST /oauth/authorize & POST /oauth/token'
+      ],
       safety: ['GET /api/safety/status', 'POST /api/safety/unlock', 'POST /api/safety/sequential-restore'],
       analytics: ['GET /api/analytics/energy'],
       telemetry: [

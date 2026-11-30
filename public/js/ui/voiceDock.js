@@ -1,6 +1,6 @@
 /**
- * Floating Smart Assistants & AI Command Dock (Google Home / Alexa Bridge + Backend AI)
- * Replaces browser SpeechRecognition mic with reliable server-synced Assistant integration.
+ * Floating Voice Conversation & Smart Assistant Dock
+ * Supports hands-free Gemini Interactions API voice conversation + instant built-in fallback.
  */
 
 import { store } from '../core/store.js';
@@ -8,7 +8,22 @@ import { store } from '../core/store.js';
 export function initVoiceDock(controller) {
   const form = document.getElementById('assistantCommandForm');
   const input = document.getElementById('assistantCommandInput');
+  const micBtn = document.getElementById('btnVoiceMic');
+  const speakBtn = document.getElementById('btnVoiceSpeakToggle');
+  const langBtn = document.getElementById('btnVoiceLangToggle');
   const bridgeBtn = document.getElementById('btnAssistantBridgePill');
+
+  micBtn?.addEventListener('click', () => {
+    controller.toggleMic();
+  });
+
+  speakBtn?.addEventListener('click', () => {
+    controller.toggleVoiceReply();
+  });
+
+  langBtn?.addEventListener('click', () => {
+    controller.toggleVoiceLang();
+  });
 
   bridgeBtn?.addEventListener('click', () => {
     window.location.hash = '#settings';
@@ -24,7 +39,6 @@ export function initVoiceDock(controller) {
     }
   });
 
-  // Update placeholder / status pill hint gracefully when assistantBar state changes
   store.subscribe((state) => {
     const submitBtn = document.getElementById('btnAssistantSend');
     if (submitBtn) {

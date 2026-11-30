@@ -52,7 +52,20 @@ module.exports = {
   },
   gemini: {
     apiKey: (process.env.GEMINI_API_KEY || '').trim(),
-    model: (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim()
+    model: (process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim(),
+    ttsModel: (process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts').trim(),
+    liveModel: (process.env.GEMINI_LIVE_MODEL || 'gemini-3.8-live').trim(),
+    voice: (process.env.GEMINI_VOICE || 'Kore').trim(),
+    timeoutMs: Math.max(800, parseInt(process.env.GEMINI_TIMEOUT_MS || '2500', 10) || 2500),
+    ttsTimeoutMs: Math.max(800, parseInt(process.env.GEMINI_TTS_TIMEOUT_MS || '3000', 10) || 3000),
+    cooldownMs: Math.max(3000, parseInt(process.env.GEMINI_COOLDOWN_MS || '15000', 10) || 15000)
+  },
+  assistants: {
+    oauthClientId: (process.env.ASSISTANT_OAUTH_CLIENT_ID || '').trim(),
+    oauthClientSecret: (process.env.ASSISTANT_OAUTH_CLIENT_SECRET || '').trim(),
+    alexaSkillId: (process.env.ALEXA_SKILL_ID || '').trim(),
+    alexaVerifySignature: process.env.ALEXA_VERIFY_SIGNATURE === 'true',
+    includeMasterSwitch: process.env.ASSISTANT_INCLUDE_MASTER !== 'false'
   },
   mqtt: {
     brokerUrl: process.env.MQTT_BROKER_URL || 'mqtts://geeae33e.ala.eu-central-1.emqxsl.com:8883',

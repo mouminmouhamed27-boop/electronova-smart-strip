@@ -243,6 +243,13 @@ export function initSettingsAndModals(controller, { showToast }) {
     controller.setVoiceConfig({ voiceBeeps: e.target.checked });
   });
 
+  document.getElementById('btnSimGoogle')?.addEventListener('click', () => {
+    controller.simulateAssistant('google');
+  });
+  document.getElementById('btnSimAlexa')?.addEventListener('click', () => {
+    controller.simulateAssistant('alexa');
+  });
+
   document.getElementById('btnThemeTopbar')?.addEventListener('click', () => controller.toggleTheme());
   document.getElementById('btnThemeSettings')?.addEventListener('click', () => controller.toggleTheme());
 

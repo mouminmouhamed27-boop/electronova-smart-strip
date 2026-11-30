@@ -7,6 +7,9 @@ import { store, createInitialState } from './store.js';
 import { parseTelemetry, buildCommand } from './protocol.js';
 import { evaluateCommandSafety, isDeviceReady } from './safety.js';
 import { parseCommand } from '../voice/parser.js';
+import { createVoiceEngine, isSpeechSupported } from '../voice/engine.js';
+import { createVoiceRouter } from '../voice/router.js';
+import { playSpokenReply, stopSpeaking } from '../voice/speechOut.js';
 import { loadConfig, saveConfig, resetConfig } from '../config.js';
 import { STRINGS } from '../strings.js';
 import { playConfirmBeep, playErrorBeep } from '../voice/beep.js';
@@ -59,8 +62,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   function formatServerLog(evt) {
     const d = evt.details || {};
     const map = {
-      outlet_on: [`🔌 تشغيل مخرج ${d.outletId || ''} (${evt.source === 'smartnest_voice' ? 'Alexa/Google' : evt.source === 'ai_voice' ? 'AI' : 'ويب'})`, 'ok'],
-      outlet_off: [`🔌 فصل مخرج ${d.outletId || ''}`, 'info'],
+      outlet_on: [`🔌 تشغيل مخرج ${d.outletId || ''} (${evt.source === 'smartnest_voice' ? 'Smartnest' : evt.source === 'google_direct' ? 'Google مباشر' : (evt.source === 'alexa_direct' || evt.source === 'alexa_custom') ? 'Alexa مباشر' : evt.source === 'ai_voice' ? 'Gemini AI' : evt.source === 'voice_fast' ? 'محلل صوتي' : 'ويب'})`, 'ok'],
+      outlet_off: [`🔌 فصل مخرج ${d.outletId || ''} (${evt.source === 'google_direct' ? 'Google مباشر' : (evt.source === 'alexa_direct' || evt.source === 'alexa_custom') ? 'Alexa مباشر' : evt.source === 'smartnest_voice' ? 'Smartnest' : 'ويب'})`, 'info'],
       master_on: ['⚡ تشغيل جميع المخارج', 'ok'],
       master_off: ['🛑 فصل جميع المخارج', 'warn'],
       schedule_update: [`📅 تحديث جدول مخرج ${d.outletId || ''}`, 'info'],
@@ -104,9 +107,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     store.patch({ token: tok });
 
     try {
-      const [histRes, liveRes] = await Promise.all([
+      const [histRes, liveRes, asstRes, voiceRes] = await Promise.all([
         transport.fetchHistory().catch(() => null),
-        transport.fetchLive().catch(() => null)
+        transport.fetchLive().catch(() => null),
+        transport.fetchAssistantsStatus().catch(() => null),
+        transport.fetchVoiceStatus().catch(() => null)
       ]);
       if (histRes && Array.isArray(histRes.history) && histRes.history.length > 0) {
         const points = histRes.history.slice(-30).map((h) => ({
@@ -117,6 +122,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       }
       if (liveRes?.device) {
         handleTelemetryPayload(liveRes.device, true);
+      }
+      if (asstRes?.assistants) {
+        store.patch({ assistants: asstRes.assistants });
+      }
+      if (voiceRes?.voice) {
+        store.patch({ voiceStatus: voiceRes.voice });
       }
     } catch (_) {}
 
@@ -582,60 +593,338 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
   }
 
-  /**
-   * Smart AI Command Runner (replaces flaky continuous SpeechRecognition)
-   * Calls Backend /api/voice/command (Gemini AI + Safety) or local parser in non-backend mode.
-   */
-  async function executeSmartCommand(rawText) {
-    const clean = String(rawText || '').trim();
-    if (!clean) return false;
+  let wantListening = false;
+  let pausedForSpeech = false;
+  let voiceEngine = null;
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
+  let recordAutoStopTimer = null;
 
+  function patchAssistantBar(partial) {
     store.setState((prev) => ({
       ...prev,
-      assistantBar: { busy: true, statusText: '⏳ جاري التحليل عبر الباك إند...', statusMode: 'working' }
+      assistantBar: { ...prev.assistantBar, ...partial }
     }));
+  }
+
+  function formatLocalStatusFallback(rawText) {
+    const lower = String(rawText || '').toLowerCase();
+    const st = store.getState();
+    const temp = Number(st.safety?.temperatureC ?? 25).toFixed(1);
+    const amps = Number(st.safety?.totalAmps ?? 0).toFixed(2);
+    const watts = Math.round(st.safety?.totalWatts ?? 0);
+    const kwh = Number(st.safety?.totalKwh ?? 0).toFixed(3);
+    const cost = Number(st.safety?.costEgp ?? 0).toFixed(2);
+    if (/(?:حرارة|درجة|سخونية|temp|heat)/.test(lower)) {
+      return `درجة حرارة المشترك دلوقتي ${temp} درجة مئوية.`;
+    }
+    if (/(?:امبير|أمبير|تيار|واط|قدرة|استهلاك|فاتورة|amp|watt|power|kwh|cost|bill)/.test(lower)) {
+      return `السحب الحالي ${amps} أمبير (${watts} واط)، والاستهلاك ${kwh} كيلوواط ساعة بتكلفة ${cost} جنيه.`;
+    }
+    if (/(?:حالة|اخبار|أخبار|شغال|وضع|status|online|which)/.test(lower)) {
+      const onIds = st.outlets.filter((o) => o.state).map((o) => `مخرج ${o.id}`);
+      return `المشترك ${st.isOnline ? 'متصل' : 'غير متصل'}. ${onIds.length ? `الشغال: ${onIds.join(' و ')}` : 'كل المخارج مطفية'}. الحرارة ${temp}°C والتيار ${amps}A.`;
+    }
+    return null;
+  }
+
+  function speakReply(text, { audioBase64 = null, mimeType = null } = {}) {
+    const bar = store.getState().assistantBar;
+    if (!bar.voiceReplyEnabled || !text) return;
+
+    const shouldResumeMic = wantListening && voiceEngine;
+    if (shouldResumeMic) {
+      pausedForSpeech = true;
+      try { voiceEngine.stop(); } catch (_) {}
+    }
+
+    playSpokenReply({
+      audioBase64,
+      mimeType,
+      text,
+      lang: bar.lang || 'ar-EG',
+      onStart() {
+        patchAssistantBar({ speaking: true });
+      },
+      onEnd() {
+        patchAssistantBar({ speaking: false });
+        if (pausedForSpeech) {
+          pausedForSpeech = false;
+          if (wantListening && voiceEngine) {
+            try { voiceEngine.start(); } catch (_) {}
+          }
+        }
+      }
+    });
+  }
+
+  function ensureSpeechEngine() {
+    if (voiceEngine) return voiceEngine;
+    if (!isSpeechSupported()) return null;
+
+    let handledByRouterInTurn = false;
+    const voiceRouter = createVoiceRouter({
+      getMode: () => config.voiceMode || 'instant',
+      onTranscript(txt, isFinal) {
+        if (!isFinal) {
+          handledByRouterInTurn = false;
+          patchAssistantBar({ statusText: `🎙️ ${txt}`, statusMode: 'listening' });
+          return;
+        }
+        // On final transcript: if deterministic router didn't already fire, send to conversational AI / status analyzer
+        queueMicrotask(() => {
+          if (!handledByRouterInTurn) {
+            executeSmartCommand(txt, { conversational: true });
+          }
+          handledByRouterInTurn = false;
+        });
+      },
+      async onExecute(actions, heard) {
+        handledByRouterInTurn = true;
+        let okCount = 0;
+        let lastErr = '';
+        for (const act of actions) {
+          const r = act.type === 'all'
+            ? await setAll(act.state, { silentToast: true })
+            : await setOutlet(act.id, act.state, { silentToast: true });
+          if (r.ok) okCount++;
+          else lastErr = r.reason || r.error || 'تعذر التنفيذ';
+        }
+        const reply = okCount > 0
+          ? (actions[0].type === 'all'
+              ? `تم ${actions[0].state ? 'تشغيل' : 'فصل'} جميع المخارج`
+              : `تم ${actions[0].state ? 'تشغيل' : 'فصل'} ${actions.map((a) => `مخرج ${a.id}`).join(' و ')}`)
+          : lastErr;
+
+        patchAssistantBar({
+          statusText: okCount > 0 ? `⚡ ${reply}` : `🚫 ${reply}`,
+          statusMode: okCount > 0 ? 'ok' : 'bad'
+        });
+        addLog(`🎙️ "${heard}" ⬅ ${reply}`, okCount > 0 ? 'ok' : 'bad');
+        speakReply(reply);
+      }
+    });
+
+    voiceEngine = createVoiceEngine({
+      lang: config.voiceLang || 'ar-EG',
+      onState(isListening) {
+        if (pausedForSpeech) return;
+        patchAssistantBar({
+          listening: Boolean(isListening),
+          ...(isListening
+            ? { statusText: '🎙️ أستمع الآن... تحدث بأمرك أو سؤالك', statusMode: 'listening' }
+            : {})
+        });
+      },
+      onResult: voiceRouter,
+      onError(err) {
+        if (err === 'denied') {
+          wantListening = false;
+          patchAssistantBar({
+            listening: false,
+            statusText: '🚫 تم رفض إذن الميكروفون — فعّل الصلاحية من المتصفح',
+            statusMode: 'bad'
+          });
+          onToast?.('يرجى السماح بصلاحية الميكروفون من إعدادات المتصفح', 'bad');
+        }
+      }
+    });
+    return voiceEngine;
+  }
+
+  async function toggleAudioClipRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      clearTimeout(recordAutoStopTimer);
+      try { mediaRecorder.stop(); } catch (_) {}
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      onToast?.('المتصفح لا يدعم تسجيل الصوت — استخدم Chrome أو اكتب الأمر مباشرة.', 'warn');
+      return;
+    }
+
+    try {
+      stopSpeaking();
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4');
+      mediaRecorder = new MediaRecorder(mediaStream, mime ? { mimeType: mime } : undefined);
+      audioChunks = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) audioChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        clearTimeout(recordAutoStopTimer);
+        mediaStream?.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+        patchAssistantBar({ recordingAudio: false, listening: false });
+
+        const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        if (blob.size < 256) return;
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const res = String(reader.result || '');
+          const base64 = res.includes(',') ? res.split(',')[1] : '';
+          const mimeType = (blob.type || 'audio/webm').split(';')[0];
+          if (base64) {
+            executeSmartCommand('', { audioBase64: base64, audioMimeType: mimeType, conversational: true });
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      mediaRecorder.start();
+      patchAssistantBar({
+        recordingAudio: true,
+        listening: true,
+        statusText: '🔴 جاري تسجيل الصوت... اضغط مرة أخرى للإرسال',
+        statusMode: 'listening'
+      });
+      recordAutoStopTimer = setTimeout(() => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          mediaRecorder.stop();
+        }
+      }, 7000);
+    } catch (_) {
+      patchAssistantBar({ recordingAudio: false, listening: false, statusText: '🚫 تعذر الوصول للميكروفون', statusMode: 'bad' });
+      onToast?.('تعذر تشغيل الميكروفون', 'bad');
+    }
+  }
+
+  function toggleMic() {
+    if (isSpeechSupported()) {
+      const eng = ensureSpeechEngine();
+      if (wantListening) {
+        wantListening = false;
+        pausedForSpeech = false;
+        stopSpeaking();
+        eng?.stop();
+        patchAssistantBar({
+          listening: false,
+          speaking: false,
+          statusText: '🎙️ تم إيقاف المحادثة الصوتية',
+          statusMode: 'idle'
+        });
+      } else {
+        stopSpeaking();
+        wantListening = true;
+        eng?.start();
+      }
+      return;
+    }
+
+    toggleAudioClipRecording();
+  }
+
+  function toggleVoiceReply() {
+    const nextVal = !store.getState().assistantBar.voiceReplyEnabled;
+    config.voiceReply = nextVal;
+    saveConfig(config);
+    if (!nextVal) stopSpeaking();
+    patchAssistantBar({ voiceReplyEnabled: nextVal, ...(nextVal ? {} : { speaking: false }) });
+    onToast?.(nextVal ? '🔊 تم تفعيل الرد الصوتي' : '🔇 تم كتم الرد الصوتي', 'info');
+  }
+
+  function toggleVoiceLang() {
+    const curr = store.getState().assistantBar.lang || 'ar-EG';
+    const next = curr.startsWith('ar') ? 'en-US' : 'ar-EG';
+    config.voiceLang = next;
+    saveConfig(config);
+    voiceEngine?.setLang(next);
+    patchAssistantBar({ lang: next });
+    onToast?.(next === 'ar-EG' ? '🌐 لغة الصوت: العربية (مصر)' : '🌐 Voice Language: English', 'info');
+  }
+
+  /**
+   * Conversational Voice + Smart AI Command Runner
+   * Uses Gemini Interactions API (/api/voice/converse) when configured,
+   * and falls back instantaneously to the built-in NLP + local status analyzer when GEMINI_API_KEY is missing or network is slow.
+   */
+  async function executeSmartCommand(rawText, { audioBase64 = '', audioMimeType = '', conversational = false } = {}) {
+    const clean = String(rawText || '').trim();
+    const hasAudio = Boolean(audioBase64 && audioMimeType);
+    if (!clean && !hasAudio) return false;
+
+    const barState = store.getState().assistantBar;
+    const langShort = (barState.lang || 'ar-EG').startsWith('ar') ? 'ar' : 'en';
+    const detectedLang = clean ? (/[\u0600-\u06FF]/.test(clean) ? 'ar' : 'en') : langShort;
+
+    patchAssistantBar({
+      busy: true,
+      statusText: hasAudio ? '⏳ جاري فهم المقطع الصوتي...' : '⏳ جاري التحليل...',
+      statusMode: 'working'
+    });
 
     if (transport?.isBackend) {
       if (!ensureAuthIfBackend()) {
-        store.setState((prev) => ({
-          ...prev,
-          assistantBar: { busy: false, statusText: '🔐 سجل الدخول أولاً لإرسال الأوامر الذكية', statusMode: 'bad' }
-        }));
+        patchAssistantBar({ busy: false, statusText: '🔐 سجل الدخول أولاً لإرسال الأوامر الذكية', statusMode: 'bad' });
         return false;
       }
 
       try {
-        const res = await transport.sendVoiceCommand(clean, /[\u0600-\u06FF]/.test(clean) ? 'ar' : 'en');
+        const useConverse = conversational || hasAudio || barState.voiceReplyEnabled;
+        const res = useConverse
+          ? await transport.converseVoice({
+              transcript: clean,
+              audioBase64: hasAudio ? audioBase64 : undefined,
+              audioMimeType: hasAudio ? audioMimeType : undefined,
+              previousInteractionId: barState.interactionId || undefined,
+              language: detectedLang,
+              speak: Boolean(barState.voiceReplyEnabled),
+              fastFirst: !hasAudio && !barState.interactionId
+            })
+          : await transport.sendVoiceCommand(clean, detectedLang);
+
         playConfirmBeep(true, config.voiceBeeps !== false);
-        const prefix = res.aiPowered ? '🤖 Gemini AI' : '⚡ الأمر الذكي';
-        const reply = res.message || 'تم التنفيذ';
-        store.setState((prev) => ({
-          ...prev,
-          assistantBar: { busy: false, statusText: `${prefix}: ${reply}`, statusMode: 'ok' }
-        }));
-        addLog(`${prefix}: "${clean}" ⬅ ${reply}`, 'ok');
+        const prefix = res.aiPowered ? '🤖 Gemini AI' : '⚡ المحلل السريع';
+        const reply = res.feedbackSpeech || res.message || 'تم التنفيذ';
+
+        patchAssistantBar({
+          busy: false,
+          interactionId: res.interactionId || barState.interactionId || null,
+          statusText: `${prefix}: ${reply}`,
+          statusMode: 'ok'
+        });
+        addLog(`${prefix}: "${res.spoken || clean || '🎤 صوت'}" ⬅ ${reply}`, 'ok');
         onToast?.(reply, 'ok');
+
+        speakReply(reply, {
+          audioBase64: res.replyAudioBase64,
+          mimeType: res.replyAudioMimeType
+        });
         return true;
       } catch (err) {
         playErrorBeep(config.voiceBeeps !== false);
-        store.setState((prev) => ({
-          ...prev,
-          assistantBar: { busy: false, statusText: `🚫 ${err.message}`, statusMode: 'bad' }
-        }));
-        addLog(`🚫 رفض الأمر الذكي: ${err.message}`, 'bad');
-        onToast?.(err.message, 'bad');
+        const errMsg = err.message || 'تعذر تنفيذ الأمر';
+        patchAssistantBar({ busy: false, statusText: `🚫 ${errMsg}`, statusMode: 'bad' });
+        addLog(`🚫 رفض الأمر الذكي: ${errMsg}`, 'bad');
+        onToast?.(errMsg, 'bad');
+        speakReply(errMsg);
         return false;
       }
     }
 
     // Local fallback when testing in Mock / MQTT direct mode
+    const localStatus = formatLocalStatusFallback(clean);
+    if (localStatus) {
+      playConfirmBeep(true, config.voiceBeeps !== false);
+      patchAssistantBar({ busy: false, statusText: `⚡ ${localStatus}`, statusMode: 'ok' });
+      addLog(`⚡ "${clean}" ⬅ ${localStatus}`, 'ok');
+      speakReply(localStatus);
+      return true;
+    }
+
     const parsed = parseCommand(clean, { allowFuzzy: true });
     if (!parsed.actions.length) {
       playErrorBeep(config.voiceBeeps !== false);
-      store.setState((prev) => ({
-        ...prev,
-        assistantBar: { busy: false, statusText: '❓ لم يتم فهم الأمر — جرّب: شغل الراوتر أو اطفي الكل', statusMode: 'bad' }
-      }));
+      const hint = '❓ لم يتم فهم الأمر — جرّب: شغل الراوتر أو الحرارة كام؟';
+      patchAssistantBar({ busy: false, statusText: hint, statusMode: 'bad' });
+      speakReply('لم أفهم الأمر، جرب شغل الراوتر أو اسأل عن الحرارة');
       return false;
     }
 
@@ -647,15 +936,34 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       else lastErr = r.reason || r.error || 'تعذر التنفيذ';
     }
 
-    store.setState((prev) => ({
-      ...prev,
-      assistantBar: {
-        busy: false,
-        statusText: okCount > 0 ? `✅ تم تنفيذ "${clean}"` : `🚫 ${lastErr}`,
-        statusMode: okCount > 0 ? 'ok' : 'bad'
-      }
-    }));
+    const reply = okCount > 0 ? `تم تنفيذ "${clean}"` : lastErr;
+    patchAssistantBar({
+      busy: false,
+      statusText: okCount > 0 ? `✅ ${reply}` : `🚫 ${reply}`,
+      statusMode: okCount > 0 ? 'ok' : 'bad'
+    });
+    speakReply(reply);
     return okCount > 0;
+  }
+
+  async function simulateAssistant(platform) {
+    if (!transport?.isBackend) {
+      onToast?.('اختبار Google/Alexa المباشر متاح في وضع Backend فقط.', 'warn');
+      return null;
+    }
+    if (!ensureAuthIfBackend()) return null;
+    try {
+      const res = await transport.simulateAssistant(platform);
+      const summary = platform === 'google'
+        ? `Google SYNC/QUERY OK (${Object.keys(res.response?.payload?.devices || {}).length} جهاز)`
+        : `Alexa Discovery OK (${res.response?.event?.payload?.endpoints?.length || 0} أجهزة)`;
+      onToast?.(`✅ ${summary}`, 'ok');
+      addLog(`🤖 اختبار ${platform}: ${summary}`, 'ok');
+      return res;
+    } catch (err) {
+      onToast?.(err.message, 'bad');
+      return null;
+    }
   }
 
   async function login(email, password) {
@@ -720,6 +1028,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   function start() {
     applyTheme(config.theme);
+    patchAssistantBar({
+      voiceReplyEnabled: config.voiceReply !== false,
+      lang: config.voiceLang || 'ar-EG'
+    });
     connectTransport();
 
     clearInterval(watchdogTimer);
@@ -766,6 +1078,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     unlockSafety,
     sequentialRestore,
     executeSmartCommand,
+    toggleMic,
+    toggleVoiceReply,
+    toggleVoiceLang,
+    simulateAssistant,
     login,
     register,
     logout,

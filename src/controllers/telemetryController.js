@@ -1,6 +1,7 @@
 const storage = require('../services/storageService');
 const mqtt = require('../services/mqttService');
 const smartnestBridge = require('../services/smartnestBridgeService');
+const voiceService = require('../services/voiceService');
 const config = require('../config');
 
 exports.getLive = (req, res) => {
@@ -16,7 +17,11 @@ exports.getLive = (req, res) => {
       tariffEgp: dev.tariffEgp,
       mqttConnected: mqtt.isConnected,
       wsConnected: mqtt.getConnectionMode() === 'ws',
-      assistants: smartnestBridge.getStatus(),
+      assistants: {
+        ...smartnestBridge.getStatus(),
+        directEnabled: true
+      },
+      voice: voiceService.getStatus(),
       diagnostics: dev.diagnostics,
       topics: mqtt.topics,
       safety: dev.safety,
@@ -85,12 +90,9 @@ exports.switchDevice = (req, res, next) => {
   }
 };
 
-exports.getAssistantsStatus = (req, res) => {
-  res.json({
-    success: true,
-    assistants: smartnestBridge.getStatus()
-  });
-};
+const assistantController = require('./assistantController');
+
+exports.getAssistantsStatus = assistantController.getAssistantsStatus;
 
 exports.getFirmwareInfo = (req, res) => {
   res.json({

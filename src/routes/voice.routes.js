@@ -3,7 +3,19 @@ const router = express.Router();
 const voiceController = require('../controllers/voiceController');
 const authMiddleware = require('../middlewares/auth.middleware');
 
-// Voice command API (Accepts transcript in Arabic or English)
+// Voice AI & Fast Fallback status (safe metadata only)
+router.get('/status', voiceController.getVoiceStatus);
+
+// Classic command API (Accepts transcript or audio in Arabic/English; fast-path + instant fallback)
 router.post('/command', authMiddleware, voiceController.processVoiceCommand);
+
+// Full conversational voice endpoint (audio/text in -> multi-turn Interactions API -> spoken WAV audio or browser TTS fallback)
+router.post('/converse', authMiddleware, voiceController.converseVoice);
+
+// Text-to-Speech via Gemini Interactions API TTS (falls back cleanly when key missing/slow)
+router.post('/tts', authMiddleware, voiceController.synthesizeSpeech);
+
+// Ephemeral token provisioning for optional real-time Gemini Live API WebSocket sessions
+router.post('/live-token', authMiddleware, voiceController.createLiveToken);
 
 module.exports = router;

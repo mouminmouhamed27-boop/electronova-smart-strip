@@ -307,45 +307,91 @@ export function initRenderer(controller) {
     patchOutletCards(state);
     renderEnergyView(state);
 
-    // 10. Floating Smart Assistants Dock & Settings Bridge Cards
+    // 10. Floating Voice Conversation Dock & Settings Bridge Cards
+    const micBtn = document.getElementById('btnVoiceMic');
+    const micIcon = document.getElementById('iconVoiceMic');
+    const micLabel = document.getElementById('labelVoiceMic');
+    const speakBtn = document.getElementById('btnVoiceSpeakToggle');
+    const speakIcon = document.getElementById('iconVoiceSpeak');
+    const langLabel = document.getElementById('labelVoiceLang');
     const pillBtn = document.getElementById('btnAssistantBridgePill');
     const pillLabel = document.getElementById('assistantBridgeBadge');
     const statusHint = document.getElementById('assistantStatusHint');
     const asst = state.assistants || {};
+    const bar = state.assistantBar || {};
+    const voiceInfo = state.voiceStatus || {};
+
+    if (micBtn && micIcon) {
+      micBtn.className = bar.listening ? 'voice-mic-btn live' : (bar.speaking ? 'voice-mic-btn live-ok' : 'voice-mic-btn');
+      micIcon.className = bar.listening ? 'fa-solid fa-stop' : (bar.speaking ? 'fa-solid fa-waveform-lines fa-beat' : 'fa-solid fa-microphone');
+      if (micLabel) {
+        micLabel.textContent = bar.listening ? 'إيقاف' : (bar.speaking ? 'يتحدث' : 'تحدّث');
+      }
+    }
+    if (speakBtn && speakIcon) {
+      const spOn = bar.voiceReplyEnabled !== false;
+      speakBtn.className = spOn ? 'chip chip-icon chip-ok' : 'chip chip-icon';
+      speakIcon.className = spOn ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
+    }
+    if (langLabel) {
+      langLabel.textContent = (bar.lang || 'ar-EG').startsWith('ar') ? 'ع' : 'EN';
+    }
 
     if (pillBtn && pillLabel) {
       if (asst.enabled && asst.connected) {
-        pillBtn.className = 'voice-mic-btn live-ok';
+        pillBtn.className = 'chip chip-ok hide-sm';
         pillLabel.textContent = 'Alexa & Google';
-      } else if (asst.enabled) {
-        pillBtn.className = 'voice-mic-btn';
-        pillLabel.textContent = 'ربط سحابي...';
       } else {
-        pillBtn.className = 'voice-mic-btn';
-        pillLabel.textContent = 'AI + المساعد';
+        pillBtn.className = 'chip chip-accent hide-sm';
+        pillLabel.textContent = 'ربط مباشر';
       }
     }
-    if (statusHint && state.assistantBar?.statusText) {
-      statusHint.textContent = state.assistantBar.statusText;
-      statusHint.className = `assistant-status ${state.assistantBar.statusMode || ''}`;
+    if (statusHint && bar.statusText) {
+      statusHint.textContent = bar.statusText;
+      statusHint.className = `assistant-status ${bar.statusMode || ''}`;
     }
 
-    // Settings Bridge + Hardware Diagnostics readout
+    // Settings Bridge + Direct URLs + Voice AI Status
     const bridgeBadge = document.getElementById('settingsAssistantsBadge');
     const bridgeDesc = document.getElementById('settingsAssistantsDesc');
     if (bridgeBadge && bridgeDesc) {
       if (asst.enabled && asst.connected) {
         bridgeBadge.className = 'badge badge-p1';
-        bridgeBadge.textContent = `متصل (${asst.linkedChannels || 0} مخارج)`;
-        bridgeDesc.textContent = `حساب Smartnest (${asst.username || 'مرتبط'}) متصل عبر الباك إند وجاهز لأوامر Alexa و Google Home.`;
+        bridgeBadge.textContent = `مباشر + Smartnest (${asst.linkedChannels || 0})`;
+        bridgeDesc.textContent = `الربط المباشر مفعّل بدون مواقع وسيطة، وجسر Smartnest (${asst.username || 'مرتبط'}) متصل أيضاً.`;
       } else if (asst.enabled) {
-        bridgeBadge.className = 'badge badge-p3';
-        bridgeBadge.textContent = 'إعادة اتصال...';
-        bridgeDesc.textContent = 'الباك إند يعيد الاتصال بجسر Smartnest السحابي الآن.';
+        bridgeBadge.className = 'badge badge-p2';
+        bridgeBadge.textContent = 'مباشر جاهز • Smartnest يتصل';
+        bridgeDesc.textContent = 'مسارات الربط المباشر جاهزة لـ Google Home و Alexa بأقل تأخير، وجاري توصيل Smartnest.';
       } else {
-        bridgeBadge.className = 'badge badge-p4';
-        bridgeBadge.textContent = 'غير مُعدّ بالسيرفر';
-        bridgeDesc.textContent = 'أضف SMARTNEST_USERNAME و SMARTNEST_API_KEY و SMARTNEST_DEVICE_IDS في متغيرات Railway لربط Alexa و Google Assistant من السيرفر.';
+        bridgeBadge.className = 'badge badge-p1';
+        bridgeBadge.textContent = 'الربط المباشر جاهز';
+        bridgeDesc.textContent = 'اربط Google Home أو Amazon Alexa مباشرة بروابط موقعك أدناه (بدون وسطاء، أسرع استجابة للمشترك).';
+      }
+    }
+
+    const direct = asst.direct;
+    const origin = window.location.origin;
+    const gUrlEl = document.getElementById('directGoogleUrl');
+    const aUrlEl = document.getElementById('directAlexaUrl');
+    const oaUrlEl = document.getElementById('directOauthAuthUrl');
+    const otUrlEl = document.getElementById('directOauthTokenUrl');
+    if (gUrlEl) gUrlEl.textContent = direct?.googleFulfillmentUrl || `${origin}/api/assistants/google`;
+    if (aUrlEl) aUrlEl.textContent = direct?.alexaFulfillmentUrl || `${origin}/api/assistants/alexa`;
+    if (oaUrlEl) oaUrlEl.textContent = direct?.oauthAuthorizeUrl || `${origin}/oauth/authorize`;
+    if (otUrlEl) otUrlEl.textContent = direct?.oauthTokenUrl || `${origin}/oauth/token`;
+
+    const voiceAiBadge = document.getElementById('settingsVoiceAiBadge');
+    if (voiceAiBadge) {
+      if (voiceInfo.geminiConfigured && !voiceInfo.circuitOpen) {
+        voiceAiBadge.className = 'badge badge-p1';
+        voiceAiBadge.textContent = `Gemini (${voiceInfo.model}) + محلل سريع`;
+      } else if (voiceInfo.circuitOpen) {
+        voiceAiBadge.className = 'badge badge-p3';
+        voiceAiBadge.textContent = 'تباطؤ شبكة ⬅ المحلل السريع نشط فوراً';
+      } else {
+        voiceAiBadge.className = 'badge badge-p2';
+        voiceAiBadge.textContent = 'المحلل السريع المدمج (بدون API Key)';
       }
     }
 

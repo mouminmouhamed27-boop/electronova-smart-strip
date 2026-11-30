@@ -184,6 +184,10 @@ export function createBackendTransport(_config, handlers) {
     unlockSafety: () => api('/safety/unlock', 'POST'),
     sequentialRestore: (delayMs = 3000) => api('/safety/sequential-restore', 'POST', { delayMs }),
     updateOutletMeta: (id, meta) => api(`/outlets/${id}`, 'PATCH', meta),
-    sendVoiceCommand: (transcript, language = 'ar') => api('/voice/command', 'POST', { transcript, language })
+    sendVoiceCommand: (transcript, language = 'ar') => api('/voice/command', 'POST', { transcript, language }),
+    converseVoice: (payload) => api('/voice/converse', 'POST', payload),
+    fetchVoiceStatus: () => api('/voice/status'),
+    fetchAssistantsStatus: () => api('/assistants/status'),
+    simulateAssistant: (platform, payload) => api('/assistants/simulate', 'POST', { platform, payload })
   };
 }

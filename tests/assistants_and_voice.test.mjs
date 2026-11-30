@@ -1,0 +1,371 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { WebSocket } from 'ws';
+import jwt from 'jsonwebtoken';
+import { createRequire } from 'node:module';
+
+process.env.KEEPALIVE_ENABLED = 'false';
+process.env.SMARTNEST_ENABLED = 'false';
+process.env.NODE_ENV = 'test';
+
+const require = createRequire(import.meta.url);
+const STORE_PATH = path.resolve(process.cwd(), 'data/store.json');
+const initialStoreExists = fs.existsSync(STORE_PATH);
+const initialStoreContent = initialStoreExists ? fs.readFileSync(STORE_PATH, 'utf8') : null;
+
+const config = require('../src/config');
+const app = require('../src/app');
+const mqttService = require('../src/services/mqttService');
+const deviceGateway = require('../src/services/deviceGateway');
+const storage = require('../src/services/storageService');
+const voiceService = require('../src/services/voiceService');
+const smartnestBridge = require('../src/services/smartnestBridgeService');
+
+function jsonReq(baseUrl, reqPath, method = 'GET', body = null, token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return fetch(`${baseUrl}${reqPath}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+}
+
+function waitForMsg(ws, predicate, timeoutMs = 2500) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      ws.off('message', onMsg);
+      reject(new Error('Timed out waiting for WebSocket message'));
+    }, timeoutMs);
+    function onMsg(raw) {
+      try {
+        const msg = JSON.parse(raw.toString());
+        if (predicate(msg)) {
+          clearTimeout(t);
+          ws.off('message', onMsg);
+          resolve(msg);
+        }
+      } catch (_) {}
+    }
+    ws.on('message', onMsg);
+  });
+}
+
+test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alexa & OAuth2', async (t) => {
+  config.deviceGateway.authToken = 'test_tok_assistants';
+  config.assistants.oauthClientId = 'test_client_id';
+  config.assistants.oauthClientSecret = 'test_client_secret';
+  config.assistants.alexaVerifySignature = false;
+  config.assistants.alexaSkillId = '';
+
+  const origApiKey = config.gemini.apiKey;
+  const origTimeout = config.gemini.timeoutMs;
+  const origClient = voiceService._client;
+
+  const adminToken = jwt.sign({ id: 'admin_1', email: 'admin@electronova.local', role: 'owner' }, config.jwtSecret);
+
+  const server = http.createServer(app);
+  deviceGateway.init({
+    onConnectDevice: (_deviceId, ws) => {
+      storage.setDeviceOnline('ws');
+      ws.send(JSON.stringify({ type: 'sync' }));
+    },
+    onDisconnectDevice: () => {
+      storage.setDeviceOffline();
+    },
+    onTelemetry: (_deviceId, payload, mode) => {
+      mqttService.handleDeviceTelemetry(payload, { retained: false, connectionMode: mode || 'ws' });
+    },
+    onDeviceEvent: () => {}
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const p = new URL(req.url, 'http://localhost').pathname;
+    if (p === '/ws/device') return deviceGateway.handleUpgrade(req, socket, head);
+    socket.destroy();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const wsBase = `ws://127.0.0.1:${port}`;
+
+  t.after(async () => {
+    config.gemini.apiKey = origApiKey;
+    config.gemini.timeoutMs = origTimeout;
+    voiceService._client = origClient;
+    voiceService.geminiCooldownUntil = 0;
+    deviceGateway.stop();
+    storage.setDeviceOffline();
+    if (initialStoreExists && initialStoreContent !== null) {
+      fs.writeFileSync(STORE_PATH, initialStoreContent, 'utf8');
+    } else if (!initialStoreExists && fs.existsSync(STORE_PATH)) {
+      fs.unlinkSync(STORE_PATH);
+    }
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  // Connect virtual ESP32 on /ws/device
+  const espWs = new WebSocket(`${wsBase}/ws/device?deviceId=EN_SIM1&token=test_tok_assistants`);
+  const syncPromise = waitForMsg(espWs, (m) => m.type === 'sync');
+  await new Promise((resolve) => espWs.on('open', resolve));
+  await syncPromise;
+  espWs.send(JSON.stringify({
+    type: 'telemetry',
+    temp: 31.5,
+    volts: 220,
+    amps: 2.5,
+    watts: 550,
+    outlets: [false, false, false, false],
+    outletAmps: [0, 0, 0, 0],
+    alert: 'OK'
+  }));
+  await new Promise((r) => setTimeout(r, 80));
+
+  // ── 1. Missing GEMINI_API_KEY -> Instant zero-latency fallback (control + status Q&A) ──
+  config.gemini.apiKey = '';
+  voiceService.geminiCooldownUntil = 0;
+
+  const t0 = Date.now();
+  const cmdPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 1 && m.state === true);
+  const fastRes = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    transcript: 'شغل الراوتر',
+    language: 'ar'
+  }, adminToken);
+  const fastElapsed = Date.now() - t0;
+
+  assert.equal(fastRes.status, 200);
+  assert.equal(fastRes.body.aiPowered, false);
+  assert.equal(fastRes.body.fallbackUsed, true);
+  assert.equal(fastRes.body.fallbackReason, 'no_api_key');
+  assert.ok(fastElapsed < 500, `Expected instant fallback, took ${fastElapsed}ms`);
+  await cmdPromise;
+
+  // Built-in local status question without GEMINI_API_KEY
+  const statusQ = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    transcript: 'الحرارة كام؟',
+    language: 'ar'
+  }, adminToken);
+  assert.equal(statusQ.status, 200);
+  assert.equal(statusQ.body.fallbackUsed, true);
+  assert.match(statusQ.body.feedbackSpeech, /31\.5/);
+
+  // ── 2. Slow network / timeout -> Aborts fast & immediately falls back without hanging ──
+  config.gemini.apiKey = 'fake_key_for_mock_test';
+  config.gemini.timeoutMs = 150;
+  voiceService.geminiCooldownUntil = 0;
+  voiceService._clientKey = 'fake_key_for_mock_test';
+  voiceService._client = {
+    interactions: {
+      create: () => new Promise((resolve) => setTimeout(() => resolve({ id: 'late', steps: [] }), 2500))
+    }
+  };
+
+  const tSlowStart = Date.now();
+  const slowCmdPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 2 && m.state === true);
+  const slowFallbackRes = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    transcript: 'شغل الكمبيوتر',
+    language: 'ar'
+  }, adminToken);
+  const slowElapsed = Date.now() - tSlowStart;
+
+  assert.equal(slowFallbackRes.status, 200);
+  assert.equal(slowFallbackRes.body.aiPowered, false);
+  assert.equal(slowFallbackRes.body.fallbackUsed, true);
+  assert.equal(slowFallbackRes.body.fallbackReason, 'timeout');
+  assert.ok(slowElapsed < 1000, `Expected fast abort on slow network, took ${slowElapsed}ms`);
+  await slowCmdPromise;
+
+  // ── 3. Gemini Interactions API Voice Conversation (audio input + steps schema + TTS WAV output + previous_interaction_id) ──
+  voiceService.geminiCooldownUntil = 0;
+  config.gemini.timeoutMs = 2000;
+  const capturedPayloads = [];
+  voiceService._client = {
+    interactions: {
+      create: async (body) => {
+        capturedPayloads.push(body);
+        if (body.model === config.gemini.ttsModel) {
+          return {
+            id: 'int_tts_1',
+            steps: [
+              {
+                type: 'model_output',
+                content: [{ type: 'audio', data: Buffer.from('RIFFfakewav').toString('base64'), mime_type: 'audio/wav' }]
+              }
+            ]
+          };
+        }
+        return {
+          id: 'int_conv_1',
+          steps: [
+            {
+              type: 'model_output',
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    matched: true,
+                    statusOnly: false,
+                    transcript: 'اقفل الشاحن لو سمحت',
+                    actions: [{ type: 'outlet', id: 4, state: false }],
+                    feedbackAr: 'تم فصل مخرج الشواحن بنجاح',
+                    feedbackEn: 'Turned off charger outlet'
+                  })
+                }
+              ]
+            }
+          ]
+        };
+      }
+    }
+  };
+
+  const aiCmdPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 4 && m.state === false);
+  const aiVoiceRes = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    audioBase64: Buffer.from('fake-webm-audio').toString('base64'),
+    audioMimeType: 'audio/webm',
+    previousInteractionId: 'int_prev_0',
+    speak: true,
+    language: 'ar'
+  }, adminToken);
+  await aiCmdPromise;
+
+  assert.equal(aiVoiceRes.status, 200);
+  assert.equal(aiVoiceRes.body.aiPowered, true);
+  assert.equal(aiVoiceRes.body.fallbackUsed, false);
+  assert.equal(aiVoiceRes.body.interactionId, 'int_conv_1');
+  assert.equal(aiVoiceRes.body.replyAudioMimeType, 'audio/wav');
+  assert.ok(aiVoiceRes.body.replyAudioBase64);
+  assert.equal(capturedPayloads[0].previous_interaction_id, 'int_prev_0');
+  assert.equal(capturedPayloads[0].input[0].type, 'audio');
+
+  // ── 4. Direct OAuth 2.0 Flow (/oauth/authorize -> /oauth/token) ──
+  const missingRedir = await fetch(`${baseUrl}/oauth/authorize`);
+  assert.equal(missingRedir.status, 400);
+  const missingRedirHtml = await missingRedir.text();
+  assert.match(missingRedirHtml, /OAuth 2\.0/);
+
+  const authPage = await fetch(`${baseUrl}/oauth/authorize?client_id=test_client_id&redirect_uri=https://oauth-redirect.example.com/cb&state=xyz&response_type=code`);
+  assert.equal(authPage.status, 200);
+  const authPageHtml = await authPage.text();
+  assert.match(authPageHtml, /ربط حساب ElectroNova/);
+
+  const authSubmit = await fetch(`${baseUrl}/oauth/authorize`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      email: 'admin@electronova.local',
+      password: '123456',
+      client_id: 'test_client_id',
+      redirect_uri: 'https://oauth-redirect.example.com/cb',
+      state: 'xyz'
+    })
+  });
+  assert.equal(authSubmit.status, 302);
+  const redirLoc = new URL(authSubmit.headers.get('location'));
+  const authCode = redirLoc.searchParams.get('code');
+  assert.ok(authCode);
+  assert.equal(redirLoc.searchParams.get('state'), 'xyz');
+
+  const tokenRes = await jsonReq(baseUrl, '/oauth/token', 'POST', {
+    grant_type: 'authorization_code',
+    code: authCode,
+    client_id: 'test_client_id',
+    client_secret: 'test_client_secret',
+    redirect_uri: 'https://oauth-redirect.example.com/cb'
+  });
+  assert.equal(tokenRes.status, 200);
+  assert.ok(tokenRes.body.access_token);
+  assert.ok(tokenRes.body.refresh_token);
+
+  const oauthAccessToken = tokenRes.body.access_token;
+
+  // ── 5. Direct Google Smart Home Fulfillment (SYNC / QUERY / EXECUTE) ──
+  const gSync = await jsonReq(baseUrl, '/api/assistants/google', 'POST', {
+    requestId: 'g_sync_1',
+    inputs: [{ intent: 'action.devices.SYNC' }]
+  }, oauthAccessToken);
+  assert.equal(gSync.status, 200);
+  assert.equal(gSync.body.payload.devices.length, 5); // 4 outlets + master
+
+  const gExecPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 3 && m.state === true);
+  const gExec = await jsonReq(baseUrl, '/api/assistants/google', 'POST', {
+    requestId: 'g_exec_1',
+    inputs: [{
+      intent: 'action.devices.EXECUTE',
+      payload: {
+        commands: [{
+          devices: [{ id: 'electronova-outlet-3' }],
+          execution: [{ command: 'action.devices.commands.OnOff', params: { on: true } }]
+        }]
+      }
+    }]
+  }, oauthAccessToken);
+  assert.equal(gExec.status, 200);
+  assert.equal(gExec.body.payload.commands[0].status, 'SUCCESS');
+  assert.equal(gExec.body.payload.commands[0].states.on, true);
+  await gExecPromise;
+
+  const gQuery = await jsonReq(baseUrl, '/api/assistants/google', 'POST', {
+    requestId: 'g_query_1',
+    inputs: [{ intent: 'action.devices.QUERY', payload: { devices: [{ id: 'electronova-outlet-3' }] } }]
+  }, oauthAccessToken);
+  assert.equal(gQuery.status, 200);
+  assert.equal(gQuery.body.payload.devices['electronova-outlet-3'].on, true);
+  assert.equal(gQuery.body.payload.devices['electronova-outlet-3'].online, true);
+
+  // ── 6. Direct Alexa Fulfillment (Smart Home v3 + Custom Skill HTTPS) ──
+  const aDiscover = await jsonReq(baseUrl, '/api/assistants/alexa', 'POST', {
+    directive: {
+      header: { namespace: 'Alexa.Discovery', name: 'Discover', payloadVersion: '3', messageId: 'm1' },
+      payload: { scope: { type: 'BearerToken', token: oauthAccessToken } }
+    }
+  });
+  assert.equal(aDiscover.status, 200);
+  assert.equal(aDiscover.body.event.header.name, 'Discover.Response');
+  assert.equal(aDiscover.body.event.payload.endpoints.length, 5);
+
+  const aTurnOffPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 3 && m.state === false);
+  const aTurnOff = await jsonReq(baseUrl, '/api/assistants/alexa', 'POST', {
+    directive: {
+      header: { namespace: 'Alexa.PowerController', name: 'TurnOff', payloadVersion: '3', messageId: 'm2', correlationToken: 'ct1' },
+      endpoint: { endpointId: 'electronova-outlet-3', scope: { type: 'BearerToken', token: oauthAccessToken } },
+      payload: {}
+    }
+  });
+  assert.equal(aTurnOff.status, 200);
+  assert.equal(aTurnOff.body.context.properties[0].value, 'OFF');
+  await aTurnOffPromise;
+
+  // Alexa Custom Skill HTTPS (no Lambda)
+  const aCustomPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 1 && m.state === false);
+  const aCustom = await jsonReq(baseUrl, '/api/assistants/alexa', 'POST', {
+    version: '1.0',
+    request: {
+      type: 'IntentRequest',
+      locale: 'en-US',
+      intent: {
+        name: 'ControlOutletIntent',
+        slots: { command: { name: 'command', value: 'turn off router' } }
+      }
+    }
+  });
+  assert.equal(aCustom.status, 200);
+  assert.match(aCustom.body.response.outputSpeech.text, /OFF|outlet/i);
+  await aCustomPromise;
+
+  // ── 7. Smartnest priority queue ordering ──
+  smartnestBridge.publishQueue = [];
+  smartnestBridge.isConnected = true;
+  smartnestBridge.client = { publish: () => {} };
+  smartnestBridge._enqueue('dev0/report/status', '{}', true, false);
+  smartnestBridge._enqueue('dev0/report/powerState', 'ON', true, true);
+  assert.equal(smartnestBridge.publishQueue[0].topic, 'dev0/report/powerState');
+  smartnestBridge.stop();
+
+  espWs.close();
+});

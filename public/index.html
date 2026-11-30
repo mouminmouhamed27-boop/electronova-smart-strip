@@ -458,10 +458,32 @@
             <!-- Smart Assistants Bridge & Hardware Diagnostics -->
             <section class="card" style="display:flex;flex-direction:column;gap:12px">
               <div class="section-header">
-                <h3 class="section-title"><i class="fa-solid fa-robot" style="color:var(--accent)"></i><span>Google Assistant &amp; Alexa (عبر السيرفر)</span></h3>
-                <span id="settingsAssistantsBadge" class="badge badge-p4">غير مُعدّ</span>
+                <h3 class="section-title"><i class="fa-solid fa-robot" style="color:var(--accent)"></i><span>Google Assistant &amp; Alexa (ربط مباشر + سحابي)</span></h3>
+                <span id="settingsAssistantsBadge" class="badge badge-p1">ربط مباشر جاهز</span>
               </div>
-              <p id="settingsAssistantsDesc" class="section-sub">يتصل الباك إند بجسر Smartnest لحساب الفريق بحيث تستقبل أوامر Google Home و Amazon Alexa وتمر على محرك الأمان قبل وصولها للـ ESP32.</p>
+              <p id="settingsAssistantsDesc" class="section-sub">يعمل السيرفر كمستضيف مباشر (OAuth 2.0 + Fulfillment Webhooks) لـ Google Home و Amazon Alexa بأقل تأخير وبدون مواقع وسيطة، مع دعم اختياري لجسر Smartnest.</p>
+
+              <!-- Direct Webhook URLs (Zero Third-Party Hops) -->
+              <div style="border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:8px;font-size:.75rem">
+                <div class="section-header">
+                  <span style="font-weight:800;color:var(--accent-2)">⚡ مسارات الربط المباشر (الأسرع — Zero Hops)</span>
+                  <div style="display:flex;gap:6px">
+                    <button id="btnSimGoogle" type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:2px 8px">اختبار Google</button>
+                    <button id="btnSimAlexa" type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:2px 8px">اختبار Alexa</button>
+                  </div>
+                </div>
+                <div class="section-header"><span style="color:var(--dim)">Google Webhook:</span><code id="directGoogleUrl" class="ltr num" style="color:var(--accent)">/api/assistants/google</code></div>
+                <div class="section-header"><span style="color:var(--dim)">Alexa Skill/Home:</span><code id="directAlexaUrl" class="ltr num" style="color:var(--accent)">/api/assistants/alexa</code></div>
+                <div class="section-header"><span style="color:var(--dim)">OAuth Authorize:</span><code id="directOauthAuthUrl" class="ltr num">/oauth/authorize</code></div>
+                <div class="section-header"><span style="color:var(--dim)">OAuth Token:</span><code id="directOauthTokenUrl" class="ltr num">/oauth/token</code></div>
+              </div>
+
+              <!-- Gemini Voice AI & Fast Fallback Status -->
+              <div class="section-header" style="padding:8px 10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--border);font-size:.75rem">
+                <span><i class="fa-solid fa-microphone-lines" style="color:var(--accent)"></i> محادثة Gemini الصوتية + المحلل السريع:</span>
+                <span id="settingsVoiceAiBadge" class="badge badge-p2">المحلل السريع مفعّل</span>
+              </div>
+
               <label class="checkbox-row">
                 <input id="cfgVoiceBeeps" type="checkbox" checked>
                 <span>تشغيل أصوات التنبيه (WebAudio Beeps)</span>
@@ -495,20 +517,30 @@
       </main>
     </div>
 
-    <!-- ── Floating Smart Assistant & AI Command Bar (All Screens) ── -->
-    <aside class="voice-dock" aria-label="شريط المساعدات الصوتية والأوامر الذكية">
-      <button id="btnAssistantBridgePill" type="button" class="voice-mic-btn" title="حالة ربط Google Assistant و Alexa" aria-label="عرض حالة ربط أليكسا وجوجل">
-        <i class="fa-brands fa-google"></i>
-        <span id="assistantBridgeBadge">AI + المساعد</span>
+    <!-- ── Floating Voice Conversation & Smart Assistant Dock (All Screens) ── -->
+    <aside class="voice-dock" aria-label="شريط المحادثة الصوتية والمساعدات الذكية">
+      <button id="btnVoiceMic" type="button" class="voice-mic-btn" title="بدء/إيقاف المحادثة الصوتية (Gemini + المحلل السريع)" aria-label="بدء أو إيقاف المحادثة الصوتية">
+        <i id="iconVoiceMic" class="fa-solid fa-microphone"></i>
+        <span id="labelVoiceMic" class="hide-xs">تحدّث</span>
+      </button>
+      <button id="btnVoiceSpeakToggle" type="button" class="chip chip-icon" title="تفعيل أو كتم الرد الصوتي" aria-label="تبديل الرد الصوتي">
+        <i id="iconVoiceSpeak" class="fa-solid fa-volume-high"></i>
+      </button>
+      <button id="btnVoiceLangToggle" type="button" class="chip num" style="min-height:40px;padding:0 10px" title="تبديل لغة المحادثة الصوتية" aria-label="تبديل لغة الصوت">
+        <span id="labelVoiceLang">ع</span>
       </button>
       <form id="assistantCommandForm" class="assistant-form">
-        <input id="assistantCommandInput" class="assistant-input" type="text" placeholder="اكتب أمرك الذكي (مثلاً: شغل الراوتر أو اطفي الكل)..." aria-label="أمر ذكي للمشترك">
-        <button id="btnAssistantSend" type="submit" class="btn btn-primary btn-sm" style="min-height:40px;border-radius:999px;padding:0 14px" aria-label="تنفيذ الأمر الذكي">
+        <input id="assistantCommandInput" class="assistant-input" type="text" placeholder="تكلّم أو اكتب أمرك (شغل الراوتر / الحرارة كام؟)..." aria-label="أمر ذكي للمشترك">
+        <button id="btnAssistantSend" type="submit" class="btn btn-primary btn-sm" style="min-height:40px;min-width:40px;border-radius:999px;padding:0 12px" aria-label="تنفيذ الأمر الذكي">
           <i class="fa-solid fa-paper-plane"></i>
         </button>
       </form>
+      <button id="btnAssistantBridgePill" type="button" class="chip chip-accent hide-sm" title="إعدادات ربط Google Assistant و Alexa" aria-label="عرض إعدادات أليكسا وجوجل">
+        <i class="fa-brands fa-google"></i>
+        <span id="assistantBridgeBadge">مباشر</span>
+      </button>
       <div id="assistantStatusHint" class="assistant-status" aria-live="polite">
-        Google Assistant &amp; Alexa عبر الباك إند
+        اضغط 🎙️ للمحادثة الصوتية
       </div>
     </aside>
   </div>

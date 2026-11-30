@@ -5,6 +5,7 @@ const config = require('./config');
 const mqttService = require('./services/mqttService');
 const deviceGateway = require('./services/deviceGateway');
 const smartnestBridge = require('./services/smartnestBridgeService');
+const voiceService = require('./services/voiceService');
 const storage = require('./services/storageService');
 const cronService = require('./services/cronService');
 const keepAliveService = require('./services/keepAliveService');
@@ -43,7 +44,8 @@ wss.on('connection', (ws) => {
       data: {
         ...storage.getDeviceState(),
         connectionMode: mqttService.getConnectionMode(),
-        assistants: smartnestBridge.getStatus()
+        assistants: { ...smartnestBridge.getStatus(), directEnabled: true },
+        voice: voiceService.getStatus()
       }
     }));
   } catch (_) {}
@@ -93,7 +95,8 @@ mqttService.on('telemetry', (deviceState) => {
     data: {
       ...deviceState,
       connectionMode: mqttService.getConnectionMode(),
-      assistants: smartnestBridge.getStatus()
+      assistants: { ...smartnestBridge.getStatus(), directEnabled: true },
+      voice: voiceService.getStatus()
     }
   });
 

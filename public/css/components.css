@@ -758,8 +758,19 @@
 }
 
 .assistant-status.working { color: var(--accent); }
+.assistant-status.listening { color: var(--danger); }
+.assistant-status.speaking { color: var(--accent-2); }
 .assistant-status.ok { color: var(--accent-2); }
 .assistant-status.bad { color: var(--danger); }
+
+.hide-xs { display: none; }
+.hide-sm { display: none; }
+@media (min-width: 520px) {
+  .hide-xs { display: inline; }
+}
+@media (min-width: 640px) {
+  .hide-sm { display: inline-flex; }
+}
 
 .voice-mic-btn:disabled {
   opacity: 0.55;

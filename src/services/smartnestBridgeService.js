@@ -81,18 +81,28 @@ class SmartnestBridgeService {
     });
   }
 
-  _enqueue(topic, payload, retain = true) {
+  _enqueue(topic, payload, retain = true, priority = false) {
     if (!this.client || !this.isConnected) return;
     // Deduplicate same topic pending in queue
     this.publishQueue = this.publishQueue.filter((item) => item.topic !== topic);
-    this.publishQueue.push({ topic, payload: String(payload), retain });
+    const entry = { topic, payload: String(payload), retain, priority };
+    if (priority) {
+      // Command ACKs jump ahead of background telemetry so Alexa/Google never waits behind status packets
+      const firstNonPriorityIdx = this.publishQueue.findIndex((item) => !item.priority);
+      if (firstNonPriorityIdx === -1) this.publishQueue.push(entry);
+      else this.publishQueue.splice(firstNonPriorityIdx, 0, entry);
+    } else {
+      this.publishQueue.push(entry);
+    }
     this._scheduleFlush();
   }
 
   _scheduleFlush() {
     if (this.flushTimer || this.publishQueue.length === 0) return;
+    const nextItem = this.publishQueue[0];
     const elapsed = Date.now() - this.lastSentAt;
-    const waitMs = Math.max(0, 95 - elapsed); // Smartnest throttles rapid publishes
+    const minSpacing = nextItem?.priority ? 15 : 95;
+    const waitMs = Math.max(0, minSpacing - elapsed);
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
       if (!this.client || !this.isConnected || this.publishQueue.length === 0) return;
@@ -119,12 +129,12 @@ class SmartnestBridgeService {
         try {
           this.deviceRouter.setOutletState(outletId, wantsOn, 'smartnest_voice');
           this.lastReportedStates.set(outletId, wantsOn);
-          this._enqueue(`${snId}/report/powerState`, wantsOn ? 'ON' : 'OFF', true);
+          this._enqueue(`${snId}/report/powerState`, wantsOn ? 'ON' : 'OFF', true, true);
         } catch (err) {
           console.warn(`🚫 [Smartnest Bridge] Blocked voice command on Outlet ${outletId}: ${err.message}`);
           const dev = this.storage.getDeviceState();
           const actual = Boolean(dev.outlets[i]?.state);
-          this._enqueue(`${snId}/report/powerState`, actual ? 'ON' : 'OFF', true);
+          this._enqueue(`${snId}/report/powerState`, actual ? 'ON' : 'OFF', true, true);
           this.storage.logEvent({
             source: 'smartnest_voice',
             action: 'voice_command_blocked',
@@ -137,8 +147,8 @@ class SmartnestBridgeService {
       if (topic === `${snId}/directive/reportState` || topic === `${snId}/directive/status`) {
         const dev = this.storage.getDeviceState();
         const actual = Boolean(dev.outlets[i]?.state);
-        this._enqueue(`${snId}/report/online`, dev.isOnline ? 'true' : 'false', true);
-        this._enqueue(`${snId}/report/powerState`, actual ? 'ON' : 'OFF', true);
+        this._enqueue(`${snId}/report/online`, dev.isOnline ? 'true' : 'false', true, true);
+        this._enqueue(`${snId}/report/powerState`, actual ? 'ON' : 'OFF', true, true);
         return;
       }
     }

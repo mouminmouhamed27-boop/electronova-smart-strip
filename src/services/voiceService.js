@@ -1,15 +1,21 @@
+const { GoogleGenAI } = require('@google/genai');
 const config = require('../config');
 const storage = require('./storageService');
 
 /**
- * Unified Command Parser & AI Intent Resolver (Arabic & English)
+ * Unified Command Parser, Conversational Voice AI & Zero-Latency Fallback Engine (Arabic & English)
  * Supports:
- *  1) Gemini Interactions API (when GEMINI_API_KEY is configured on Railway)
- *     for natural Egyptian Arabic & status questions
- *  2) Built-in zero-latency dual-language NLP fallback
+ *  1) Gemini Interactions API (multi-turn voice conversation via audio/text + previous_interaction_id + TTS audio reply)
+ *  2) Built-in zero-latency dual-language NLP + live status analyzer (instant fallback when GEMINI_API_KEY is unset or slow)
+ *  3) Optional Gemini Live API ephemeral token provisioning for real-time WebSocket voice streaming
  */
 class VoiceService {
   constructor() {
+    this._client = null;
+    this._clientKey = '';
+    this.geminiCooldownUntil = 0;
+    this.lastFallbackReason = null;
+
     this.arabicNumbers = {
       'واحد': 1, 'واحده': 1, 'الاول': 1, 'الاولي': 1, 'اول': 1, 'اولي': 1, '1': 1,
       'اثنين': 2, 'اتنين': 2, 'الثاني': 2, 'الثانيه': 2, 'التاني': 2, 'التانيه': 2, 'تانيه': 2, 'ثانيه': 2, '2': 2,
@@ -25,8 +31,18 @@ class VoiceService {
     };
   }
 
+  _getClient() {
+    const apiKey = (config.gemini?.apiKey || '').trim();
+    if (!apiKey) return null;
+    if (!this._client || this._clientKey !== apiKey) {
+      this._client = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
+      this._clientKey = apiKey;
+    }
+    return this._client;
+  }
+
   normalizeArabic(text) {
-    const easternToWestern = text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    const easternToWestern = String(text || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
     return easternToWestern
       .toLowerCase()
       .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
@@ -38,12 +54,91 @@ class VoiceService {
       .trim();
   }
 
+  /**
+   * Zero-latency local status & telemetry Q&A (works offline / without GEMINI_API_KEY)
+   */
+  parseStatusQuery(rawTranscript) {
+    if (!rawTranscript || typeof rawTranscript !== 'string') return null;
+    const raw = rawTranscript.trim();
+    const cleanAr = this.normalizeArabic(raw);
+    const cleanEn = raw
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const hasActionVerb =
+      /(?:^|\s)و?(?:شغل|تشغيل|افتح|فتح|ولع|وصل|فعل|فصل|افصل|اطفي|طفي|اطفاء|اقفل|قفل|بند|وقف|اوقف|اغلق|سكر)(?:\s|$)/.test(cleanAr) ||
+      /\b(turn on|turn off|switch on|switch off|power on|power off|shutdown|shut down)\b/.test(cleanEn);
+
+    const asksTemp = /(?:حراره|درجه|سخونيه|سخن|دافي)/.test(cleanAr) || /\b(temp|temperature|heat|hot)\b/.test(cleanEn);
+    const asksPower = /(?:امبير|تيار|واط|قدره|استهلاك|فولت|جهد|كهرباء|فاتوره|تكلفه|كيلو)/.test(cleanAr) || /\b(amp|amps|current|watt|watts|power|volt|voltage|kwh|energy|cost|bill)\b/.test(cleanEn);
+    const asksStatus = /(?:حاله|اخبار|شغال|مفتوح|مقفل|متصل|ايه الي|اي الي|تقرير|وضع)/.test(cleanAr) || /\b(status|state|online|offline|report|which|working)\b/.test(cleanEn);
+
+    if (hasActionVerb && !asksTemp && !asksPower && !/(?:ايه الي|اي الي|هل|كام|كم|status|which)/.test(`${cleanAr} ${cleanEn}`)) {
+      return null;
+    }
+
+    if (!asksTemp && !asksPower && !asksStatus) return null;
+
+    const dev = storage.getDeviceState();
+    const temp = Number(dev.safety?.temperatureC ?? 25).toFixed(1);
+    const amps = Number(dev.safety?.totalAmps ?? 0).toFixed(2);
+    const watts = Math.round(dev.safety?.totalWatts ?? 0);
+    const kwh = Number(dev.safety?.totalKwh ?? 0).toFixed(3);
+    const cost = Number(dev.safety?.costEgp ?? 0).toFixed(2);
+    const volts = Math.round(dev.safety?.volts ?? 220);
+    const activeOutlets = (dev.outlets || []).filter((o) => o.state);
+    const activeListAr = activeOutlets.length > 0
+      ? activeOutlets.map((o) => `مخرج ${o.id}`).join(' و ')
+      : 'مفيش أي مخرج شغال دلوقتي';
+    const activeListEn = activeOutlets.length > 0
+      ? `Outlet(s) ${activeOutlets.map((o) => o.id).join(', ')} ON`
+      : 'no outlets currently ON';
+
+    let feedbackAr = '';
+    let feedbackEn = '';
+
+    if (asksTemp && !asksPower && !asksStatus) {
+      const lockNoteAr = dev.safety?.isOverheatLocked ? '، وتنبيه حماية الحرارة مفعّل.' : ' والوضع آمن.';
+      const lockNoteEn = dev.safety?.isOverheatLocked ? ', overheat lock is active.' : ' and temperature is safe.';
+      feedbackAr = `درجة حرارة المشترك دلوقتي ${temp} درجة مئوية${lockNoteAr}`;
+      feedbackEn = `Strip temperature is ${temp} degrees Celsius${lockNoteEn}`;
+    } else if (asksPower && !asksTemp) {
+      feedbackAr = `السحب الحالي ${amps} أمبير بقدرة ${watts} واط على جهد ${volts} فولت، وإجمالي الاستهلاك ${kwh} كيلوواط ساعة بتكلفة ${cost} جنيه.`;
+      feedbackEn = `Current draw is ${amps} amps (${watts} watts at ${volts}V). Total energy is ${kwh} kWh costing ${cost} EGP.`;
+    } else {
+      const connAr = dev.isOnline ? 'متصل أونلاين' : 'غير متصل حالياً';
+      const connEn = dev.isOnline ? 'online' : 'currently offline';
+      const alertAr = dev.safety?.alert && dev.safety.alert !== 'OK' ? `، تنبيه الأمان: ${dev.safety.alert}` : '';
+      const alertEn = dev.safety?.alert && dev.safety.alert !== 'OK' ? `, safety alert: ${dev.safety.alert}` : '';
+      feedbackAr = `المشترك ${connAr}. ${activeListAr}. الحرارة ${temp} درجة، والسحب ${amps} أمبير (${watts} واط)${alertAr}.`;
+      feedbackEn = `Power strip is ${connEn}, ${activeListEn}. Temp ${temp}°C, load ${amps}A (${watts}W)${alertEn}.`;
+    }
+
+    return {
+      matched: true,
+      statusOnly: true,
+      type: 'status',
+      actions: [],
+      spoken: raw,
+      feedbackAr,
+      feedbackEn
+    };
+  }
+
   parseCommand(rawTranscript) {
     if (!rawTranscript || typeof rawTranscript !== 'string') {
       return { matched: false, actions: [], message: 'Empty or invalid voice transcript.' };
     }
 
     const raw = rawTranscript.trim();
+    const statusMatch = this.parseStatusQuery(raw);
+    if (statusMatch) {
+      return statusMatch;
+    }
+
     const cleanAr = this.normalizeArabic(raw);
     const cleanEn = raw
       .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -52,6 +147,17 @@ class VoiceService {
       .replace(/[^a-z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+
+    // Guard against negated commands so they aren't accidentally executed as ON/OFF
+    if (/(?:^|\s)(?:لا|مش|مات|مت|بلاش)\s+(?:تشغل|شغل|تفتح|افتح|تفصل|افصل|تقفل|اقفل|تطفي|اطفي)/.test(cleanAr) ||
+        /\b(do not|dont|don t|never)\s+(?:turn|switch|power|open|close)\b/.test(cleanEn)) {
+      return {
+        matched: false,
+        actions: [],
+        spoken: raw,
+        message: 'Negated phrasing detected; letting conversational AI or clarification handle it.'
+      };
+    }
 
     // 1. Master Commands
     const isMasterOff =
@@ -179,95 +285,398 @@ class VoiceService {
   }
 
   /**
-   * Natural-language Egyptian Arabic + English AI command parser (Gemini Interactions API)
-   * Automatically falls back to deterministic parser when GEMINI_API_KEY is unset or network fails.
+   * Extract text & audio cleanly from both Interactions API `steps` schema (May 2026+)
+   * and convenience/legacy SDK properties (`output_text`, `output_audio`, `outputs`).
    */
-  async parseCommandWithAI(rawTranscript) {
-    const fast = this.parseCommand(rawTranscript);
-    if (!config.gemini?.apiKey) return fast;
+  _extractInteractionContent(interaction) {
+    if (!interaction || typeof interaction !== 'object') {
+      return { text: null, audio: null };
+    }
+
+    let text = typeof interaction.output_text === 'string' ? interaction.output_text : null;
+    let audio = interaction.output_audio && interaction.output_audio.data
+      ? {
+          data: interaction.output_audio.data,
+          mimeType: interaction.output_audio.mime_type || 'audio/wav'
+        }
+      : null;
+
+    if ((!text || !audio) && Array.isArray(interaction.steps)) {
+      const textChunks = [];
+      for (const step of interaction.steps) {
+        if (step?.type === 'model_output' && Array.isArray(step.content)) {
+          for (const part of step.content) {
+            if (part?.type === 'text' && typeof part.text === 'string') {
+              textChunks.push(part.text);
+            } else if (!audio && part?.type === 'audio' && part.data) {
+              audio = {
+                data: part.data,
+                mimeType: part.mime_type || 'audio/wav'
+              };
+            }
+          }
+        }
+      }
+      if (!text && textChunks.length > 0) {
+        text = textChunks.join('');
+      }
+    }
+
+    if (!text && Array.isArray(interaction.outputs) && interaction.outputs.length > 0) {
+      const last = interaction.outputs[interaction.outputs.length - 1];
+      if (typeof last?.text === 'string') text = last.text;
+    }
+
+    return { text, audio };
+  }
+
+  async _withRaceTimeout(promise, timeoutMs, label = 'Gemini') {
+    let timer = null;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const err = new Error(`${label} timed out after ${timeoutMs}ms`);
+            err.isTimeout = true;
+            reject(err);
+          }, timeoutMs);
+          if (typeof timer.unref === 'function') timer.unref();
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Synthesize spoken audio reply using Gemini Interactions API TTS (`gemini-3.8-flash-lite-tts`).
+   * Returns null immediately if key is missing, circuit is cooling down, or TTS times out.
+   */
+  async synthesizeSpeech(text, { language = 'ar' } = {}) {
+    const cleanText = String(text || '').trim();
+    const client = this._getClient();
+    if (!cleanText || !client || Date.now() < this.geminiCooldownUntil) {
+      return null;
+    }
+
+    const timeoutMs = config.gemini?.ttsTimeoutMs || 3000;
+    try {
+      const interaction = await this._withRaceTimeout(
+        client.interactions.create(
+          {
+            model: config.gemini.ttsModel || 'gemini-3.8-flash-lite-tts',
+            input: [
+              {
+                type: 'user_input',
+                content: [
+                  {
+                    type: 'text',
+                    text: cleanText.slice(0, 600),
+                    annotations: [
+                      {
+                        type: 'speech_metadata',
+                        style: language === 'en' ? 'friendly, crisp, helpful' : 'warm, natural Egyptian Arabic assistant'
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [{ voice: config.gemini.voice || 'Kore' }]
+            }
+          },
+          { timeout_ms: timeoutMs, retries: { strategy: 'none' } }
+        ),
+        timeoutMs + 150,
+        'Gemini TTS'
+      );
+
+      const { audio } = this._extractInteractionContent(interaction);
+      return audio;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * Conversational Voice + Fast Fallback Pipeline (Gemini Interactions API -> Built-in NLP Fallback).
+   * Guarantees zero-blocking execution:
+   *  - Missing GEMINI_API_KEY -> returns built-in analyzer in <1ms
+   *  - Slow network / timeout -> aborts at `timeoutMs` and immediately falls back
+   *  - Unambiguous deterministic command in `fastFirst` mode -> executes in <1ms
+   */
+  async converseWithVoice({
+    transcript = '',
+    audioBase64 = '',
+    audioMimeType = '',
+    previousInteractionId = '',
+    language = 'auto',
+    speak = false,
+    fastFirst = true
+  } = {}) {
+    const cleanTranscript = String(transcript || '').trim();
+    const hasAudio = Boolean(audioBase64 && audioMimeType);
+    const fast = cleanTranscript
+      ? this.parseCommand(cleanTranscript)
+      : { matched: false, actions: [], message: 'No transcript provided.' };
+
+    const buildFallback = (reason, extra = {}) => {
+      this.lastFallbackReason = reason;
+      return {
+        ...fast,
+        aiPowered: false,
+        fallbackUsed: true,
+        fallbackReason: reason,
+        interactionId: null,
+        replyAudioBase64: null,
+        replyAudioMimeType: null,
+        ...extra
+      };
+    };
+
+    const client = this._getClient();
+    if (!client) {
+      return buildFallback('no_api_key');
+    }
+
+    if (Date.now() < this.geminiCooldownUntil) {
+      return buildFallback('circuit_cooldown');
+    }
+
+    // Fast path for unambiguous direct commands when conversational audio/history isn't requested
+    if (fastFirst && !hasAudio && !previousInteractionId && !speak && fast.matched) {
+      return {
+        ...fast,
+        aiPowered: false,
+        fastPath: true,
+        fallbackUsed: false,
+        interactionId: null,
+        replyAudioBase64: null,
+        replyAudioMimeType: null
+      };
+    }
 
     const dev = storage.getDeviceState();
     const outletList = (dev.outlets || [])
       .map((o) => `Outlet ${o.id}: "${o.name}" (Priority P${o.priority}, ${o.isProtected ? 'Protected' : 'Normal'}, currently ${o.state ? 'ON' : 'OFF'}, ${o.currentAmps}A)`)
       .join('\n');
 
-    const prompt = [
-      'You are the ElectroNova Smart Power Strip AI assistant (Egyptian Arabic & English).',
-      'Current strip status:',
-      `Online: ${dev.isOnline}, Temp: ${dev.safety.temperatureC}C, Total: ${dev.safety.totalAmps}A / 16A, Watts: ${dev.safety.totalWatts}W, Alert: ${dev.safety.alert}.`,
+    const systemInstruction = [
+      'You are ElectroNova, a friendly, concise voice assistant for an IoT Smart Power Strip (4 outlets).',
+      'Understand Egyptian Arabic, Modern Standard Arabic, and English voice commands or follow-up questions.',
+      'For control intents, return exact outlet actions (1..4 or all). For status questions or general chat about the strip, set statusOnly=true and actions=[].',
+      'Keep feedbackAr (natural spoken Egyptian Arabic) and feedbackEn short (1-2 spoken sentences max) without markdown or emojis.'
+    ].join(' ');
+
+    const contextPrompt = [
+      `Strip state: Online=${dev.isOnline}, Mode=${dev.connectionMode}, Temp=${dev.safety.temperatureC}C, Total=${dev.safety.totalAmps}A/16A, Watts=${dev.safety.totalWatts}W, Energy=${dev.safety.totalKwh}kWh, Cost=${dev.safety.costEgp}EGP, Alert=${dev.safety.alert}.`,
       outletList,
-      `User said: "${String(rawTranscript || '').trim()}"`,
-      'Decide the exact outlet actions (or empty actions if just asking status). Reply concisely in Egyptian Arabic.'
+      cleanTranscript
+        ? `User said: "${cleanTranscript}"`
+        : 'Listen to the user audio, transcribe what they said in "transcript", and decide the outlet actions or spoken status reply.'
     ].join('\n');
 
-    try {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': config.gemini.apiKey,
-          'Api-Revision': '2026-05-20'
-        },
-        body: JSON.stringify({
-          model: config.gemini.model || 'gemini-3.8-flash',
-          input: prompt,
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: {
-              type: 'object',
-              properties: {
-                matched: { type: 'boolean' },
-                statusOnly: { type: 'boolean' },
-                actions: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      type: { type: 'string', enum: ['outlet', 'all'] },
-                      id: { type: 'integer' },
-                      state: { type: 'boolean' }
-                    },
-                    required: ['type', 'state']
-                  }
-                },
-                feedbackAr: { type: 'string' },
-                feedbackEn: { type: 'string' }
-              },
-              required: ['matched', 'actions', 'feedbackAr', 'feedbackEn']
-            }
-          }
-        }),
-        signal: AbortSignal.timeout(7000)
+    const inputContent = [];
+    if (hasAudio) {
+      inputContent.push({
+        type: 'audio',
+        data: String(audioBase64),
+        mime_type: String(audioMimeType)
       });
+    }
+    inputContent.push({
+      type: 'text',
+      text: contextPrompt
+    });
 
-      if (!res.ok) return fast;
-      const body = await res.json();
-      const rawJson = body.output_text || body.outputs?.[body.outputs.length - 1]?.text;
-      if (!rawJson) return fast;
+    const timeoutMs = config.gemini?.timeoutMs || 2500;
+    const interactionBody = {
+      model: config.gemini.model || 'gemini-4-hydrogen',
+      system_instruction: systemInstruction,
+      input: inputContent,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            matched: { type: 'boolean' },
+            statusOnly: { type: 'boolean' },
+            transcript: { type: 'string' },
+            actions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  type: { type: 'string', enum: ['outlet', 'all'] },
+                  id: { type: 'integer' },
+                  state: { type: 'boolean' }
+                },
+                required: ['type', 'state']
+              }
+            },
+            feedbackAr: { type: 'string' },
+            feedbackEn: { type: 'string' }
+          },
+          required: ['matched', 'actions', 'feedbackAr', 'feedbackEn']
+        }
+      }
+    };
+
+    if (previousInteractionId) {
+      interactionBody.previous_interaction_id = String(previousInteractionId);
+    }
+
+    try {
+      const interaction = await this._withRaceTimeout(
+        client.interactions.create(interactionBody, {
+          timeout_ms: timeoutMs,
+          retries: { strategy: 'none' }
+        }),
+        timeoutMs + 150,
+        'Gemini Interactions'
+      );
+
+      const { text: rawJson } = this._extractInteractionContent(interaction);
+      if (!rawJson) return buildFallback('empty_ai_response');
+
       const parsedAi = JSON.parse(rawJson);
       const validActions = (Array.isArray(parsedAi.actions) ? parsedAi.actions : []).filter((a) =>
         (a.type === 'all' && typeof a.state === 'boolean') ||
         (a.type === 'outlet' && [1, 2, 3, 4].includes(Number(a.id)) && typeof a.state === 'boolean')
       );
 
-      if (!parsedAi.matched && !parsedAi.statusOnly) return fast;
+      const resolvedTranscript = cleanTranscript || String(parsedAi.transcript || '').trim();
+      const matched = Boolean(parsedAi.matched || parsedAi.statusOnly || validActions.length > 0);
+      if (!matched) {
+        return buildFallback('ai_unmatched', { spoken: resolvedTranscript });
+      }
+
+      this.geminiCooldownUntil = 0;
+      this.lastFallbackReason = null;
+
+      const isAr = language === 'ar' || (language !== 'en' && /[\u0600-\u06FF]/.test(resolvedTranscript || parsedAi.feedbackAr || ''));
+      const feedbackAr = parsedAi.feedbackAr || 'تم الفهم';
+      const feedbackEn = parsedAi.feedbackEn || 'Understood';
+      const spokenReply = isAr ? feedbackAr : feedbackEn;
+
+      let audioReply = null;
+      if (speak && spokenReply) {
+        audioReply = await this.synthesizeSpeech(spokenReply, { language: isAr ? 'ar' : 'en' });
+      }
 
       return {
-        matched: Boolean(parsedAi.matched || parsedAi.statusOnly),
-        statusOnly: Boolean(parsedAi.statusOnly),
+        matched: true,
+        statusOnly: Boolean(parsedAi.statusOnly || validActions.length === 0),
         aiPowered: true,
+        fallbackUsed: false,
+        interactionId: interaction.id || null,
         type: validActions[0]?.type || 'status',
         id: validActions[0]?.id,
         state: validActions[0]?.state,
-        actions: validActions.map((a) => ({ type: a.type, id: a.id ? Number(a.id) : undefined, state: Boolean(a.state) })),
-        spoken: rawTranscript,
-        feedbackAr: parsedAi.feedbackAr || 'تم الفهم',
-        feedbackEn: parsedAi.feedbackEn || 'Understood'
+        actions: validActions.map((a) => ({
+          type: a.type,
+          id: a.id ? Number(a.id) : undefined,
+          state: Boolean(a.state)
+        })),
+        spoken: resolvedTranscript,
+        feedbackAr,
+        feedbackEn,
+        replyAudioBase64: audioReply?.data || null,
+        replyAudioMimeType: audioReply?.mimeType || null
       };
-    } catch (_) {
-      return fast;
+    } catch (err) {
+      const reason = err?.isTimeout || err?.name === 'TimeoutError' || err?.name === 'AbortError'
+        ? 'timeout'
+        : 'network_error';
+      if (reason === 'timeout' || err?.status >= 500 || !err?.status) {
+        this.geminiCooldownUntil = Date.now() + (config.gemini?.cooldownMs || 15000);
+      }
+      return buildFallback(reason);
     }
+  }
+
+  /**
+   * Backward-compatible wrapper used by existing `/api/voice/command` callers.
+   */
+  async parseCommandWithAI(rawTranscript, options = {}) {
+    return this.converseWithVoice({
+      transcript: rawTranscript,
+      fastFirst: options.fastFirst !== false,
+      speak: Boolean(options.speak),
+      language: options.language || 'auto',
+      audioBase64: options.audioBase64 || '',
+      audioMimeType: options.audioMimeType || '',
+      previousInteractionId: options.previousInteractionId || ''
+    });
+  }
+
+  /**
+   * Create a short-lived Ephemeral Token for direct browser <-> Gemini Live API (gemini-3.8-live).
+   * Keeps GEMINI_API_KEY strictly on the server.
+   */
+  async createLiveVoiceToken() {
+    const client = this._getClient();
+    if (!client) {
+      return { ok: false, reason: 'no_api_key' };
+    }
+
+    const timeoutMs = config.gemini?.timeoutMs || 2500;
+    try {
+      const now = Date.now();
+      const expireTime = new Date(now + 30 * 60 * 1000).toISOString();
+      const newSessionExpireTime = new Date(now + 2 * 60 * 1000).toISOString();
+      const liveModel = config.gemini.liveModel || 'gemini-3.8-live';
+
+      const token = await this._withRaceTimeout(
+        client.authTokens.create({
+          config: {
+            uses: 1,
+            expireTime,
+            newSessionExpireTime,
+            liveConnectConstraints: {
+              model: liveModel,
+              config: {
+                sessionResumption: {},
+                responseModalities: ['AUDIO']
+              }
+            }
+          }
+        }),
+        timeoutMs,
+        'Gemini Live Token'
+      );
+
+      return {
+        ok: true,
+        token: token.name,
+        model: liveModel,
+        expireTime
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        reason: err?.isTimeout ? 'timeout' : 'token_error',
+        message: err?.message || 'Failed to provision live voice token'
+      };
+    }
+  }
+
+  getStatus() {
+    return {
+      geminiConfigured: Boolean((config.gemini?.apiKey || '').trim()),
+      model: config.gemini?.model || 'gemini-4-hydrogen',
+      ttsModel: config.gemini?.ttsModel || 'gemini-3.8-flash-lite-tts',
+      liveModel: config.gemini?.liveModel || 'gemini-3.8-live',
+      timeoutMs: config.gemini?.timeoutMs || 2500,
+      circuitOpen: Date.now() < this.geminiCooldownUntil,
+      cooldownRemainingMs: Math.max(0, this.geminiCooldownUntil - Date.now()),
+      lastFallbackReason: this.lastFallbackReason,
+      fallbackEngine: 'dual-language-nlp-v2'
+    };
   }
 }
 
