@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "sim": "node scripts/esp32_sim.js",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "keywords": [
