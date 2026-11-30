@@ -66,6 +66,7 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
         aiPowered: Boolean(parsed.aiPowered),
         fallbackUsed: Boolean(parsed.fallbackUsed),
         fallbackReason: parsed.fallbackReason || null,
+        resetInteraction: Boolean(parsed.resetInteraction),
         fastPath: Boolean(parsed.fastPath),
         interactionId: parsed.interactionId || null,
         mqttDispatched: false,
@@ -118,6 +119,7 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
       aiPowered: Boolean(parsed.aiPowered),
       fallbackUsed: Boolean(parsed.fallbackUsed),
       fallbackReason: parsed.fallbackReason || null,
+      resetInteraction: Boolean(parsed.resetInteraction),
       fastPath: Boolean(parsed.fastPath),
       interactionId: parsed.interactionId || null,
       mqttDispatched: commandResult.mqttDispatched,
@@ -198,4 +200,26 @@ exports.getVoiceStatus = (req, res) => {
     success: true,
     voice: voiceService.getStatus()
   });
+};
+
+exports.testGeminiVoice = async (req, res, next) => {
+  try {
+    const speak = req.body?.speak !== false;
+    const result = await voiceService.testConnection({ speak });
+    if (!result.ok) {
+      const statusCode = result.reason === 'no_api_key' ? 503 : (result.reason === 'auth_error' ? 401 : 502);
+      return res.status(statusCode).json({
+        success: false,
+        ...result,
+        voice: voiceService.getStatus()
+      });
+    }
+    return res.json({
+      success: true,
+      ...result,
+      voice: voiceService.getStatus()
+    });
+  } catch (err) {
+    next(err);
+  }
 };

@@ -31,6 +31,7 @@ router.get('/', (req, res) => {
       outlets: ['GET /api/outlets', 'POST /api/outlets/:id', 'POST /api/outlets/all', 'POST /api/outlets/:id/timer'],
       voice: [
         'GET /api/voice/status',
+        'POST /api/voice/test',
         'POST /api/voice/command (Fast-path + Gemini fallback)',
         'POST /api/voice/converse (Conversational voice audio/text + TTS)',
         'POST /api/voice/tts',

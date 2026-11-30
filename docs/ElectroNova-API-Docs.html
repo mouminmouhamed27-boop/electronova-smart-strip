@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ElectroNova API Docs — Smart Power Strip</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #0a0f1e;
+      --surface: #111827;
+      --surface2: #1f2937;
+      --border: rgba(255,255,255,0.08);
+      --cyan: #06b6d4;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #8b5cf6;
+      --pink: #ec4899;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+    }
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+      border-bottom: 1px solid rgba(6,182,212,0.3);
+      padding: 2rem 2rem 1.5rem;
+      position: sticky; top: 0; z-index: 100;
+      box-shadow: 0 4px 32px rgba(6,182,212,0.08);
+    }
+    .header-inner {
+      max-width: 1200px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 1rem; }
+    .logo {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: linear-gradient(135deg, var(--cyan), var(--green));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; box-shadow: 0 0 20px rgba(6,182,212,0.4);
+    }
+    .brand-text h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.5px; }
+    .brand-text h1 span { color: var(--cyan); }
+    .brand-text p { font-size: 0.75rem; color: var(--muted); margin-top: 1px; }
+    .badges { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .badge {
+      font-size: 0.65rem; font-weight: 700; padding: 3px 10px;
+      border-radius: 20px; border: 1px solid; letter-spacing: 0.5px;
+      font-family: 'Courier New', monospace; direction: ltr;
+    }
+    .badge-cyan { background: rgba(6,182,212,0.12); border-color: rgba(6,182,212,0.4); color: var(--cyan); }
+    .badge-green { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.4); color: var(--green); }
+    .badge-purple { background: rgba(139,92,246,0.12); border-color: rgba(139,92,246,0.4); color: var(--purple); }
+    /* ── Layout ── */
+    .container { max-width: 1200px; margin: 0 auto; padding: 2rem; display: flex; gap: 2rem; }
+    /* ── Sidebar ── */
+    nav.sidebar {
+      width: 240px; flex-shrink: 0;
+      position: sticky; top: 100px; height: fit-content;
+      max-height: calc(100vh - 120px); overflow-y: auto;
+    }
+    nav.sidebar::-webkit-scrollbar { width: 4px; }
+    nav.sidebar::-webkit-scrollbar-track { background: transparent; }
+    nav.sidebar::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 4px; }
+    .nav-group { margin-bottom: 1.5rem; }
+    .nav-group-title {
+      font-size: 0.65rem; font-weight: 800; letter-spacing: 1.5px;
+      color: var(--muted); text-transform: uppercase; padding: 0 0.5rem 0.5rem;
+    }
+    nav a {
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.4rem 0.5rem; border-radius: 8px;
+      color: var(--muted); text-decoration: none;
+      font-size: 0.82rem; transition: all 0.15s;
+    }
+    nav a:hover { background: var(--surface2); color: var(--text); }
+    nav a .dot {
+      width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+    }
+    /* ── Main Content ── */
+    main { flex: 1; min-width: 0; }
+    /* ── Sections ── */
+    section { margin-bottom: 2.5rem; scroll-margin-top: 100px; }
+    section h2 {
+      font-size: 1.4rem; font-weight: 800; margin-bottom: 1rem;
+      display: flex; align-items: center; gap: 0.6rem;
+    }
+    .section-icon {
+      width: 32px; height: 32px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; flex-shrink: 0;
+    }
+    /* ── Overview Cards ── */
+    .overview-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem; margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 1.2rem;
+    }
+    .stat-card .label { font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-bottom: 0.4rem; }
+    .stat-card .value { font-size: 1.5rem; font-weight: 800; }
+    .stat-card .sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.3rem; }
+    /* ── Endpoint Card ── */
+    .endpoint-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; margin-bottom: 1rem; overflow: hidden;
+    }
+    .endpoint-header {
+      padding: 1rem 1.2rem;
+      display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+    }
+    .method {
+      font-size: 0.7rem; font-weight: 800; padding: 4px 10px;
+      border-radius: 6px; font-family: 'Courier New', monospace;
+      direction: ltr; letter-spacing: 0.5px;
+    }
+    .method-get  { background: rgba(16,185,129,0.15); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+    .method-post { background: rgba(6,182,212,0.15); color: var(--cyan); border: 1px solid rgba(6,182,212,0.3); }
+    .method-put  { background: rgba(245,158,11,0.15); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+    .method-del  { background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.3); }
+    .endpoint-path {
+      font-family: 'Courier New', monospace; font-size: 0.9rem;
+      color: var(--text); direction: ltr; font-weight: 600;
+    }
+    .endpoint-desc { font-size: 0.8rem; color: var(--muted); flex: 1; text-align: right; }
+    .auth-required {
+      font-size: 0.65rem; padding: 2px 8px; border-radius: 20px;
+      background: rgba(139,92,246,0.15); color: var(--purple);
+      border: 1px solid rgba(139,92,246,0.3); white-space: nowrap;
+    }
+    .endpoint-body { padding: 1rem 1.2rem; }
+    /* ── Code Blocks ── */
+    .code-block {
+      background: #060b14; border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 8px; overflow: hidden; margin: 0.5rem 0;
+    }
+    .code-title {
+      background: rgba(255,255,255,0.04); padding: 0.4rem 0.8rem;
+      font-size: 0.65rem; color: var(--muted); border-bottom: 1px solid rgba(255,255,255,0.05);
+      direction: ltr; display: flex; align-items: center; justify-content: space-between;
+    }
+    pre {
+      padding: 1rem; overflow-x: auto;
+      font-family: 'Courier New', monospace; font-size: 0.8rem;
+      line-height: 1.6; direction: ltr; text-align: left;
+      color: #e2e8f0;
+    }
+    .key { color: #93c5fd; }
+    .str { color: #86efac; }
+    .num { color: #fca5a5; }
+    .bool-true { color: #6ee7b7; }
+    .bool-false { color: #fca5a5; }
+    .comment { color: #4b5563; font-style: italic; }
+    /* ── Response Badges ── */
+    .responses { margin-top: 0.8rem; }
+    .responses-title { font-size: 0.72rem; color: var(--muted); font-weight: 700; margin-bottom: 0.5rem; }
+    .response-row {
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.35rem 0.6rem; border-radius: 6px;
+      background: rgba(255,255,255,0.02); margin-bottom: 0.3rem;
+    }
+    .status-code {
+      font-family: 'Courier New', monospace; font-size: 0.7rem;
+      font-weight: 800; padding: 2px 7px; border-radius: 4px; direction: ltr;
+    }
+    .s200 { background: rgba(16,185,129,0.15); color: var(--green); }
+    .s201 { background: rgba(6,182,212,0.15); color: var(--cyan); }
+    .s400 { background: rgba(245,158,11,0.15); color: var(--amber); }
+    .s401 { background: rgba(239,68,68,0.15); color: var(--red); }
+    .s403 { background: rgba(239,68,68,0.15); color: var(--red); }
+    .s404 { background: rgba(107,114,128,0.2); color: #9ca3af; }
+    .s409 { background: rgba(245,158,11,0.15); color: var(--amber); }
+    .s422 { background: rgba(245,158,11,0.15); color: var(--amber); }
+    .response-desc { font-size: 0.75rem; color: var(--muted); }
+    /* ── 2-col grid for request/response ── */
+    .rr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+    @media (max-width: 700px) { .rr-grid { grid-template-columns: 1fr; } }
+    .rr-label { font-size: 0.65rem; font-weight: 700; color: var(--muted); margin-bottom: 0.3rem; letter-spacing: 0.5px; }
+    /* ── Info box ── */
+    .info-box {
+      border-radius: 10px; padding: 0.9rem 1rem;
+      border-left: 3px solid; margin: 0.8rem 0;
+      font-size: 0.82rem;
+    }
+    .info-cyan { background: rgba(6,182,212,0.07); border-color: var(--cyan); color: #a5f3fc; }
+    .info-green { background: rgba(16,185,129,0.07); border-color: var(--green); color: #a7f3d0; }
+    .info-amber { background: rgba(245,158,11,0.07); border-color: var(--amber); color: #fde68a; }
+    .info-red   { background: rgba(239,68,68,0.07);  border-color: var(--red);   color: #fecaca; }
+    .info-box strong { display: block; margin-bottom: 0.3rem; font-weight: 800; }
+    /* ── WebSocket & WS sections ── */
+    .ws-card {
+      background: var(--surface); border: 1px solid rgba(139,92,246,0.3);
+      border-radius: 14px; padding: 1.2rem; margin-bottom: 1rem;
+    }
+    .ws-url {
+      font-family: 'Courier New', monospace; font-size: 0.9rem;
+      color: var(--purple); direction: ltr; background: rgba(139,92,246,0.1);
+      padding: 0.5rem 0.8rem; border-radius: 6px; margin: 0.5rem 0; display: block;
+    }
+    /* ── Voice NLP section ── */
+    .voice-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .voice-table th, .voice-table td {
+      padding: 0.6rem 0.8rem; border: 1px solid var(--border);
+      text-align: right;
+    }
+    .voice-table th { background: var(--surface2); font-weight: 700; color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    .voice-table tr:nth-child(even) { background: rgba(255,255,255,0.02); }
+    .voice-table td:nth-child(2) { direction: ltr; text-align: left; color: var(--cyan); font-family: monospace; font-size: 0.75rem; }
+    /* ── Safety table ── */
+    .safety-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .safety-table th, .safety-table td { padding: 0.6rem 0.8rem; border: 1px solid var(--border); text-align: right; }
+    .safety-table th { background: var(--surface2); font-weight: 700; color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    .safety-table tr:nth-child(even) { background: rgba(255,255,255,0.02); }
+    /* ── Footer ── */
+    footer {
+      text-align: center; padding: 2rem; color: var(--muted); font-size: 0.75rem;
+      border-top: 1px solid var(--border); margin-top: 2rem;
+    }
+    footer a { color: var(--cyan); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════ HEADER ══════════════════ -->
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <div class="logo">⚡</div>
+      <div class="brand-text">
+        <h1>Electro<span>Nova</span> API</h1>
+        <p>Smart Power Strip — IoT Cloud Backend | كلية الهندسة — جامعة الأزهر</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge badge-cyan">v1.0.0</span>
+      <span class="badge badge-green">Node.js + Express</span>
+      <span class="badge badge-purple">OpenAPI 3.0</span>
+    </div>
+  </div>
+</header>
+
+<!-- ══════════════════ LAYOUT ══════════════════ -->
+<div class="container">
+
+  <!-- ── Sidebar Navigation ── -->
+  <nav class="sidebar">
+    <div class="nav-group">
+      <div class="nav-group-title">🧭 نظرة عامة</div>
+      <a href="#overview"><span class="dot" style="background:#06b6d4"></span>مقدمة ونظرة عامة</a>
+      <a href="#baseurl"><span class="dot" style="background:#10b981"></span>Base URL & Connection</a>
+      <a href="#auth-guide"><span class="dot" style="background:#8b5cf6"></span>المصادقة (JWT)</a>
+      <a href="#websocket"><span class="dot" style="background:#8b5cf6"></span>WebSocket Live Stream</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">🔑 Auth</div>
+      <a href="#ep-login"><span class="dot" style="background:#06b6d4"></span>POST /auth/login</a>
+      <a href="#ep-register"><span class="dot" style="background:#06b6d4"></span>POST /auth/register</a>
+      <a href="#ep-me"><span class="dot" style="background:#10b981"></span>GET /auth/me</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">🔌 Outlets</div>
+      <a href="#ep-outlets-get"><span class="dot" style="background:#10b981"></span>GET /outlets</a>
+      <a href="#ep-outlet-toggle"><span class="dot" style="background:#06b6d4"></span>POST /outlets/:id</a>
+      <a href="#ep-outlets-all"><span class="dot" style="background:#06b6d4"></span>POST /outlets/all</a>
+      <a href="#ep-outlets-timer"><span class="dot" style="background:#06b6d4"></span>POST /outlets/:id/timer</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">🎙️ Voice</div>
+      <a href="#ep-voice"><span class="dot" style="background:#ec4899"></span>POST /voice/command</a>
+      <a href="#voice-examples"><span class="dot" style="background:#ec4899"></span>أمثلة الأوامر الصوتية</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">🔒 Safety</div>
+      <a href="#ep-safety-status"><span class="dot" style="background:#ef4444"></span>GET /safety/status</a>
+      <a href="#ep-safety-unlock"><span class="dot" style="background:#ef4444"></span>POST /safety/unlock</a>
+      <a href="#ep-safety-restore"><span class="dot" style="background:#ef4444"></span>POST /safety/restore</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">📊 Telemetry</div>
+      <a href="#ep-telem-live"><span class="dot" style="background:#f59e0b"></span>GET /telemetry/live</a>
+      <a href="#ep-telem-history"><span class="dot" style="background:#f59e0b"></span>GET /telemetry/history</a>
+      <a href="#ep-telem-logs"><span class="dot" style="background:#f59e0b"></span>GET /telemetry/logs</a>
+      <a href="#ep-energy-reset"><span class="dot" style="background:#f59e0b"></span>POST /telemetry/energy/reset</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">📅 Schedules</div>
+      <a href="#ep-schedules-get"><span class="dot" style="background:#a78bfa"></span>GET /schedules</a>
+      <a href="#ep-schedules-set"><span class="dot" style="background:#a78bfa"></span>POST /schedules/:id</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">💡 Analytics</div>
+      <a href="#ep-analytics-energy"><span class="dot" style="background:#fbbf24"></span>GET /analytics/energy</a>
+    </div>
+  </nav>
+
+  <!-- ── Main Content ── -->
+  <main>
+
+    <!-- ══ OVERVIEW ══ -->
+    <section id="overview">
+      <h2>
+        <span class="section-icon" style="background:rgba(6,182,212,0.15); color:var(--cyan)">📋</span>
+        نظرة عامة على الـ API
+      </h2>
+      <div class="overview-grid">
+        <div class="stat-card"><div class="label">إجمالي الـ Endpoints</div><div class="value" style="color:var(--cyan)">16</div><div class="sub">REST API endpoints</div></div>
+        <div class="stat-card"><div class="label">مواصفة التوثيق</div><div class="value" style="color:var(--green)">OAS 3.0</div><div class="sub">OpenAPI Specification</div></div>
+        <div class="stat-card"><div class="label">المصادقة</div><div class="value" style="color:var(--purple)">JWT</div><div class="sub">Bearer Token</div></div>
+        <div class="stat-card"><div class="label">البث اللحظي</div><div class="value" style="color:var(--amber)">WS</div><div class="sub">WebSocket /ws/telemetry</div></div>
+      </div>
+      <div class="info-box info-cyan">
+        <strong>🎯 الهدف من هذا الـ API</strong>
+        هذا الخادم الخلفي (Backend Server) هو الوسيط الآمن الوحيد بين واجهات المستخدم (تطبيق Flutter، لوحة ويب) والجهاز الفيزيائي (ESP32). يتولى المصادقة، محرك الحماية (Safety Engine)، معالجة الأوامر الصوتية بالعربي والإنجليزي، وبث القياسات الحية.
+      </div>
+    </section>
+
+    <!-- ══ BASE URL ══ -->
+    <section id="baseurl">
+      <h2>
+        <span class="section-icon" style="background:rgba(16,185,129,0.15); color:var(--green)">🌐</span>
+        Base URL & Connection Info
+      </h2>
+      <div class="endpoint-card">
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">LOCAL DEVELOPMENT</div>
+              <div class="code-block">
+                <pre><span style="color:var(--cyan)">Base URL:</span>  http://localhost:5000/api
+<span style="color:var(--purple)">Swagger UI:</span> http://localhost:5000/api-docs
+<span style="color:var(--amber)">WebSocket:</span>  ws://localhost:5000/ws/telemetry</pre>
+              </div>
+            </div>
+            <div>
+              <div class="rr-label">FLUTTER APP — QUICK CONFIG</div>
+              <div class="code-block">
+                <pre><span class="comment">// في تطبيق Flutter</span>
+<span class="key">const</span> <span class="str">baseUrl</span> = <span class="str">'http://localhost:5000/api'</span>;
+<span class="comment">// للتجربة على موبايل حقيقي</span>
+<span class="comment">// غيّر localhost لـ IP جهازك</span>
+<span class="comment">// مثلاً: 192.168.1.X:5000</span></pre>
+              </div>
+            </div>
+          </div>
+          <div class="info-box info-amber">
+            <strong>⚠️ ملاحظة عند الاختبار على موبايل فيزيائي</strong>
+            بدلاً من <code>localhost</code>، استخدم IP جهاز الكمبيوتر على نفس الـ Wi-Fi. اعرفه بـ <code>ipconfig</code> في CMD، ابحث عن IPv4 Address.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ AUTH GUIDE ══ -->
+    <section id="auth-guide">
+      <h2>
+        <span class="section-icon" style="background:rgba(139,92,246,0.15); color:var(--purple)">🔐</span>
+        المصادقة عبر JWT
+      </h2>
+      <div class="endpoint-card">
+        <div class="endpoint-body">
+          <p style="font-size:0.85rem; color:var(--muted); margin-bottom:0.8rem;">
+            جميع الـ Endpoints المحمية (🔒) تحتاج إرسال الـ <strong>JWT Token</strong> في هيدر الـ Authorization مع كل طلب.
+          </p>
+          <div class="rr-label">FLUTTER HTTP HEADER EXAMPLE</div>
+          <div class="code-block">
+            <div class="code-title"><span>dart — http package</span></div>
+<pre><span class="key">final</span> response = <span class="key">await</span> http.get(
+  Uri.parse(<span class="str">'$baseUrl/outlets'</span>),
+  headers: {
+    <span class="str">'Content-Type'</span>: <span class="str">'application/json'</span>,
+    <span class="str">'Authorization'</span>: <span class="str">'Bearer <b>\$token</b>'</span>, <span class="comment">// token من الـ login response</span>
+  },
+);</pre>
+          </div>
+          <div class="info-box info-green">
+            <strong>🔑 بيانات الدخول الافتراضية (Default Admin)</strong>
+            البريد: <code>admin@electronova.local</code> | كلمة المرور: <code>123456</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ WEBSOCKET ══ -->
+    <section id="websocket">
+      <h2>
+        <span class="section-icon" style="background:rgba(139,92,246,0.15); color:var(--purple)">⚡</span>
+        WebSocket — البث اللحظي
+      </h2>
+      <div class="ws-card">
+        <div class="rr-label">WebSocket Endpoint</div>
+        <code class="ws-url">ws://localhost:5000/ws/telemetry</code>
+        <p style="font-size:0.82rem; color:var(--muted); margin:0.5rem 0;">
+          بمجرد الاتصال، السيرفر يبعت <strong>الحالة الكاملة</strong> (init event) ثم كل تحديث تلقائياً عند وصول قراءات جديدة من الـ ESP32.
+        </p>
+        <div class="rr-grid">
+          <div>
+            <div class="rr-label">FLUTTER WEBSOCKET EXAMPLE</div>
+            <div class="code-block">
+              <div class="code-title"><span>dart</span></div>
+<pre><span class="key">final</span> channel = WebSocketChannel.connect(
+  Uri.parse(<span class="str">'ws://localhost:5000/ws/telemetry'</span>),
+);
+
+channel.stream.listen((message) {
+  <span class="key">final</span> data = jsonDecode(message);
+  <span class="key">if</span> (data[<span class="str">'type'</span>] == <span class="str">'telemetry_update'</span>) {
+    <span class="comment">// data['data'] — live readings</span>
+    updateUI(data[<span class="str">'data'</span>]);
+  }
+});</pre>
+            </div>
+          </div>
+          <div>
+            <div class="rr-label">MESSAGE TYPES</div>
+            <div class="code-block">
+<pre><span class="comment">// on connect:</span>
+{
+  <span class="key">"type"</span>: <span class="str">"init"</span>,
+  <span class="key">"data"</span>: { ...deviceState }
+}
+
+<span class="comment">// on ESP32 update:</span>
+{
+  <span class="key">"type"</span>: <span class="str">"telemetry_update"</span>,
+  <span class="key">"data"</span>: {
+    <span class="key">"safety"</span>: { ... },
+    <span class="key">"outlets"</span>: [ ... ]
+  }
+}</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ AUTH ENDPOINTS ══════════ -->
+    <section>
+      <h2>
+        <span class="section-icon" style="background:rgba(6,182,212,0.15); color:var(--cyan)">🔑</span>
+        Authentication Endpoints
+      </h2>
+
+      <!-- Login -->
+      <div class="endpoint-card" id="ep-login">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/auth/login</span>
+          <span class="endpoint-desc">تسجيل الدخول والحصول على JWT Token</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"email"</span>: <span class="str">"admin@electronova.local"</span>,
+  <span class="key">"password"</span>: <span class="str">"123456"</span>
+}</pre>
+              </div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"token"</span>: <span class="str">"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."</span>,
+  <span class="key">"user"</span>: {
+    <span class="key">"id"</span>: <span class="str">"admin_1"</span>,
+    <span class="key">"name"</span>: <span class="str">"مهندس المشروع"</span>,
+    <span class="key">"email"</span>: <span class="str">"admin@electronova.local"</span>,
+    <span class="key">"role"</span>: <span class="str">"owner"</span>
+  }
+}</pre>
+              </div>
+            </div>
+          </div>
+          <div class="responses">
+            <div class="responses-title">RESPONSES</div>
+            <div class="response-row"><span class="status-code s200">200</span><span class="response-desc">تسجيل دخول ناجح — الـ token صالح لـ 7 أيام</span></div>
+            <div class="response-row"><span class="status-code s401">401</span><span class="response-desc">بريد إلكتروني أو كلمة مرور غلط</span></div>
+            <div class="response-row"><span class="status-code s400">400</span><span class="response-desc">الـ email أو password مش موجود في الـ body</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Register -->
+      <div class="endpoint-card" id="ep-register">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/auth/register</span>
+          <span class="endpoint-desc">إنشاء حساب جديد</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"name"</span>: <span class="str">"Ahmed Salem"</span>,
+  <span class="key">"email"</span>: <span class="str">"ahmed@example.com"</span>,
+  <span class="key">"password"</span>: <span class="str">"securepass123"</span>
+}</pre>
+              </div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 201 CREATED</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"message"</span>: <span class="str">"Account created successfully"</span>,
+  <span class="key">"token"</span>: <span class="str">"eyJhbGci..."</span>,
+  <span class="key">"user"</span>: { <span class="str">"id"</span>: <span class="str">"usr_1234"</span>, <span class="str">"role"</span>: <span class="str">"member"</span> }
+}</pre>
+              </div>
+            </div>
+          </div>
+          <div class="responses">
+            <div class="responses-title">RESPONSES</div>
+            <div class="response-row"><span class="status-code s201">201</span><span class="response-desc">الحساب تم إنشاؤه ورجع token</span></div>
+            <div class="response-row"><span class="status-code s409">409</span><span class="response-desc">البريد الإلكتروني موجود مسبقاً</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Me -->
+      <div class="endpoint-card" id="ep-me">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/auth/me</span>
+          <span class="endpoint-desc">بيانات المستخدم الحالي</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block">
+<pre>{ <span class="key">"success"</span>: <span class="bool-true">true</span>, <span class="key">"user"</span>: { <span class="key">"id"</span>: <span class="str">"admin_1"</span>, <span class="key">"name"</span>: <span class="str">"مهندس المشروع"</span>, <span class="key">"role"</span>: <span class="str">"owner"</span> } }</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ OUTLETS ENDPOINTS ══════════ -->
+    <section>
+      <h2>
+        <span class="section-icon" style="background:rgba(16,185,129,0.15); color:var(--green)">🔌</span>
+        Outlets — التحكم بالمخارج
+      </h2>
+
+      <!-- GET Outlets -->
+      <div class="endpoint-card" id="ep-outlets-get">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/outlets</span>
+          <span class="endpoint-desc">قراءة حالة المخارج الأربعة وقياساتهم الحية</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"outlets"</span>: [
+    {
+      <span class="key">"id"</span>: <span class="num">1</span>, <span class="key">"name"</span>: <span class="str">"راوتر / خادم أساسي"</span>,
+      <span class="key">"priority"</span>: <span class="num">1</span>, <span class="key">"state"</span>: <span class="bool-true">true</span>,
+      <span class="key">"currentAmps"</span>: <span class="num">1.2</span>, <span class="key">"currentWatts"</span>: <span class="num">264</span>, <span class="key">"totalKwh"</span>: <span class="num">0.125</span>
+    },
+    <span class="comment">// ... مخارج 2, 3, 4</span>
+  ],
+  <span class="key">"safety"</span>: {
+    <span class="key">"temperatureC"</span>: <span class="num">32.5</span>, <span class="key">"totalAmps"</span>: <span class="num">4.8</span>,
+    <span class="key">"isOverheatLocked"</span>: <span class="bool-false">false</span>, <span class="key">"alert"</span>: <span class="str">"OK"</span>
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toggle Outlet -->
+      <div class="endpoint-card" id="ep-outlet-toggle">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/outlets/:id</span>
+          <span class="endpoint-desc">تشغيل أو فصل مخرج محدد (id: 1 → 4)</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"state"</span>: <span class="bool-true">true</span>  <span class="comment">// true=ON, false=OFF</span>
+}</pre>
+              </div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"message"</span>: <span class="str">"Outlet 1 set to ON"</span>,
+  <span class="key">"outlet"</span>: { <span class="key">"id"</span>: <span class="num">1</span>, <span class="key">"state"</span>: <span class="bool-true">true</span> }
+}</pre>
+              </div>
+            </div>
+          </div>
+          <div class="info-box info-red">
+            <strong>🛡️ حماية محرك الأمان (Safety Engine Guard)</strong>
+            لو كانت الحرارة > 65°C أو التيار > 16A، أي أمر تشغيل (state: true) هيرجع <strong>403 Forbidden</strong> مباشرة. أوامر الفصل (state: false) مسموح بها دايماً.
+          </div>
+          <div class="responses">
+            <div class="responses-title">RESPONSES</div>
+            <div class="response-row"><span class="status-code s200">200</span><span class="response-desc">تم تنفيذ الأمر وإرساله للـ ESP32 عبر MQTT</span></div>
+            <div class="response-row"><span class="status-code s403">403</span><span class="response-desc">مرفوض — قفل أمان الحرارة أو الحمل الزائد نشط</span></div>
+            <div class="response-row"><span class="status-code s400">400</span><span class="response-desc">رقم المخرج غير صالح أو الـ state مش موجود في الـ body</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Master All -->
+      <div class="endpoint-card" id="ep-outlets-all">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/outlets/all</span>
+          <span class="endpoint-desc">ماستر سويتش — تشغيل أو فصل جميع المخارج دفعة واحدة</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY</div>
+              <div class="code-block"><pre>{ <span class="key">"state"</span>: <span class="bool-false">false</span> }</pre></div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block"><pre>{ <span class="key">"success"</span>: <span class="bool-true">true</span>, <span class="key">"message"</span>: <span class="str">"All outlets set to OFF"</span> }</pre></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timer -->
+      <div class="endpoint-card" id="ep-outlets-timer">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/outlets/:id/timer</span>
+          <span class="endpoint-desc">ضبط مؤقت عد تنازلي على مخرج محدد (يعكس الحالة الحالية)</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY</div>
+              <div class="code-block"><pre>{ <span class="key">"delaySec"</span>: <span class="num">60</span> } <span class="comment">// 10, 60, 300, 1800, 3600</span></pre></div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block"><pre>{ <span class="key">"success"</span>: <span class="bool-true">true</span>, <span class="key">"message"</span>: <span class="str">"Countdown timer set for Outlet 2: 60 seconds"</span> }</pre></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ VOICE ENDPOINTS ══════════ -->
+    <section>
+      <h2>
+        <span class="section-icon" style="background:rgba(236,72,153,0.15); color:var(--pink)">🎙️</span>
+        Voice Control — التحكم الصوتي (عربي + إنجليزي)
+      </h2>
+
+      <!-- Voice Command -->
+      <div class="endpoint-card" id="ep-voice">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/voice/command</span>
+          <span class="endpoint-desc">معالجة نص صوتي منطوق وتنفيذ الأمر المقصود</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY (Arabic)</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"transcript"</span>: <span class="str">"شغل الراوتر"</span>,
+  <span class="key">"language"</span>: <span class="str">"ar"</span>
+}</pre>
+              </div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"message"</span>: <span class="str">"تم تشغيل مخرج 1 بنجاح"</span>,
+  <span class="key">"feedbackSpeech"</span>: <span class="str">"تم تشغيل مخرج 1 بنجاح"</span>,
+  <span class="key">"command"</span>: {
+    <span class="key">"type"</span>: <span class="str">"outlet"</span>, <span class="key">"id"</span>: <span class="num">1</span>, <span class="key">"state"</span>: <span class="bool-true">true</span>
+  }
+}</pre>
+              </div>
+            </div>
+          </div>
+          <div class="info-box info-cyan">
+            <strong>🔊 feedbackSpeech للتطبيق</strong>
+            حقل <code>feedbackSpeech</code> جاهز للاستخدام مباشرة في <strong>Text-to-Speech</strong> عشان تطبيق الفلاتر يرد صوتياً على المستخدم بعد تنفيذ الأمر.
+          </div>
+          <div class="responses">
+            <div class="responses-title">RESPONSES</div>
+            <div class="response-row"><span class="status-code s200">200</span><span class="response-desc">تم التعرف على الأمر وتنفيذه بنجاح</span></div>
+            <div class="response-row"><span class="status-code s403">403</span><span class="response-desc">الأمر محظور بسبب قفل الأمان (Overheat / Overload)</span></div>
+            <div class="response-row"><span class="status-code s422">422</span><span class="response-desc">لم يتم التعرف على أمر صالح في النص المُرسَل</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Voice Examples Table -->
+      <div class="endpoint-card" id="voice-examples">
+        <div class="endpoint-body">
+          <p style="font-size:0.85rem; font-weight:700; margin-bottom:0.8rem;">
+            🗣️ أمثلة شاملة على الأوامر الصوتية المدعومة
+          </p>
+          <table class="voice-table">
+            <thead>
+              <tr><th>اللغة</th><th>مثال النص الصوتي (transcript)</th><th>النتيجة</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>🇪🇬 عربي</td><td>شغل الراوتر</td><td>Outlet 1 → ON</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>شغل النت</td><td>Outlet 1 → ON</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>فصل الكمبيوتر</td><td>Outlet 2 → OFF</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>اطفي النور</td><td>Outlet 3 → OFF</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>شغل الاضاءة</td><td>Outlet 3 → ON</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>فصل الشاحن</td><td>Outlet 4 → OFF</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>فصل الكل</td><td>ALL → OFF</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>شغل الكل</td><td>ALL → ON</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>شغل مخرج 2</td><td>Outlet 2 → ON</td></tr>
+              <tr><td>🇪🇬 عربي</td><td>اقفل الفيشة التالتة</td><td>Outlet 3 → OFF</td></tr>
+              <tr><td>🇺🇸 English</td><td>turn on outlet 1</td><td>Outlet 1 → ON</td></tr>
+              <tr><td>🇺🇸 English</td><td>turn off all</td><td>ALL → OFF</td></tr>
+              <tr><td>🇺🇸 English</td><td>shut down charger</td><td>Outlet 4 → OFF</td></tr>
+              <tr><td>🇺🇸 English</td><td>turn on the router</td><td>Outlet 1 → ON</td></tr>
+              <tr><td>🇺🇸 English</td><td>lights on</td><td>ALL → ON</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ SAFETY ENDPOINTS ══════════ -->
+    <section>
+      <h2>
+        <span class="section-icon" style="background:rgba(239,68,68,0.15); color:var(--red)">🔒</span>
+        Safety & Protection — الحماية والأمان
+      </h2>
+
+      <div class="info-box info-amber">
+        <strong>⚡ كيف يعمل محرك الأمان (Safety Engine)</strong>
+        يراقب السيرفر باستمرار البيانات الواردة من الـ ESP32 ويطبق 3 قواعد أمان:
+        <br>1. <strong>Overheat &gt; 65°C</strong>: فصل فوري لجميع المخارج + قفل أمان
+        <br>2. <strong>Overload &gt; 16A</strong>: تخفيف أحمال تلقائي حسب الأولوية (P4 → P3 → P2، لا يمس P1)
+        <br>3. <strong>Power Restore</strong>: تشغيل متسلسل بفارق 3 ثوانٍ لمنع Inrush Current
+      </div>
+
+      <!-- Safety Status -->
+      <div class="endpoint-card" id="ep-safety-status">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/safety/status</span>
+          <span class="endpoint-desc">الحالة الكاملة للأمان وعتبات الفصل والتشغيل</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"safety"</span>: {
+    <span class="key">"temperatureC"</span>: <span class="num">28.5</span>,
+    <span class="key">"totalAmps"</span>: <span class="num">6.2</span>,
+    <span class="key">"totalWatts"</span>: <span class="num">1364</span>,
+    <span class="key">"isOverheatLocked"</span>: <span class="bool-false">false</span>,
+    <span class="key">"isOverloadBlocked"</span>: <span class="bool-false">false</span>,
+    <span class="key">"alert"</span>: <span class="str">"OK"</span>,
+    <span class="key">"thresholds"</span>: {
+      <span class="key">"overheatTripTempC"</span>: <span class="num">65</span>,
+      <span class="key">"overheatResetTempC"</span>: <span class="num">60</span>,
+      <span class="key">"maxRatedAmps"</span>: <span class="num">16</span>,
+      <span class="key">"loadShedThresholdAmps"</span>: <span class="num">15.5</span>
+    }
+  }
+}</pre>
+          </div>
+          <div style="margin-top:0.8rem">
+            <div class="rr-label">قيم الـ alert المحتملة</div>
+            <table class="safety-table" style="margin-top:0.4rem">
+              <thead><tr><th>قيمة alert</th><th>المعنى</th></tr></thead>
+              <tbody>
+                <tr><td style="color:var(--green); font-family:monospace; direction:ltr">OK</td><td>كل شيء طبيعي</td></tr>
+                <tr><td style="color:var(--red); font-family:monospace; direction:ltr">OVERHEAT_SHUTDOWN</td><td>حرارة قصوى — جميع المخارج مفصولة</td></tr>
+                <tr><td style="color:var(--amber); font-family:monospace; direction:ltr">LOAD_SHEDDING_P4</td><td>تم فصل مخرج 4 لتخفيف الحمل</td></tr>
+                <tr><td style="color:var(--amber); font-family:monospace; direction:ltr">LOAD_SHEDDING_P3</td><td>تم فصل مخرج 3 لتخفيف الحمل</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Safety Unlock -->
+      <div class="endpoint-card" id="ep-safety-unlock">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/safety/unlock</span>
+          <span class="endpoint-desc">إعادة تعيين قفل الأمان يدوياً بعد تبريد الجهاز</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block"><pre>{ <span class="key">"success"</span>: <span class="bool-true">true</span>, <span class="key">"message"</span>: <span class="str">"Safety lock manually reset."</span> }</pre></div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 400 — لو الحرارة لسه عالية</div>
+              <div class="code-block"><pre>{ <span class="key">"success"</span>: <span class="bool-false">false</span>, <span class="key">"message"</span>: <span class="str">"Cannot unlock: temperature still &gt;60°C"</span> }</pre></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sequential Restore -->
+      <div class="endpoint-card" id="ep-safety-restore">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/safety/sequential-restore</span>
+          <span class="endpoint-desc">تشغيل متسلسل تدريجي لمنع Inrush Current عند عودة الكهرباء</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY (optional)</div>
+              <div class="code-block"><pre>{ <span class="key">"delayMs"</span>: <span class="num">3000</span> } <span class="comment">// الافتراضي 3000ms</span></pre></div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block"><pre>{ <span class="key">"success"</span>: <span class="bool-true">true</span>, <span class="key">"message"</span>: <span class="str">"Sequential power restore initiated (3000ms delay)"</span> }</pre></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ TELEMETRY ENDPOINTS ══════════ -->
+    <section>
+      <h2>
+        <span class="section-icon" style="background:rgba(245,158,11,0.15); color:var(--amber)">📊</span>
+        Telemetry — القياسات والمقاييس الحية
+      </h2>
+
+      <!-- Live -->
+      <div class="endpoint-card" id="ep-telem-live">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/telemetry/live</span>
+          <span class="endpoint-desc">القراءات اللحظية الحالية من جميع الحساسات</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"device"</span>: {
+    <span class="key">"id"</span>: <span class="str">"strip_azhar_01"</span>,
+    <span class="key">"name"</span>: <span class="str">"المشترك الذكي - معمل الأزهر"</span>,
+    <span class="key">"isOnline"</span>: <span class="bool-true">true</span>,
+    <span class="key">"lastHeartbeat"</span>: <span class="str">"2026-11-22T17:00:00.000Z"</span>,
+    <span class="key">"safety"</span>: { <span class="key">"temperatureC"</span>: <span class="num">31.2</span>, <span class="key">"totalAmps"</span>: <span class="num">5.4</span>, <span class="key">"totalWatts"</span>: <span class="num">1188</span>, <span class="key">"alert"</span>: <span class="str">"OK"</span> },
+    <span class="key">"outlets"</span>: [ <span class="comment">/* الـ 4 مخارج بقياساتهم */</span> ]
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div class="endpoint-card" id="ep-telem-history">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/telemetry/history</span>
+          <span class="endpoint-desc">آخر 100 نقطة قياس — مناسب لرسم الـ Chart في التطبيق</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"history"</span>: [
+    { <span class="key">"timestamp"</span>: <span class="str">"2026-11-22T16:58:00Z"</span>, <span class="key">"totalWatts"</span>: <span class="num">1150</span>, <span class="key">"totalAmps"</span>: <span class="num">5.2</span>, <span class="key">"temperatureC"</span>: <span class="num">30.1</span> },
+    <span class="comment">// ... آخر 100 نقطة</span>
+  ]
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Logs -->
+      <div class="endpoint-card" id="ep-telem-logs">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/telemetry/logs</span>
+          <span class="endpoint-desc">سجل الأحداث والعمليات (Audit Log)</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK — Sample</div>
+          <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"logs"</span>: [
+    { <span class="key">"timestamp"</span>: <span class="str">"2026-11-22T17:01:00Z"</span>, <span class="key">"source"</span>: <span class="str">"api_backend"</span>, <span class="key">"action"</span>: <span class="str">"outlet_on"</span>, <span class="key">"details"</span>: { <span class="key">"outletId"</span>: <span class="num">1</span> } },
+    { <span class="key">"timestamp"</span>: <span class="str">"2026-11-22T17:00:30Z"</span>, <span class="key">"source"</span>: <span class="str">"safety_engine"</span>, <span class="key">"action"</span>: <span class="str">"load_shedding"</span>, <span class="key">"details"</span>: { <span class="key">"outletId"</span>: <span class="num">4</span>, <span class="key">"totalAmps"</span>: <span class="num">15.8</span> } }
+  ]
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Energy Reset -->
+      <div class="endpoint-card" id="ep-energy-reset">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/telemetry/energy/reset</span>
+          <span class="endpoint-desc">تصفير عداد الطاقة التراكمية (kWh) في الـ ESP32</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block"><pre>{ <span class="key">"success"</span>: <span class="bool-true">true</span>, <span class="key">"message"</span>: <span class="str">"Cumulative energy (kWh) counter reset command dispatched."</span> }</pre></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ SCHEDULE ENDPOINTS ══════════ -->
+    <section>
+      <h2>
+        <span class="section-icon" style="background:rgba(167,139,250,0.15); color:#a78bfa">📅</span>
+        Schedules — الجدولة اليومية
+      </h2>
+
+      <!-- Get Schedules -->
+      <div class="endpoint-card" id="ep-schedules-get">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/schedules</span>
+          <span class="endpoint-desc">استعراض جداول التشغيل والفصل اليومية للمخارج الأربعة</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"schedules"</span>: [
+    { <span class="key">"outletId"</span>: <span class="num">1</span>, <span class="key">"enabled"</span>: <span class="bool-true">true</span>, <span class="key">"onTime"</span>: <span class="str">"08:00"</span>, <span class="key">"offTime"</span>: <span class="str">"23:00"</span> },
+    { <span class="key">"outletId"</span>: <span class="num">2</span>, <span class="key">"enabled"</span>: <span class="bool-false">false</span>, <span class="key">"onTime"</span>: <span class="str">"09:00"</span>, <span class="key">"offTime"</span>: <span class="str">"18:00"</span> },
+    <span class="comment">// ... schedules 3 & 4</span>
+  ]
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Set Schedule -->
+      <div class="endpoint-card" id="ep-schedules-set">
+        <div class="endpoint-header">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/schedules/:id</span>
+          <span class="endpoint-desc">حفظ جدول يومي لمخرج محدد (يُرسَل للـ ESP32 تلقائياً)</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-grid">
+            <div>
+              <div class="rr-label">REQUEST BODY</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"enabled"</span>: <span class="bool-true">true</span>,
+  <span class="key">"onTime"</span>: <span class="str">"08:00"</span>,   <span class="comment">// HH:MM format</span>
+  <span class="key">"offTime"</span>: <span class="str">"23:00"</span>  <span class="comment">// HH:MM format</span>
+}</pre>
+              </div>
+            </div>
+            <div>
+              <div class="rr-label">RESPONSE 200 OK</div>
+              <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"message"</span>: <span class="str">"Daily schedule saved for Outlet 1"</span>,
+  <span class="key">"schedule"</span>: { <span class="key">"outletId"</span>: <span class="num">1</span>, <span class="key">"enabled"</span>: <span class="bool-true">true</span> }
+}</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ ANALYTICS ENDPOINTS ══════════ -->
+    <section>
+      <h2>
+        <span class="section-icon" style="background:rgba(251,191,36,0.15); color:#fbbf24">💡</span>
+        Analytics & Billing — تحليلات الطاقة والفاتورة
+      </h2>
+
+      <div class="endpoint-card" id="ep-analytics-energy">
+        <div class="endpoint-header">
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/analytics/energy</span>
+          <span class="endpoint-desc">تقرير شامل لاستهلاك الطاقة والفاتورة الكهربائية بالجنيه المصري</span>
+          <span class="auth-required">🔒 يحتاج JWT</span>
+        </div>
+        <div class="endpoint-body">
+          <div class="rr-label">RESPONSE 200 OK</div>
+          <div class="code-block">
+<pre>{
+  <span class="key">"success"</span>: <span class="bool-true">true</span>,
+  <span class="key">"data"</span>: {
+    <span class="key">"tariffPerKwh"</span>: <span class="num">1.25</span>, <span class="key">"currency"</span>: <span class="str">"EGP"</span>,
+    <span class="key">"currentTotalWatts"</span>: <span class="num">1188</span>,
+    <span class="key">"cumulativeKwh"</span>: <span class="num">12.456</span>,
+    <span class="key">"totalCostEgp"</span>: <span class="num">15.57</span>,
+    <span class="key">"metrics"</span>: {
+      <span class="key">"peakWattsRecorded"</span>: <span class="num">2800</span>,
+      <span class="key">"averageWatts"</span>: <span class="num">1050</span>,
+      <span class="key">"projectedMonthlyKwh"</span>: <span class="num">756.0</span>,
+      <span class="key">"projectedMonthlyCostEgp"</span>: <span class="num">945.0</span>
+    },
+    <span class="key">"outlets"</span>: [
+      { <span class="key">"id"</span>: <span class="num">1</span>, <span class="key">"name"</span>: <span class="str">"راوتر"</span>, <span class="key">"totalKwh"</span>: <span class="num">3.2</span>, <span class="key">"costEgp"</span>: <span class="num">4.0</span>, <span class="key">"sharePercentage"</span>: <span class="num">25.7</span> },
+      <span class="comment">// ... outlets 2, 3, 4</span>
+    ]
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ── Footer ── -->
+<footer>
+  <p>⚡ <strong>ElectroNova API Docs v1.0</strong> — Smart Power Strip IoT Backend</p>
+  <p style="margin-top:0.3rem">🎓 كلية الهندسة — جامعة الأزهر | Built with Node.js + Express + MQTT</p>
+  <p style="margin-top:0.3rem; color:#4b5563">⚡ Swagger UI: <a href="http://localhost:5000/api-docs">http://localhost:5000/api-docs</a></p>
+</footer>
+
+</body>
+</html>

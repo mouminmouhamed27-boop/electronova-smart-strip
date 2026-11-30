@@ -125,9 +125,13 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   }));
   await new Promise((r) => setTimeout(r, 80));
 
-  // ── 1. Missing GEMINI_API_KEY -> Instant zero-latency fallback (control + status Q&A) ──
+  // ── 1. Missing GEMINI_API_KEY -> Instant zero-latency fallback + /api/voice/test 503 ──
   config.gemini.apiKey = '';
   voiceService.geminiCooldownUntil = 0;
+
+  const missingKeyTest = await jsonReq(baseUrl, '/api/voice/test', 'POST', { speak: false }, adminToken);
+  assert.equal(missingKeyTest.status, 503);
+  assert.equal(missingKeyTest.body.reason, 'no_api_key');
 
   const t0 = Date.now();
   const cmdPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 1 && m.state === true);
@@ -241,6 +245,60 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   assert.ok(aiVoiceRes.body.replyAudioBase64);
   assert.equal(capturedPayloads[0].previous_interaction_id, 'int_prev_0');
   assert.equal(capturedPayloads[0].input[0].type, 'audio');
+  assert.equal(capturedPayloads[0].generation_config?.thinking_level, 'low');
+
+  // ── 3b. POST /api/voice/test + audio/mp4 normalization + expired previous_interaction_id retry ──
+  const testEndpointRes = await jsonReq(baseUrl, '/api/voice/test', 'POST', { speak: true }, adminToken);
+  assert.equal(testEndpointRes.status, 200);
+  assert.equal(testEndpointRes.body.ok, true);
+  assert.equal(testEndpointRes.body.ttsOk, true);
+
+  let retryCallCount = 0;
+  voiceService._client = {
+    interactions: {
+      create: async (body) => {
+        retryCallCount += 1;
+        if (body.previous_interaction_id === 'expired_id') {
+          const err = new Error('Previous interaction not found');
+          err.status = 404;
+          throw err;
+        }
+        assert.equal(body.input[0].mime_type, 'audio/m4a');
+        return {
+          id: 'int_recovered_2',
+          steps: [
+            {
+              type: 'model_output',
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    matched: true,
+                    statusOnly: true,
+                    transcript: 'الحرارة كام',
+                    actions: [],
+                    feedbackAr: 'الحرارة تمام',
+                    feedbackEn: 'Temperature is fine'
+                  })
+                }
+              ]
+            }
+          ]
+        };
+      }
+    }
+  };
+  const recoveredRes = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    audioBase64: Buffer.from('fake-m4a-audio').toString('base64'),
+    audioMimeType: 'audio/mp4;codecs=mp4a',
+    previousInteractionId: 'expired_id',
+    speak: false,
+    language: 'ar'
+  }, adminToken);
+  assert.equal(recoveredRes.status, 200);
+  assert.equal(recoveredRes.body.aiPowered, true);
+  assert.equal(recoveredRes.body.interactionId, 'int_recovered_2');
+  assert.equal(retryCallCount, 2);
 
   // ── 4. Direct OAuth 2.0 Flow (/oauth/authorize -> /oauth/token) ──
   const missingRedir = await fetch(`${baseUrl}/oauth/authorize`);

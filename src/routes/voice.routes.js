@@ -6,6 +6,9 @@ const authMiddleware = require('../middlewares/auth.middleware');
 // Voice AI & Fast Fallback status (safe metadata only)
 router.get('/status', voiceController.getVoiceStatus);
 
+// Diagnostic connectivity test for GEMINI_API_KEY + TTS (does not touch hardware relays)
+router.post('/test', authMiddleware, voiceController.testGeminiVoice);
+
 // Classic command API (Accepts transcript or audio in Arabic/English; fast-path + instant fallback)
 router.post('/command', authMiddleware, voiceController.processVoiceCommand);
 

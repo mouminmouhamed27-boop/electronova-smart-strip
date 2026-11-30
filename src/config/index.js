@@ -56,8 +56,9 @@ module.exports = {
     ttsModel: (process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts').trim(),
     liveModel: (process.env.GEMINI_LIVE_MODEL || 'gemini-3.8-live').trim(),
     voice: (process.env.GEMINI_VOICE || 'Kore').trim(),
-    timeoutMs: Math.max(800, parseInt(process.env.GEMINI_TIMEOUT_MS || '2500', 10) || 2500),
-    ttsTimeoutMs: Math.max(800, parseInt(process.env.GEMINI_TTS_TIMEOUT_MS || '3000', 10) || 3000),
+    thinkingLevel: (process.env.GEMINI_THINKING_LEVEL || 'low').trim(),
+    timeoutMs: Math.max(800, parseInt(process.env.GEMINI_TIMEOUT_MS || '6000', 10) || 6000),
+    ttsTimeoutMs: Math.max(800, parseInt(process.env.GEMINI_TTS_TIMEOUT_MS || '5000', 10) || 5000),
     cooldownMs: Math.max(3000, parseInt(process.env.GEMINI_COOLDOWN_MS || '15000', 10) || 15000)
   },
   assistants: {

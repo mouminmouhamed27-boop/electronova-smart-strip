@@ -479,9 +479,15 @@
               </div>
 
               <!-- Gemini Voice AI & Fast Fallback Status -->
-              <div class="section-header" style="padding:8px 10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--border);font-size:.75rem">
-                <span><i class="fa-solid fa-microphone-lines" style="color:var(--accent)"></i> محادثة Gemini الصوتية + المحلل السريع:</span>
-                <span id="settingsVoiceAiBadge" class="badge badge-p2">المحلل السريع مفعّل</span>
+              <div style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:6px;font-size:.75rem">
+                <div class="section-header">
+                  <span><i class="fa-solid fa-microphone-lines" style="color:var(--accent)"></i> محادثة Gemini الصوتية + المحلل السريع:</span>
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <span id="settingsVoiceAiBadge" class="badge badge-p2">المحلل السريع مفعّل</span>
+                    <button id="btnTestGemini" type="button" class="btn btn-ghost btn-sm" style="min-height:28px;padding:2px 8px">اختبار Gemini</button>
+                  </div>
+                </div>
+                <div id="settingsVoiceAiHint" style="color:var(--dim);font-size:.72rem">أضف GEMINI_API_KEY في .env أو متغيرات الاستضافة لتفعيل الفهم الذكي والرد الصوتي من Gemini.</div>
               </div>
 
               <label class="checkbox-row">

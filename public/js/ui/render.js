@@ -382,16 +382,29 @@ export function initRenderer(controller) {
     if (otUrlEl) otUrlEl.textContent = direct?.oauthTokenUrl || `${origin}/oauth/token`;
 
     const voiceAiBadge = document.getElementById('settingsVoiceAiBadge');
+    const voiceAiHint = document.getElementById('settingsVoiceAiHint');
     if (voiceAiBadge) {
       if (voiceInfo.geminiConfigured && !voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p1';
         voiceAiBadge.textContent = `Gemini (${voiceInfo.model}) + محلل سريع`;
+        if (voiceAiHint) {
+          voiceAiHint.textContent = voiceInfo.lastError
+            ? `آخر تنبيه (${voiceInfo.lastFallbackReason || 'error'}): ${voiceInfo.lastError}`
+            : `متصل وجاهز (${voiceInfo.model} • ${voiceInfo.ttsModel || 'TTS'})`;
+        }
       } else if (voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p3';
         voiceAiBadge.textContent = 'تباطؤ شبكة ⬅ المحلل السريع نشط فوراً';
+        if (voiceAiHint) {
+          const sec = Math.ceil((voiceInfo.cooldownRemainingMs || 0) / 1000);
+          voiceAiHint.textContent = `توقف مؤقت (${sec}ث) بسبب: ${voiceInfo.lastError || voiceInfo.lastFallbackReason || 'timeout'}`;
+        }
       } else {
         voiceAiBadge.className = 'badge badge-p2';
         voiceAiBadge.textContent = 'المحلل السريع المدمج (بدون API Key)';
+        if (voiceAiHint) {
+          voiceAiHint.textContent = 'أضف GEMINI_API_KEY في ملف .env (أو متغيرات Railway) لتفعيل الفهم الذكي والرد الصوتي من Gemini.';
+        }
       }
     }
 

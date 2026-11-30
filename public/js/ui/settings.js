@@ -249,6 +249,9 @@ export function initSettingsAndModals(controller, { showToast }) {
   document.getElementById('btnSimAlexa')?.addEventListener('click', () => {
     controller.simulateAssistant('alexa');
   });
+  document.getElementById('btnTestGemini')?.addEventListener('click', () => {
+    controller.testVoiceAi();
+  });
 
   document.getElementById('btnThemeTopbar')?.addEventListener('click', () => controller.toggleTheme());
   document.getElementById('btnThemeSettings')?.addEventListener('click', () => controller.toggleTheme());

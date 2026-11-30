@@ -15,6 +15,7 @@ class VoiceService {
     this._clientKey = '';
     this.geminiCooldownUntil = 0;
     this.lastFallbackReason = null;
+    this.lastGeminiError = null;
 
     this.arabicNumbers = {
       'واحد': 1, 'واحده': 1, 'الاول': 1, 'الاولي': 1, 'اول': 1, 'اولي': 1, '1': 1,
@@ -349,6 +350,63 @@ class VoiceService {
     }
   }
 
+  _normalizeAudioMimeType(mimeType) {
+    const base = String(mimeType || '').split(';')[0].trim().toLowerCase();
+    if (!base) return '';
+    if (base === 'audio/mp4' || base === 'video/mp4') return 'audio/m4a';
+    return base;
+  }
+
+  _buildThinkingGenerationConfig(model) {
+    const name = String(model || '').toLowerCase();
+    const level = (config.gemini?.thinkingLevel || 'low').trim();
+    if (!level || name.startsWith('gemma-')) return undefined;
+    if (level === 'minimal' && (name.startsWith('gemini-4') || name.startsWith('gemini-3.8-flash'))) {
+      return { thinking_level: 'low' };
+    }
+    return { thinking_level: level };
+  }
+
+  _classifyGeminiError(err) {
+    const status = err?.status || err?.statusCode || null;
+    const rawMsg = String(err?.message || 'Gemini request failed');
+    const safeMsg = rawMsg.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]').slice(0, 180);
+
+    if (err?.isTimeout || err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return { reason: 'timeout', status, message: safeMsg, openCircuit: true };
+    }
+    if (status === 401 || status === 403 || /api[_\s-]?key|permission[_\s-]?denied|unauthenticated/i.test(safeMsg)) {
+      return { reason: 'auth_error', status, message: safeMsg, openCircuit: false };
+    }
+    if (status === 429 || /quota|rate[_\s-]?limit|resource[_\s-]?exhausted/i.test(safeMsg)) {
+      return { reason: 'rate_limit', status, message: safeMsg, openCircuit: true };
+    }
+    if (status === 400 || status === 404) {
+      const isPrevIdErr = /previous_interaction|interaction/i.test(safeMsg);
+      return {
+        reason: isPrevIdErr ? 'invalid_interaction' : 'api_error',
+        status,
+        message: safeMsg,
+        openCircuit: false
+      };
+    }
+    if (status && status >= 500) {
+      return { reason: 'server_error', status, message: safeMsg, openCircuit: true };
+    }
+    return { reason: 'network_error', status, message: safeMsg, openCircuit: true };
+  }
+
+  async _callInteractionsCreate(client, body, timeoutMs, label = 'Gemini Interactions') {
+    return this._withRaceTimeout(
+      client.interactions.create(body, {
+        timeout_ms: timeoutMs,
+        retries: { strategy: 'none' }
+      }),
+      timeoutMs + 150,
+      label
+    );
+  }
+
   /**
    * Synthesize spoken audio reply using Gemini Interactions API TTS (`gemini-3.8-flash-lite-tts`).
    * Returns null immediately if key is missing, circuit is cooling down, or TTS times out.
@@ -360,43 +418,43 @@ class VoiceService {
       return null;
     }
 
-    const timeoutMs = config.gemini?.ttsTimeoutMs || 3000;
+    const timeoutMs = config.gemini?.ttsTimeoutMs || 5000;
     try {
-      const interaction = await this._withRaceTimeout(
-        client.interactions.create(
-          {
-            model: config.gemini.ttsModel || 'gemini-3.8-flash-lite-tts',
-            input: [
-              {
-                type: 'user_input',
-                content: [
-                  {
-                    type: 'text',
-                    text: cleanText.slice(0, 600),
-                    annotations: [
-                      {
-                        type: 'speech_metadata',
-                        style: language === 'en' ? 'friendly, crisp, helpful' : 'warm, natural Egyptian Arabic assistant'
-                      }
-                    ]
-                  }
-                ]
-              }
-            ],
-            response_format: { type: 'audio' },
-            generation_config: {
-              speech_config: [{ voice: config.gemini.voice || 'Kore' }]
+      const interaction = await this._callInteractionsCreate(
+        client,
+        {
+          model: config.gemini.ttsModel || 'gemini-3.8-flash-lite-tts',
+          input: [
+            {
+              type: 'user_input',
+              content: [
+                {
+                  type: 'text',
+                  text: cleanText.slice(0, 600),
+                  annotations: [
+                    {
+                      type: 'speech_metadata',
+                      style: language === 'en' ? 'friendly, crisp, helpful' : 'warm, natural Egyptian Arabic assistant'
+                    }
+                  ]
+                }
+              ]
             }
-          },
-          { timeout_ms: timeoutMs, retries: { strategy: 'none' } }
-        ),
-        timeoutMs + 150,
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [{ voice: config.gemini.voice || 'Kore' }]
+          }
+        },
+        timeoutMs,
         'Gemini TTS'
       );
 
       const { audio } = this._extractInteractionContent(interaction);
       return audio;
-    } catch (_) {
+    } catch (err) {
+      const info = this._classifyGeminiError(err);
+      console.warn(`⚠️ [Gemini TTS] Fallback to browser TTS (${info.reason}): ${info.message}`);
       return null;
     }
   }
@@ -479,12 +537,13 @@ class VoiceService {
         : 'Listen to the user audio, transcribe what they said in "transcript", and decide the outlet actions or spoken status reply.'
     ].join('\n');
 
+    const normalizedMime = this._normalizeAudioMimeType(audioMimeType);
     const inputContent = [];
     if (hasAudio) {
       inputContent.push({
         type: 'audio',
         data: String(audioBase64),
-        mime_type: String(audioMimeType)
+        mime_type: normalizedMime
       });
     }
     inputContent.push({
@@ -492,11 +551,14 @@ class VoiceService {
       text: contextPrompt
     });
 
-    const timeoutMs = config.gemini?.timeoutMs || 2500;
+    const timeoutMs = config.gemini?.timeoutMs || 6000;
+    const modelName = config.gemini.model || 'gemini-4-hydrogen';
+    const genConfig = this._buildThinkingGenerationConfig(modelName);
     const interactionBody = {
-      model: config.gemini.model || 'gemini-4-hydrogen',
+      model: modelName,
       system_instruction: systemInstruction,
       input: inputContent,
+      ...(genConfig ? { generation_config: genConfig } : {}),
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -531,14 +593,18 @@ class VoiceService {
     }
 
     try {
-      const interaction = await this._withRaceTimeout(
-        client.interactions.create(interactionBody, {
-          timeout_ms: timeoutMs,
-          retries: { strategy: 'none' }
-        }),
-        timeoutMs + 150,
-        'Gemini Interactions'
-      );
+      let interaction;
+      try {
+        interaction = await this._callInteractionsCreate(client, interactionBody, timeoutMs, 'Gemini Interactions');
+      } catch (firstErr) {
+        const firstInfo = this._classifyGeminiError(firstErr);
+        if (interactionBody.previous_interaction_id && (firstInfo.status === 400 || firstInfo.status === 404)) {
+          delete interactionBody.previous_interaction_id;
+          interaction = await this._callInteractionsCreate(client, interactionBody, timeoutMs, 'Gemini Interactions Retry');
+        } else {
+          throw firstErr;
+        }
+      }
 
       const { text: rawJson } = this._extractInteractionContent(interaction);
       if (!rawJson) return buildFallback('empty_ai_response');
@@ -557,6 +623,7 @@ class VoiceService {
 
       this.geminiCooldownUntil = 0;
       this.lastFallbackReason = null;
+      this.lastGeminiError = null;
 
       const isAr = language === 'ar' || (language !== 'en' && /[\u0600-\u06FF]/.test(resolvedTranscript || parsedAi.feedbackAr || ''));
       const feedbackAr = parsedAi.feedbackAr || 'تم الفهم';
@@ -589,13 +656,15 @@ class VoiceService {
         replyAudioMimeType: audioReply?.mimeType || null
       };
     } catch (err) {
-      const reason = err?.isTimeout || err?.name === 'TimeoutError' || err?.name === 'AbortError'
-        ? 'timeout'
-        : 'network_error';
-      if (reason === 'timeout' || err?.status >= 500 || !err?.status) {
+      const info = this._classifyGeminiError(err);
+      this.lastGeminiError = info.message;
+      console.warn(`⚠️ [Gemini Voice] Fallback (${info.reason}): ${info.message}`);
+      if (info.openCircuit) {
         this.geminiCooldownUntil = Date.now() + (config.gemini?.cooldownMs || 15000);
       }
-      return buildFallback(reason);
+      return buildFallback(info.reason, {
+        resetInteraction: Boolean(previousInteractionId && info.reason === 'invalid_interaction')
+      });
     }
   }
 
@@ -665,16 +734,91 @@ class VoiceService {
     }
   }
 
+  /**
+   * Verify live connectivity with Gemini Interactions API (+ optional TTS) without touching hardware relays.
+   */
+  async testConnection({ speak = true } = {}) {
+    const client = this._getClient();
+    const modelName = config.gemini?.model || 'gemini-4-hydrogen';
+    const ttsModel = config.gemini?.ttsModel || 'gemini-3.8-flash-lite-tts';
+    const thinkingLevel = config.gemini?.thinkingLevel || 'low';
+
+    if (!client) {
+      return {
+        ok: false,
+        reason: 'no_api_key',
+        message: 'GEMINI_API_KEY غير مضاف بعد في ملف .env أو متغيرات الاستضافة.'
+      };
+    }
+
+    this.geminiCooldownUntil = 0;
+    const timeoutMs = config.gemini?.timeoutMs || 6000;
+    const genConfig = this._buildThinkingGenerationConfig(modelName);
+    const started = Date.now();
+
+    try {
+      const interaction = await this._callInteractionsCreate(
+        client,
+        {
+          model: modelName,
+          system_instruction: 'Reply in one short friendly Egyptian Arabic sentence confirming ElectroNova voice assistant is connected.',
+          input: 'اختبار اتصال ElectroNova: أكد الجاهزية في جملة واحدة.',
+          ...(genConfig ? { generation_config: genConfig } : {})
+        },
+        timeoutMs,
+        'Gemini Test'
+      );
+
+      const { text } = this._extractInteractionContent(interaction);
+      const replyText = (text || '').trim() || 'تم الاتصال بـ Gemini بنجاح، مساعد ElectroNova الصوتي جاهز.';
+      let audio = null;
+      if (speak) {
+        audio = await this.synthesizeSpeech(replyText, { language: 'ar' });
+      }
+
+      this.lastFallbackReason = null;
+      this.lastGeminiError = null;
+
+      return {
+        ok: true,
+        model: modelName,
+        ttsModel,
+        thinkingLevel,
+        latencyMs: Date.now() - started,
+        replyText,
+        ttsOk: Boolean(audio),
+        audioBase64: audio?.data || null,
+        mimeType: audio?.mimeType || null
+      };
+    } catch (err) {
+      const info = this._classifyGeminiError(err);
+      this.lastFallbackReason = info.reason;
+      this.lastGeminiError = info.message;
+      if (info.openCircuit) {
+        this.geminiCooldownUntil = Date.now() + (config.gemini?.cooldownMs || 15000);
+      }
+      return {
+        ok: false,
+        reason: info.reason,
+        status: info.status,
+        latencyMs: Date.now() - started,
+        message: info.message
+      };
+    }
+  }
+
   getStatus() {
     return {
       geminiConfigured: Boolean((config.gemini?.apiKey || '').trim()),
       model: config.gemini?.model || 'gemini-4-hydrogen',
       ttsModel: config.gemini?.ttsModel || 'gemini-3.8-flash-lite-tts',
       liveModel: config.gemini?.liveModel || 'gemini-3.8-live',
-      timeoutMs: config.gemini?.timeoutMs || 2500,
+      thinkingLevel: config.gemini?.thinkingLevel || 'low',
+      timeoutMs: config.gemini?.timeoutMs || 6000,
       circuitOpen: Date.now() < this.geminiCooldownUntil,
       cooldownRemainingMs: Math.max(0, this.geminiCooldownUntil - Date.now()),
       lastFallbackReason: this.lastFallbackReason,
+      lastError: this.lastGeminiError,
       fallbackEngine: 'dual-language-nlp-v2'
     };
   }

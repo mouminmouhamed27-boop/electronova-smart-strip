@@ -862,7 +862,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
     if (transport?.isBackend) {
       if (!ensureAuthIfBackend()) {
-        patchAssistantBar({ busy: false, statusText: '🔐 سجل الدخول أولاً لإرسال الأوامر الذكية', statusMode: 'bad' });
+        if (wantListening) {
+          wantListening = false;
+          pausedForSpeech = false;
+          try { voiceEngine?.stop(); } catch (_) {}
+        }
+        patchAssistantBar({ busy: false, listening: false, statusText: '🔐 سجل الدخول أولاً لإرسال الأوامر الذكية', statusMode: 'bad' });
         return false;
       }
 
@@ -886,12 +891,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
         patchAssistantBar({
           busy: false,
-          interactionId: res.interactionId || barState.interactionId || null,
+          interactionId: res.resetInteraction ? null : (res.interactionId || barState.interactionId || null),
           statusText: `${prefix}: ${reply}`,
           statusMode: 'ok'
         });
         addLog(`${prefix}: "${res.spoken || clean || '🎤 صوت'}" ⬅ ${reply}`, 'ok');
         onToast?.(reply, 'ok');
+
+        if (res.fallbackUsed || store.getState().voiceStatus?.circuitOpen) {
+          transport.fetchVoiceStatus().then((v) => v?.voice && store.patch({ voiceStatus: v.voice })).catch(() => {});
+        }
 
         speakReply(reply, {
           audioBase64: res.replyAudioBase64,
@@ -944,6 +953,33 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     });
     speakReply(reply);
     return okCount > 0;
+  }
+
+  async function testVoiceAi() {
+    if (!transport?.isBackend) {
+      onToast?.('اختبار Gemini متاح في وضع Backend فقط (أزل ?mock=1).', 'warn');
+      return null;
+    }
+    if (!ensureAuthIfBackend()) return null;
+
+    const speak = Boolean(store.getState().assistantBar?.voiceReplyEnabled);
+    try {
+      const res = await transport.testVoiceAi(speak);
+      if (res?.voice) store.patch({ voiceStatus: res.voice });
+      const msg = `✅ Gemini متصل (${res.model} • ${res.latencyMs}ms${res.ttsOk ? ' + صوت WAV' : ''})`;
+      onToast?.(msg, 'ok');
+      addLog(`🤖 ${msg}: "${res.replyText}"`, 'ok');
+      if (res.replyText) {
+        speakReply(res.replyText, { audioBase64: res.audioBase64, mimeType: res.mimeType });
+      }
+      return res;
+    } catch (err) {
+      transport.fetchVoiceStatus().then((v) => v?.voice && store.patch({ voiceStatus: v.voice })).catch(() => {});
+      const errMsg = err.message || 'تعذر الاتصال بـ Gemini';
+      onToast?.(`⚠️ ${errMsg}`, 'bad');
+      addLog(`⚠️ اختبار Gemini: ${errMsg}`, 'warn');
+      return null;
+    }
   }
 
   async function simulateAssistant(platform) {
@@ -1081,6 +1117,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     toggleMic,
     toggleVoiceReply,
     toggleVoiceLang,
+    testVoiceAi,
     simulateAssistant,
     login,
     register,
