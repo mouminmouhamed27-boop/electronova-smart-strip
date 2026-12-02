@@ -24,6 +24,8 @@ export function showToast(message, level = 'info', durationMs = 3200) {
 
   toast.appendChild(icon);
   toast.appendChild(msgSpan);
+  toast.title = 'اضغط لإخفاء التنبيه';
+  toast.addEventListener('click', () => toast.remove());
   container.appendChild(toast);
 
   while (container.children.length > 3) {

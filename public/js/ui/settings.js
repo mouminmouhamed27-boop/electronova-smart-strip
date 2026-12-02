@@ -35,16 +35,39 @@ export function initSettingsAndModals(controller, { showToast }) {
   let authMode = 'login';
 
   const authModal = document.getElementById('authModal');
+  const accountModal = document.getElementById('accountModal');
   const deviceModal = document.getElementById('deviceModal');
   const resetModal = document.getElementById('resetEnergyModal');
 
   const closeModal = (el) => el?.classList.add('hidden');
-  const closeAllModals = () => [authModal, deviceModal, resetModal].forEach(closeModal);
+  const closeAllModals = () => [authModal, accountModal, deviceModal, resetModal].forEach(closeModal);
 
-  [authModal, deviceModal, resetModal].forEach((modal) => {
+  [authModal, accountModal, deviceModal, resetModal].forEach((modal) => {
     modal?.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(modal);
     });
+  });
+
+  function openAccountModal() {
+    const st = store.getState();
+    const u = st.user;
+    if (!u) return openAuthModal();
+    const nameEl = document.getElementById('accountModalName');
+    const emailEl = document.getElementById('accountModalEmail');
+    const roleEl = document.getElementById('accountModalRole');
+    const devEl = document.getElementById('accountModalDevice');
+    if (nameEl) nameEl.textContent = u.name || 'مهندس المشروع';
+    if (emailEl) emailEl.textContent = u.email || '—';
+    if (roleEl) roleEl.textContent = u.role || 'owner';
+    if (devEl) devEl.textContent = st.deviceId || 'EN_SIM1';
+    accountModal?.classList.remove('hidden');
+  }
+
+  document.getElementById('btnCloseAccountModal')?.addEventListener('click', () => closeModal(accountModal));
+  document.getElementById('btnCancelAccount')?.addEventListener('click', () => closeModal(accountModal));
+  document.getElementById('btnConfirmLogout')?.addEventListener('click', () => {
+    closeModal(accountModal);
+    controller.logout();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -249,12 +272,6 @@ export function initSettingsAndModals(controller, { showToast }) {
     controller.setVoiceConfig({ browserTtsFallback: e.target.checked });
   });
 
-  document.getElementById('btnSimGoogle')?.addEventListener('click', () => {
-    controller.simulateAssistant('google');
-  });
-  document.getElementById('btnSimAlexa')?.addEventListener('click', () => {
-    controller.simulateAssistant('alexa');
-  });
   document.getElementById('btnTestGemini')?.addEventListener('click', () => {
     controller.testVoiceAi();
   });
@@ -262,15 +279,20 @@ export function initSettingsAndModals(controller, { showToast }) {
   document.getElementById('btnThemeTopbar')?.addEventListener('click', () => controller.toggleTheme());
   document.getElementById('btnThemeSettings')?.addEventListener('click', () => controller.toggleTheme());
 
-  const handleAuthBtn = () => {
+  document.getElementById('btnAuthTopbar')?.addEventListener('click', () => {
+    if (store.getState().user) {
+      openAccountModal();
+    } else {
+      openAuthModal();
+    }
+  });
+  document.getElementById('btnAuthSettings')?.addEventListener('click', () => {
     if (store.getState().user) {
       controller.logout();
     } else {
       openAuthModal();
     }
-  };
-  document.getElementById('btnAuthTopbar')?.addEventListener('click', handleAuthBtn);
-  document.getElementById('btnAuthSettings')?.addEventListener('click', handleAuthBtn);
+  });
 
   return { openAuthModal };
 }

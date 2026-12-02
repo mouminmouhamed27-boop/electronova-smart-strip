@@ -103,6 +103,35 @@
   justify-content: center;
 }
 
+/* ── Prominent Digital NTP Clock Chip ── */
+.clock-chip {
+  min-height: 40px;
+  padding: 5px 14px;
+  gap: 8px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.12), rgba(52, 211, 153, 0.08));
+  border-color: var(--accent-border);
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.12);
+}
+
+.clock-icon {
+  color: var(--accent);
+  font-size: 0.98rem;
+}
+
+.clock-digits {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.clock-ntp {
+  font-size: 0.62rem;
+  padding: 2px 7px;
+  letter-spacing: 0.04em;
+}
+
 .dot {
   width: 8px;
   height: 8px;
@@ -801,7 +830,7 @@
 /* ── Toasts ── */
 .toast-container {
   position: fixed;
-  top: 14px;
+  top: calc(var(--topbar-h) + 14px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
@@ -810,16 +839,27 @@
   align-items: center;
   gap: 8px;
   width: calc(100% - 24px);
-  max-width: 420px;
+  max-width: 390px;
   pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .toast-container {
+    left: 20px;
+    transform: none;
+    align-items: flex-start;
+  }
 }
 
 .toast {
   pointer-events: auto;
+  cursor: pointer;
   width: 100%;
   padding: 10px 14px;
   border-radius: var(--radius-md);
   background: var(--surface-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float);
   font-size: 0.8rem;

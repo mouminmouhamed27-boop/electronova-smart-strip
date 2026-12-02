@@ -43,10 +43,10 @@
 
         <div class="topbar-status">
           <!-- ESP Clock / NTP -->
-          <div class="chip" title="ساعة المشترك (بتوقيت القاهرة)">
-            <i class="fa-regular fa-clock"></i>
-            <span id="espClock" class="num">--:--:--</span>
-            <span id="ntpBadge" class="badge badge-p1 num">NTP</span>
+          <div class="chip clock-chip" title="ساعة المشترك الحية (بتوقيت القاهرة - NTP)">
+            <i class="fa-regular fa-clock clock-icon"></i>
+            <span id="espClock" class="num clock-digits">--:--:--</span>
+            <span id="ntpBadge" class="badge badge-p1 num clock-ntp">NTP</span>
           </div>
 
           <!-- Device ID Chip -->
@@ -72,9 +72,9 @@
             <i id="iconThemeTopbar" class="fa-solid fa-sun"></i>
           </button>
 
-          <!-- Auth Button -->
+          <!-- Auth / Account Profile Button -->
           <button id="btnAuthTopbar" class="chip" aria-label="الحساب وتسجيل الدخول">
-            <i class="fa-solid fa-user-lock"></i>
+            <i id="authIconTopbar" class="fa-solid fa-user-lock"></i>
             <span id="authLabelTopbar">دخول</span>
           </button>
         </div>
@@ -455,39 +455,19 @@
               </div>
             </section>
 
-            <!-- Smart Assistants Bridge & Hardware Diagnostics -->
+            <!-- Smart Voice AI (Gemini) -->
             <section class="card" style="display:flex;flex-direction:column;gap:12px">
               <div class="section-header">
-                <h3 class="section-title"><i class="fa-solid fa-robot" style="color:var(--accent)"></i><span>Google Assistant &amp; Alexa (ربط مباشر + سحابي)</span></h3>
-                <span id="settingsAssistantsBadge" class="badge badge-p1">ربط مباشر جاهز</span>
-              </div>
-              <p id="settingsAssistantsDesc" class="section-sub">يعمل السيرفر كمستضيف مباشر (OAuth 2.0 + Fulfillment Webhooks) لـ Google Home و Amazon Alexa بأقل تأخير وبدون مواقع وسيطة، مع دعم اختياري لجسر Smartnest.</p>
-
-              <!-- Direct Webhook URLs (Zero Third-Party Hops) -->
-              <div style="border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:8px;font-size:.75rem">
-                <div class="section-header">
-                  <span style="font-weight:800;color:var(--accent-2)">⚡ مسارات الربط المباشر (الأسرع — Zero Hops)</span>
-                  <div style="display:flex;gap:6px">
-                    <button id="btnSimGoogle" type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:2px 8px">اختبار Google</button>
-                    <button id="btnSimAlexa" type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:2px 8px">اختبار Alexa</button>
-                  </div>
-                </div>
-                <div class="section-header"><span style="color:var(--dim)">Google Webhook:</span><code id="directGoogleUrl" class="ltr num" style="color:var(--accent)">/api/assistants/google</code></div>
-                <div class="section-header"><span style="color:var(--dim)">Alexa Skill/Home:</span><code id="directAlexaUrl" class="ltr num" style="color:var(--accent)">/api/assistants/alexa</code></div>
-                <div class="section-header"><span style="color:var(--dim)">OAuth Authorize:</span><code id="directOauthAuthUrl" class="ltr num">/oauth/authorize</code></div>
-                <div class="section-header"><span style="color:var(--dim)">OAuth Token:</span><code id="directOauthTokenUrl" class="ltr num">/oauth/token</code></div>
+                <h3 class="section-title"><i class="fa-solid fa-microphone-lines" style="color:var(--accent)"></i><span>المساعد الصوتي الذكي (Gemini AI)</span></h3>
+                <button id="btnTestGemini" type="button" class="btn btn-ghost btn-sm" style="min-height:32px;padding:2px 10px">اختبار Gemini</button>
               </div>
 
-              <!-- Gemini Voice AI & Fast Fallback Status -->
-              <div style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:6px;font-size:.75rem">
+              <div style="border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:8px;font-size:.76rem">
                 <div class="section-header">
-                  <span><i class="fa-solid fa-microphone-lines" style="color:var(--accent)"></i> محادثة Gemini الصوتية + المحلل السريع:</span>
-                  <div style="display:flex;align-items:center;gap:6px">
-                    <span id="settingsVoiceAiBadge" class="badge badge-p2">المحلل السريع مفعّل</span>
-                    <button id="btnTestGemini" type="button" class="btn btn-ghost btn-sm" style="min-height:28px;padding:2px 8px">اختبار Gemini</button>
-                  </div>
+                  <span style="font-weight:700">حالة محرك الذكاء الصوتي:</span>
+                  <span id="settingsVoiceAiBadge" class="badge badge-p2">المحلل السريع مفعّل</span>
                 </div>
-                <div id="settingsVoiceAiHint" style="color:var(--dim);font-size:.72rem">أضف GEMINI_API_KEY في .env أو متغيرات الاستضافة لتفعيل الفهم الذكي والرد الصوتي من Gemini.</div>
+                <div id="settingsVoiceAiHint" style="color:var(--dim);font-size:.74rem">أضف GEMINI_API_KEY في .env أو متغيرات الاستضافة لتفعيل الفهم الذكي والرد الصوتي من Gemini.</div>
               </div>
 
               <label class="checkbox-row">
@@ -498,28 +478,17 @@
                 <input id="cfgBrowserTtsFallback" type="checkbox">
                 <span>استخدام صوت المتصفح الاحتياطي عند تعذر صوت Gemini (قد يبدو آلياً)</span>
               </label>
-              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:.76rem">
+            </section>
+
+            <!-- ESP32 Hardware & Connection Diagnostics -->
+            <section class="card" style="display:flex;flex-direction:column;gap:12px">
+              <h3 class="section-title"><i class="fa-solid fa-microchip" style="color:var(--accent-2)"></i><span>تشخيص الهاردوير والاتصال (ESP32)</span></h3>
+              <div style="display:flex;flex-direction:column;gap:10px;font-size:.8rem;background:var(--surface-subtle);border:1px solid var(--border);border-radius:12px;padding:12px">
                 <div class="section-header"><span style="color:var(--dim)">قناة اتصال ESP32:</span><span id="diagConnMode" class="num" style="font-weight:700">Offline</span></div>
                 <div class="section-header"><span style="color:var(--dim)">عنوان IP وإشارة Wi-Fi:</span><span class="num"><span id="diagIp">--</span> • <span id="diagRssi">--</span></span></div>
                 <div class="section-header"><span style="color:var(--dim)">إصدار الفيرموير:</span><span id="diagFw" class="num">--</span></div>
                 <div class="section-header"><span style="color:var(--dim)">آخر سبب فصل أمان:</span><span id="diagLastTrip" class="num" style="color:var(--warn)">لا يوجد</span></div>
               </div>
-            </section>
-
-            <!-- Assistants & AI Cheat-Sheet -->
-            <section class="card">
-              <h3 class="section-title" style="margin-bottom:10px"><i class="fa-solid fa-list-check" style="color:var(--accent-2)"></i><span>دليل أوامر Google Assistant / Alexa / AI</span></h3>
-              <table class="cheat-table">
-                <thead>
-                  <tr><th>المساعد الصوتي (موبايل / Echo)</th><th>الأمر الذكي في الموقع (AI)</th><th>التأثير</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td class="ltr">Alexa, turn on Router</td><td>شغل الراوتر / افتح 1</td><td>تشغيل مخرج 1</td></tr>
-                  <tr><td class="ltr">Hey Google, turn off Computer</td><td>اقفل الكمبيوتر / فصل 2</td><td>فصل مخرج 2</td></tr>
-                  <tr><td class="ltr">Alexa, turn off Power Strip</td><td>اطفي الكل / اقفل كل المخارج</td><td>فصل المخارج الأربعة</td></tr>
-                  <tr><td class="ltr">Hey Google, turn on Outlet 3</td><td>شغل واحد وتلاتة</td><td>تشغيل مخرجين معاً</td></tr>
-                </tbody>
-              </table>
             </section>
           </div>
         </section>
@@ -527,8 +496,8 @@
       </main>
     </div>
 
-    <!-- ── Floating Voice Conversation & Smart Assistant Dock (All Screens) ── -->
-    <aside class="voice-dock" aria-label="شريط المحادثة الصوتية والمساعدات الذكية">
+    <!-- ── Floating Voice Conversation Dock (All Screens) ── -->
+    <aside class="voice-dock" aria-label="شريط المحادثة الصوتية والمساعد الذكي">
       <button id="btnVoiceMic" type="button" class="voice-mic-btn" title="بدء/إيقاف المحادثة الصوتية (Gemini + المحلل السريع)" aria-label="بدء أو إيقاف المحادثة الصوتية">
         <i id="iconVoiceMic" class="fa-solid fa-microphone"></i>
         <span id="labelVoiceMic" class="hide-xs">تحدّث</span>
@@ -545,10 +514,6 @@
           <i class="fa-solid fa-paper-plane"></i>
         </button>
       </form>
-      <button id="btnAssistantBridgePill" type="button" class="chip chip-accent hide-sm" title="إعدادات ربط Google Assistant و Alexa" aria-label="عرض إعدادات أليكسا وجوجل">
-        <i class="fa-brands fa-google"></i>
-        <span id="assistantBridgeBadge">مباشر</span>
-      </button>
       <div id="assistantStatusHint" class="assistant-status" aria-live="polite">
         اضغط 🎙️ للمحادثة الصوتية
       </div>
@@ -591,6 +556,46 @@
           <button type="submit" id="btnSubmitAuth" class="btn btn-primary btn-sm">دخول</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ── Account Profile & Logout Modal ── -->
+  <div id="accountModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+    <div class="modal-card">
+      <div class="section-header">
+        <h3 id="accountModalTitle" class="section-title">
+          <i class="fa-solid fa-user-check" style="color:var(--accent-2)"></i>
+          <span>بيانات الحساب</span>
+        </h3>
+        <button id="btnCloseAccountModal" class="chip chip-icon" aria-label="إغلاق نافذة الحساب"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="card" style="padding:12px;display:flex;flex-direction:column;gap:8px;font-size:.82rem">
+        <div class="section-header">
+          <span style="color:var(--dim)">الاسم:</span>
+          <strong id="accountModalName">—</strong>
+        </div>
+        <div class="section-header">
+          <span style="color:var(--dim)">البريد الإلكتروني:</span>
+          <span id="accountModalEmail" class="ltr num">—</span>
+        </div>
+        <div class="section-header">
+          <span style="color:var(--dim)">الصلاحية:</span>
+          <span id="accountModalRole" class="badge badge-p1 num">—</span>
+        </div>
+        <div class="section-header">
+          <span style="color:var(--dim)">الجهاز النشط:</span>
+          <span id="accountModalDevice" class="badge badge-p2 num">EN_SIM1</span>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btnCancelAccount" class="btn btn-ghost btn-sm">إغلاق</button>
+        <button type="button" id="btnConfirmLogout" class="btn btn-danger btn-sm">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>تسجيل خروج</span>
+        </button>
+      </div>
     </div>
   </div>
 

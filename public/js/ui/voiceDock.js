@@ -11,7 +11,6 @@ export function initVoiceDock(controller) {
   const micBtn = document.getElementById('btnVoiceMic');
   const speakBtn = document.getElementById('btnVoiceSpeakToggle');
   const langBtn = document.getElementById('btnVoiceLangToggle');
-  const bridgeBtn = document.getElementById('btnAssistantBridgePill');
 
   micBtn?.addEventListener('click', () => {
     controller.toggleMic();
@@ -23,10 +22,6 @@ export function initVoiceDock(controller) {
 
   langBtn?.addEventListener('click', () => {
     controller.toggleVoiceLang();
-  });
-
-  bridgeBtn?.addEventListener('click', () => {
-    window.location.hash = '#settings';
   });
 
   form?.addEventListener('submit', async (e) => {
