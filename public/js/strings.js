@@ -6,16 +6,16 @@ export const OUTLET_META = [
   { id: 1, name: 'مخرج 1', code: 'OUT-1', desc: 'راوتر / جهاز أساسي', badge: 'P1 Top', badgeClass: 'badge-p1' },
   { id: 2, name: 'مخرج 2', code: 'OUT-2', desc: 'كمبيوتر / محطة عمل', badge: 'P2 High', badgeClass: 'badge-p2' },
   { id: 3, name: 'مخرج 3', code: 'OUT-3', desc: 'إضاءة المعمل / طرفيات', badge: 'P3 Med', badgeClass: 'badge-p3' },
-  { id: 4, name: 'مخرج 4', code: 'OUT-4', desc: 'أحمال غير حرجة / شواحن', badge: 'P4 Low', badgeClass: 'badge-p4' }
+  { id: 4, name: 'مخرج 4', code: 'OUT-4', desc: 'مروحة المكتب', badge: 'P4 Low', badgeClass: 'badge-p4' }
 ];
 
 export const STRINGS = {
   espOnline: 'ESP32: متصل',
-  espOffline: 'ESP32: منقطع',
-  espWaiting: 'ESP32: انتظار',
+  espOffline: 'ESP32: غير متصل',
+  espWaiting: 'ESP32: بانتظار التوصيل',
   cloudConnected: 'السحابة: متصل',
-  cloudConnecting: 'السحابة: اتصال...',
-  cloudDisconnected: 'السحابة: منقطع',
+  cloudConnecting: 'السحابة: جاري الاتصال...',
+  cloudDisconnected: 'السحابة: غير متصل',
   onLabel: 'يعمل (ON)',
   offLabel: 'مغلق (OFF)',
   overheatOutletLabel: '🔒 محظور (حرارة)',

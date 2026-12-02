@@ -115,9 +115,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         transport.fetchVoiceStatus().catch(() => null)
       ]);
       if (histRes && Array.isArray(histRes.history) && histRes.history.length > 0) {
-        const points = histRes.history.slice(-30).map((h) => ({
+        const points = histRes.history.slice(-500).map((h) => ({
+          ts: h.timestamp ? Date.parse(h.timestamp) : Date.now(),
           label: formatHistoryTime(h.timestamp),
-          watts: Math.round(h.totalWatts || 0)
+          watts: Math.round(h.totalWatts || 0),
+          amps: Number(h.totalAmps || 0)
         }));
         store.patch({ history: points });
       }
@@ -183,8 +185,13 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const nextHistory = shouldSkipHistory
       ? prev.history
       : [
-          ...prev.history.slice(-29),
-          { label: parsed.espTime && parsed.espTime !== '--:--:--' ? parsed.espTime : cairoTimeNow(), watts: parsed.safety.totalWatts }
+          ...prev.history.slice(-499),
+          {
+            ts: Date.now(),
+            label: parsed.espTime && parsed.espTime !== '--:--:--' ? parsed.espTime : cairoTimeNow(),
+            watts: parsed.safety.totalWatts,
+            amps: parsed.safety.totalAmps
+          }
         ];
 
     store.setState((curr) => ({
@@ -283,19 +290,20 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   }
 
   function applyOptimisticOutlet(id, targetState) {
-    const exp = Date.now() + 1500;
+    const exp = Date.now() + 2500;
     store.setState((prev) => ({
       ...prev,
-      outlets: prev.outlets.map((o) =>
-        o.id === id ? { ...o, state: Boolean(targetState) } : o
-      ),
       pendingUntil: { ...prev.pendingUntil, [id]: exp },
       pendingState: { ...prev.pendingState, [id]: Boolean(targetState) }
     }));
+    setTimeout(() => {
+      const p = store.getState().pendingUntil?.[id];
+      if (p && Date.now() >= p) clearPending([id]);
+    }, 2600);
   }
 
   function applyOptimisticAll(targetState) {
-    const exp = Date.now() + 1500;
+    const exp = Date.now() + 2500;
     const pendingUntil = {};
     const pendingState = {};
     [1, 2, 3, 4].forEach((id) => {
@@ -304,10 +312,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     });
     store.setState((prev) => ({
       ...prev,
-      outlets: prev.outlets.map((o) => ({ ...o, state: Boolean(targetState) })),
       pendingUntil,
       pendingState
     }));
+    setTimeout(() => {
+      clearPending([1, 2, 3, 4]);
+    }, 2600);
   }
 
   function clearPending(ids) {
@@ -328,7 +338,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       const reason = st.cloudStatus !== 'connected'
         ? 'السحابة غير متصلة — لا يمكن التحكم حالياً.'
         : 'المشترك غير متصل بـ ESP32 حقيقي — لا يتغير أي شيء حتى يتصل الجهاز الفعلي.';
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       if (shakeTarget) onShake?.(shakeTarget);
       addLog(`🚫 مرفوض: ${reason}`, 'bad');
       if (!silentToast) onToast?.(reason, 'bad');
@@ -341,7 +351,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const st = store.getState();
     const safetyCheck = evaluateCommandSafety(st.safety, Boolean(targetState), st);
     if (!safetyCheck.allowed) {
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       onShake?.(shakeTarget || `outlet-${id}`);
       addLog(`🚫 مرفوض (مخرج ${id}): ${safetyCheck.reason}`, 'bad');
       if (!silentToast) onToast?.(safetyCheck.offline ? safetyCheck.reason : STRINGS.blockedToast(safetyCheck.reason), 'bad');
@@ -354,7 +364,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     applyOptimisticOutlet(id, targetState);
     try {
       await transport.publish(buildCommand({ type: 'outlet', id, state: targetState }));
-      playConfirmBeep(targetState, config.voiceBeeps !== false);
+      playConfirmBeep(targetState, Boolean(config.voiceBeeps));
       addLog(`🔌 مخرج ${id} ← ${targetState ? 'ON' : 'OFF'}`, targetState ? 'ok' : 'info');
       return { ok: true };
     } catch (err) {
@@ -363,7 +373,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         ...prev,
         outlets: prev.outlets.map((o) => (o.id === id ? { ...o, state: prevStates.get(id) } : o))
       }));
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       addLog(`❌ فشل تبديل مخرج ${id}: ${err.message}`, 'bad');
       onToast?.(err.message, 'bad');
       return { ok: false, error: err.message };
@@ -374,7 +384,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const st = store.getState();
     const safetyCheck = evaluateCommandSafety(st.safety, Boolean(targetState), st);
     if (!safetyCheck.allowed) {
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       onShake?.(targetState ? shakeTarget : 'master-off');
       addLog(`🚫 مرفوض (الكل): ${safetyCheck.reason}`, 'bad');
       if (!silentToast) onToast?.(safetyCheck.offline ? safetyCheck.reason : STRINGS.blockedToast(safetyCheck.reason), 'bad');
@@ -387,13 +397,13 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     applyOptimisticAll(targetState);
     try {
       await transport.publish(buildCommand({ type: 'all', state: targetState }));
-      playConfirmBeep(targetState, config.voiceBeeps !== false);
+      playConfirmBeep(targetState, Boolean(config.voiceBeeps));
       addLog(targetState ? '⚡ تشغيل جميع المخارج' : '🛑 فصل جميع المخارج', targetState ? 'ok' : 'warn');
       return { ok: true };
     } catch (err) {
       clearPending([1, 2, 3, 4]);
       store.patch({ outlets: prevOutlets });
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       addLog(`❌ فشل أمر الكل: ${err.message}`, 'bad');
       onToast?.(err.message, 'bad');
       return { ok: false, error: err.message };
@@ -455,7 +465,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
     const safetyCheck = evaluateCommandSafety(st.safety, targetState, st);
     if (!safetyCheck.allowed) {
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       onShake?.(`outlet-${id}`);
       addLog(`🚫 مرفوض (مؤقت مخرج ${id}): ${safetyCheck.reason}`, 'bad');
       onToast?.(safetyCheck.offline ? safetyCheck.reason : STRINGS.blockedToast(safetyCheck.reason), 'bad');
@@ -490,12 +500,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       }, 1000);
       timerIntervals.set(id, iv);
 
-      playConfirmBeep(true, config.voiceBeeps !== false);
+      playConfirmBeep(true, Boolean(config.voiceBeeps));
       addLog(`⏰ مؤقت لمخرج ${id}: ${sec} ثانية`, 'info');
       onToast?.(`⏰ تم ضبط مؤقت لمخرج ${id}`, 'ok');
       return true;
     } catch (err) {
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       addLog(`❌ فشل ضبط المؤقت: ${err.message}`, 'bad');
       onToast?.(err.message, 'bad');
       return false;
@@ -680,6 +690,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     let handledByRouterInTurn = false;
     const voiceRouter = createVoiceRouter({
       getMode: () => config.voiceMode || 'instant',
+      getOutlets: () => store.getState().outlets,
       onTranscript(txt, isFinal) {
         if (pausedForSpeech || isSpeaking()) return;
         if (!isFinal) {
@@ -890,7 +901,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
       liveSession = client;
       await client.start();
-      playConfirmBeep(true, config.voiceBeeps !== false);
+      playConfirmBeep(true, Boolean(config.voiceBeeps));
       addLog('🎙️ بدء محادثة صوتية مباشرة مع Gemini 3.8 Live', 'info');
       return true;
     } catch (err) {
@@ -969,6 +980,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       return;
     }
 
+    if (!isSpeechSupported()) {
+      const msg = 'متصفحك (مثل Firefox) لا يدعم الاستماع المستمر المباشر — يمكنك تسجيل مقطع صوتي أو الكتابة، أو استخدام Chrome.';
+      onToast?.(msg, 'warn');
+      patchAssistantBar({ statusText: '🎙️ اضغط للتسجيل الصوتي (المتصفح لا يدعم الاستماع المباشر)', statusMode: 'working' });
+    }
     toggleAudioClipRecording();
   }
 
@@ -1037,7 +1053,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
             })
           : await transport.sendVoiceCommand(clean, detectedLang);
 
-        playConfirmBeep(true, config.voiceBeeps !== false);
+        playConfirmBeep(true, Boolean(config.voiceBeeps));
         const prefix = res.aiPowered
           ? '🤖 Gemini AI'
           : (res.replyAudioBase64 ? '🤖 الصوت الذكي' : '⚡ المحلل السريع');
@@ -1062,7 +1078,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         });
         return true;
       } catch (err) {
-        playErrorBeep(config.voiceBeeps !== false);
+        playErrorBeep(Boolean(config.voiceBeeps));
         const rawErr = err.data?.feedbackSpeech || err.message || 'تعذر تنفيذ الأمر';
         const cleanReply = String(rawErr).replace(/^[🚫🚨🔒⚡\s]+/, '').trim() || 'تعذر تنفيذ الأمر';
         patchAssistantBar({ busy: false, statusText: `🚫 ${cleanReply}`, statusMode: 'bad' });
@@ -1079,16 +1095,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     // Local fallback when testing in Mock / MQTT direct mode
     const localStatus = formatLocalStatusFallback(clean);
     if (localStatus) {
-      playConfirmBeep(true, config.voiceBeeps !== false);
+      playConfirmBeep(true, Boolean(config.voiceBeeps));
       patchAssistantBar({ busy: false, statusText: `⚡ ${localStatus}`, statusMode: 'ok' });
       addLog(`⚡ "${clean}" ⬅ ${localStatus}`, 'ok');
       speakReply(localStatus);
       return true;
     }
 
-    const parsed = parseCommand(clean, { allowFuzzy: true });
+    const parsed = parseCommand(clean, { allowFuzzy: true, outlets: store.getState().outlets });
     if (!parsed.actions.length) {
-      playErrorBeep(config.voiceBeeps !== false);
+      playErrorBeep(Boolean(config.voiceBeeps));
       const hint = '❓ لم يتم فهم الأمر — جرّب: شغل الراوتر أو الحرارة كام؟';
       patchAssistantBar({ busy: false, statusText: hint, statusMode: 'bad' });
       speakReply('لم أفهم الأمر، جرب شغل الراوتر أو اسأل عن الحرارة');
@@ -1189,6 +1205,57 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     onToast?.('🔒 تم تسجيل الخروج', 'info');
   }
 
+  async function updateBillingConfig({ tariffEgp, billingMode }) {
+    if (transport?.isBackend) {
+      if (!ensureAuthIfBackend()) return false;
+      try {
+        const res = await transport.updateTariff({ tariffEgp, billingMode });
+        store.patch({
+          tariffEgp: res.tariffEgp ?? store.getState().tariffEgp,
+          billingMode: res.billingMode || store.getState().billingMode
+        });
+        await refreshAnalytics();
+        onToast?.('✅ تم تحديث نظام التعريفة والحساب بنجاح', 'ok');
+        addLog(`💰 تحديث التعريفة: ${res.billingMode === 'egypt_tiers' ? 'شرائح مصر' : `${res.tariffEgp} EGP/kWh`}`, 'info');
+        return true;
+      } catch (err) {
+        onToast?.(err.message, 'bad');
+        return false;
+      }
+    }
+    store.patch({
+      ...(tariffEgp ? { tariffEgp: Number(tariffEgp) } : {}),
+      ...(billingMode ? { billingMode } : {})
+    });
+    onToast?.('✅ تم تحديث نظام التعريفة محلياً', 'ok');
+    return true;
+  }
+
+  function setChartRange(range) {
+    store.patch({ chartRange: ['30', 'hour', 'all'].includes(range) ? range : '30' });
+  }
+
+  function exportEnergyCsv() {
+    const st = store.getState();
+    const lines = [
+      'Type,Name,Amps,Watts,Total_kWh,Cost_EGP',
+      ...st.outlets.map((o) => `Outlet_${o.id},"${String(o.name || '').replace(/"/g, '""')}",${o.currentAmps || 0},${o.currentWatts || 0},${Number(o.totalKwh || 0).toFixed(4)},${((o.totalKwh || 0) * (st.tariffEgp || 1.25)).toFixed(2)}`),
+      '',
+      'Timestamp,Total_Watts,Total_Amps',
+      ...st.history.map((h) => `"${h.label || ''}",${h.watts || 0},${h.amps ?? ''}`)
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `electronova-energy-${st.deviceId || 'EN_SIM1'}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onToast?.('📥 تم تصدير تقرير الطاقة (CSV)', 'ok');
+  }
+
   function clearLogs() {
     store.patch({ logs: [] });
   }
@@ -1282,6 +1349,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     logout,
     clearLogs,
     refreshAnalytics,
+    updateBillingConfig,
+    setChartRange,
+    exportEnergyCsv,
     addLog
   };
 }

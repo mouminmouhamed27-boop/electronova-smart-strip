@@ -1,6 +1,5 @@
 /**
- * Lightweight Hand-Written SVG Area Chart (no Chart.js dependency, last 30 points)
- * First point renders at left edge, newest at right.
+ * Lightweight Interactive SVG Area Chart with Range Filter + Hover/Tap Tooltip
  */
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -11,14 +10,31 @@ function createSvgEl(tag, attrs = {}) {
   return el;
 }
 
-export function renderPowerChart(history = []) {
+function filterHistoryByRange(history = [], range = '30') {
+  if (!Array.isArray(history) || history.length === 0) return [];
+  if (range === 'hour') {
+    const cutoff = Date.now() - 3600 * 1000;
+    const withinHour = history.filter((p) => !p.ts || p.ts >= cutoff);
+    return withinHour.length > 0 ? withinHour : history.slice(-60);
+  }
+  if (range === 'all') {
+    return history;
+  }
+  return history.slice(-30);
+}
+
+export function renderPowerChart(rawHistory = [], range = '30') {
   const svg = document.getElementById('powerChartSvg');
   const empty = document.getElementById('powerChartEmpty');
+  const tooltip = document.getElementById('chartTooltip');
+  const wrap = document.getElementById('powerChartWrap');
   if (!svg || !empty) return;
 
+  const history = filterHistoryByRange(rawHistory, range);
   svg.innerHTML = '';
+  if (tooltip) tooltip.classList.add('hidden');
 
-  if (!Array.isArray(history) || history.length === 0) {
+  if (history.length === 0) {
     empty.classList.remove('hidden');
     return;
   }
@@ -103,4 +119,54 @@ export function renderPowerChart(history = []) {
   });
   lastTxt.textContent = history[history.length - 1].label || '';
   svg.appendChild(lastTxt);
+
+  // Interactive hover/touch crosshair tooltip
+  if (tooltip && wrap) {
+    const hoverGuide = createSvgEl('line', {
+      x1: 0, y1: padT, x2: 0, y2: padT + plotH,
+      stroke: 'rgba(34, 211, 238, 0.45)', 'stroke-width': 1, 'stroke-dasharray': '3,3',
+      display: 'none'
+    });
+    const hoverDot = createSvgEl('circle', {
+      cx: 0, cy: 0, r: 5, fill: '#22d3ee', stroke: '#060b16', 'stroke-width': 2,
+      display: 'none'
+    });
+    svg.appendChild(hoverGuide);
+    svg.appendChild(hoverDot);
+
+    const showAtClientX = (clientX) => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      const svgX = ((clientX - rect.left) / rect.width) * W;
+      let nearest = coords[0];
+      let bestDist = Infinity;
+      for (const c of coords) {
+        const d = Math.abs(c.x - svgX);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = c;
+        }
+      }
+      hoverGuide.setAttribute('x1', nearest.x);
+      hoverGuide.setAttribute('x2', nearest.x);
+      hoverGuide.setAttribute('display', 'block');
+      hoverDot.setAttribute('cx', nearest.x);
+      hoverDot.setAttribute('cy', nearest.y);
+      hoverDot.setAttribute('display', 'block');
+      tooltip.textContent = `${nearest.label || '--:--'} • ${Math.round(nearest.watts)} W`;
+      tooltip.style.left = `${(nearest.x / W) * rect.width}px`;
+      tooltip.style.top = `${Math.max(24, (nearest.y / H) * rect.height)}px`;
+      tooltip.classList.remove('hidden');
+    };
+
+    svg.onmousemove = (e) => showAtClientX(e.clientX);
+    svg.ontouchmove = (e) => {
+      if (e.touches?.[0]) showAtClientX(e.touches[0].clientX);
+    };
+    svg.onmouseleave = () => {
+      hoverGuide.setAttribute('display', 'none');
+      hoverDot.setAttribute('display', 'none');
+      tooltip.classList.add('hidden');
+    };
+  }
 }

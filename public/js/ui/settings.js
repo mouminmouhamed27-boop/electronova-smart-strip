@@ -4,47 +4,67 @@
 
 import { store } from '../core/store.js';
 
-const MQTT_PRESETS = {
-  emqx_public: {
-    host: 'broker.emqx.io',
-    port: 8084,
-    ssl: true,
-    topicState: 'electronova/smartstrip/status',
-    topicCmd: 'electronova/smartstrip/cmd',
-    topicLwt: 'electronova/smartstrip/lwt'
-  },
-  hivemq_public: {
-    host: 'broker.hivemq.com',
-    port: 8884,
-    ssl: true,
-    topicState: 'electronova/smartstrip/status',
-    topicCmd: 'electronova/smartstrip/cmd',
-    topicLwt: 'electronova/smartstrip/lwt'
-  },
-  custom: {
-    host: 'geeae33e.ala.eu-central-1.emqxsl.com',
-    port: 8084,
-    ssl: true,
-    topicState: 'electronova/EN_SIM1/state',
-    topicCmd: 'electronova/EN_SIM1/cmd',
-    topicLwt: 'electronova/EN_SIM1/status'
-  }
-};
-
 export function initSettingsAndModals(controller, { showToast }) {
   let authMode = 'login';
+  let pendingConfirmFn = null;
 
   const authModal = document.getElementById('authModal');
   const accountModal = document.getElementById('accountModal');
   const deviceModal = document.getElementById('deviceModal');
   const resetModal = document.getElementById('resetEnergyModal');
+  const confirmModal = document.getElementById('confirmActionModal');
 
-  const closeModal = (el) => el?.classList.add('hidden');
-  const closeAllModals = () => [authModal, accountModal, deviceModal, resetModal].forEach(closeModal);
+  const openModal = (el) => {
+    el?.classList.remove('hidden');
+    el?.setAttribute('aria-hidden', 'false');
+  };
+  const closeModal = (el) => {
+    el?.classList.add('hidden');
+    el?.setAttribute('aria-hidden', 'true');
+  };
+  const closeAllModals = () => [authModal, accountModal, deviceModal, resetModal, confirmModal].forEach(closeModal);
 
-  [authModal, accountModal, deviceModal, resetModal].forEach((modal) => {
+  [authModal, accountModal, deviceModal, resetModal, confirmModal].forEach((modal) => {
     modal?.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(modal);
+    });
+  });
+
+  function openConfirmModal({ heading, message, confirmText = 'نعم، نفّذ الآن', onConfirm }) {
+    const h = document.getElementById('confirmActionHeading');
+    const m = document.getElementById('confirmActionMessage');
+    const b = document.getElementById('btnDoConfirmAction');
+    if (h) h.textContent = heading || 'تأكيد الإجراء';
+    if (m) m.textContent = message || 'هل أنت متأكد؟';
+    if (b) b.textContent = confirmText;
+    pendingConfirmFn = onConfirm;
+    openModal(confirmModal);
+  }
+
+  document.getElementById('btnCloseConfirmModal')?.addEventListener('click', () => closeModal(confirmModal));
+  document.getElementById('btnCancelConfirmAction')?.addEventListener('click', () => closeModal(confirmModal));
+  document.getElementById('btnDoConfirmAction')?.addEventListener('click', async () => {
+    const fn = pendingConfirmFn;
+    pendingConfirmFn = null;
+    closeModal(confirmModal);
+    if (typeof fn === 'function') await fn();
+  });
+
+  document.getElementById('btnMasterOff')?.addEventListener('click', () => {
+    openConfirmModal({
+      heading: 'تأكيد فصل جميع المخارج',
+      message: 'هل أنت متأكد من فصل الكهرباء عن كل المخارج الآن؟ تأكد من عدم وجود أجهزة حساسة أو قيد الحفظ.',
+      confirmText: 'نعم، افصل الكل',
+      onConfirm: () => controller.setAll(false)
+    });
+  });
+
+  document.getElementById('btnSafetyUnlock')?.addEventListener('click', () => {
+    openConfirmModal({
+      heading: 'تأكيد فك قفل الأمان يدوياً',
+      message: 'يُنصح بفحص الأحمال والحرارة (>60°C) قبل فك القفل. هل تأكدت من سلامة المشترك؟',
+      confirmText: 'نعم، فك القفل',
+      onConfirm: () => controller.unlockSafety()
     });
   });
 
@@ -60,7 +80,7 @@ export function initSettingsAndModals(controller, { showToast }) {
     if (emailEl) emailEl.textContent = u.email || '—';
     if (roleEl) roleEl.textContent = u.role || 'owner';
     if (devEl) devEl.textContent = st.deviceId || 'EN_SIM1';
-    accountModal?.classList.remove('hidden');
+    openModal(accountModal);
   }
 
   document.getElementById('btnCloseAccountModal')?.addEventListener('click', () => closeModal(accountModal));
@@ -98,7 +118,7 @@ export function initSettingsAndModals(controller, { showToast }) {
     } else if (errBox) {
       errBox.classList.add('hidden');
     }
-    authModal?.classList.remove('hidden');
+    openModal(authModal);
     setTimeout(() => document.getElementById('authEmailInput')?.focus(), 40);
   }
 
@@ -136,7 +156,7 @@ export function initSettingsAndModals(controller, { showToast }) {
     errBox?.classList.add('hidden');
     const input = document.getElementById('deviceIdModalInput');
     if (input) input.value = store.getState().deviceId || 'EN_SIM1';
-    deviceModal?.classList.remove('hidden');
+    openModal(deviceModal);
     setTimeout(() => input?.focus(), 40);
   }
 
@@ -166,7 +186,7 @@ export function initSettingsAndModals(controller, { showToast }) {
     if (preview) {
       preview.textContent = `${Number(st.safety.totalKwh || 0).toFixed(3)} kWh • ${Number(st.safety.costEgp || 0).toFixed(2)} EGP`;
     }
-    resetModal?.classList.remove('hidden');
+    openModal(resetModal);
   }
 
   document.getElementById('btnResetEnergy')?.addEventListener('click', openResetModal);
@@ -201,7 +221,7 @@ export function initSettingsAndModals(controller, { showToast }) {
     document.getElementById('cfgWsUrl').value = cfg.ws.url || '';
     document.getElementById('cfgWsToken').value = cfg.ws.token || '';
     const beepsEl = document.getElementById('cfgVoiceBeeps');
-    if (beepsEl) beepsEl.checked = cfg.voiceBeeps !== false;
+    if (beepsEl) beepsEl.checked = Boolean(cfg.voiceBeeps);
     const browserTtsEl = document.getElementById('cfgBrowserTtsFallback');
     if (browserTtsEl) browserTtsEl.checked = Boolean(cfg.browserTtsFallback);
     syncTransportFieldsVisibility();
@@ -210,14 +230,34 @@ export function initSettingsAndModals(controller, { showToast }) {
   populateSettingsForm();
   cfgTransport?.addEventListener('change', syncTransportFieldsVisibility);
 
-  document.getElementById('cfgMqttPreset')?.addEventListener('change', (e) => {
-    const p = MQTT_PRESETS[e.target.value];
-    if (!p) return;
-    document.getElementById('cfgMqttHost').value = p.host;
-    document.getElementById('cfgMqttPort').value = p.port;
-    document.getElementById('cfgMqttSsl').checked = p.ssl;
-    document.getElementById('cfgTopicState').value = p.topicState;
-    document.getElementById('cfgTopicCmd').value = p.topicCmd;
+  // Settings Tabs navigation
+  document.querySelectorAll('.settings-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.tab;
+      document.querySelectorAll('.settings-tab-btn').forEach((b) => {
+        const isActive = b.dataset.tab === targetTab;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', String(isActive));
+      });
+      document.querySelectorAll('.settings-tab-panel').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.id !== `settingsTab-${targetTab}`);
+      });
+    });
+  });
+
+  // Billing Mode & Egypt Tariff Tiers
+  const cfgBillingMode = document.getElementById('cfgBillingMode');
+  const fixedTariffWrap = document.getElementById('fixedTariffWrap');
+  cfgBillingMode?.addEventListener('change', () => {
+    fixedTariffWrap?.classList.toggle('hidden', cfgBillingMode.value !== 'fixed');
+  });
+  document.getElementById('btnSaveBilling')?.addEventListener('click', () => {
+    const billingMode = cfgBillingMode?.value || 'egypt_tiers';
+    const rateVal = Number(document.getElementById('cfgTariffRate')?.value || 1.25);
+    controller.updateBillingConfig({
+      billingMode,
+      ...(billingMode === 'fixed' ? { tariffEgp: rateVal } : {})
+    });
   });
 
   document.getElementById('btnSaveSettings')?.addEventListener('click', () => {
@@ -244,8 +284,8 @@ export function initSettingsAndModals(controller, { showToast }) {
         url: document.getElementById('cfgWsUrl').value.trim(),
         token: document.getElementById('cfgWsToken').value.trim()
       },
-      voiceBeeps: document.getElementById('cfgVoiceBeeps')?.checked ?? true,
-      browserTtsFallback: document.getElementById('cfgBrowserTtsFallback')?.checked ?? false
+      voiceBeeps: Boolean(document.getElementById('cfgVoiceBeeps')?.checked),
+      browserTtsFallback: Boolean(document.getElementById('cfgBrowserTtsFallback')?.checked)
     });
     showToast('✅ تم حفظ الإعدادات وإعادة الاتصال', 'ok');
   });

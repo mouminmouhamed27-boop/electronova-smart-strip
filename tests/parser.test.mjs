@@ -38,6 +38,13 @@ test('Arabic voice commands (Egyptian & Standard)', () => {
   assert.deepEqual(parseCommand('شغل ٣').actions, [{ type: 'outlet', id: 3, state: true }]);
   assert.deepEqual(parseCommand('شغل الراوتر').actions, [{ type: 'outlet', id: 1, state: true }]);
   assert.deepEqual(parseCommand('اطفي النور').actions, [{ type: 'outlet', id: 3, state: false }]);
+
+  // Dynamic renamed outlets matching
+  const customOutlets = [
+    { id: 1, name: 'راوتر' },
+    { id: 4, name: 'مروحة المكتب' }
+  ];
+  assert.deepEqual(parseCommand('شغل المروحة', { outlets: customOutlets }).actions, [{ type: 'outlet', id: 4, state: true }]);
 });
 
 test('Fuzzy matching (strict interim = empty, final = matched)', () => {

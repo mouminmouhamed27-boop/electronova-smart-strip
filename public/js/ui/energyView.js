@@ -15,12 +15,29 @@ export function renderEnergyView(state) {
   if (!kwhEl || !listEl) return;
 
   const tariff = state.tariffEgp || 1.25;
+  const billingMode = state.analytics?.billingMode || state.billingMode || 'egypt_tiers';
   const totalKwh = Number(state.safety.totalKwh || 0);
-  const totalCost = Number(state.safety.costEgp || totalKwh * tariff);
+  const totalCost = Number(state.analytics?.totalCostEgp ?? state.safety.costEgp ?? totalKwh * tariff);
 
   kwhEl.textContent = totalKwh.toFixed(3);
   costEl.textContent = totalCost.toFixed(2);
-  tariffEl.textContent = `${tariff.toFixed(2)} EGP/kWh`;
+  tariffEl.textContent = billingMode === 'egypt_tiers' ? 'شرائح مصر' : `${tariff.toFixed(2)} EGP/kWh`;
+
+  const slabBadge = document.getElementById('enSlabBadge');
+  if (slabBadge) {
+    slabBadge.textContent = state.analytics?.slabLabel || (billingMode === 'egypt_tiers' ? 'شرائح مصر التلقائية' : `سعر ثابت (${tariff.toFixed(2)} ج.م)`);
+  }
+
+  const modeSelect = document.getElementById('cfgBillingMode');
+  const rateInput = document.getElementById('cfgTariffRate');
+  const fixedWrap = document.getElementById('fixedTariffWrap');
+  if (modeSelect && document.activeElement !== modeSelect) {
+    modeSelect.value = billingMode;
+    fixedWrap?.classList.toggle('hidden', billingMode !== 'fixed');
+  }
+  if (rateInput && document.activeElement !== rateInput) {
+    rateInput.value = Number(tariff).toFixed(2);
+  }
 
   // Highest consuming outlet right now
   const sortedNow = [...state.outlets].sort((a, b) => (b.currentWatts || 0) - (a.currentWatts || 0));

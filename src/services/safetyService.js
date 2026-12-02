@@ -1,4 +1,5 @@
 const storage = require('./storageService');
+const notificationService = require('./notificationService');
 
 /**
  * Safety & Load Shedding Engine (Unified with 4x ACS712 + DS18B20 Hardware Standards)
@@ -37,6 +38,7 @@ class SafetyService {
         console.error('🚨 [Safety Engine] CRITICAL: Sensor Fault detected! Cutting all outlets.');
         deviceRouter.publishCommand({ type: 'all', state: false });
         storage.updateAllOutlets(false);
+        notificationService.notify('sensor_fault', '🚨 عطل حساس الهاردوير', 'تم فصل المخارج الأربعة لحماية الأجهزة');
         storage.logEvent({
           source: 'safety_engine',
           action: 'sensor_fault_shutdown',
@@ -63,6 +65,7 @@ class SafetyService {
         console.error(`🚨 [Safety Engine] CRITICAL: Temperature ${temp}°C >= ${this.OVERHEAT_TRIP_TEMP}°C! Emergency Shutdown!`);
         deviceRouter.publishCommand({ type: 'all', state: false });
         storage.updateAllOutlets(false);
+        notificationService.notify('overheat', `🚨 ارتفاع الحرارة (${temp}°C)`, 'تم إيقاف المشترك تلقائياً للحماية الحرارية');
         storage.logEvent({
           source: 'safety_engine',
           action: 'overheat_shutdown',

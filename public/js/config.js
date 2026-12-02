@@ -12,7 +12,7 @@ export const DEFAULT_CONFIG = {
   voiceMode: 'instant', // 'instant' | 'final'
   voiceReply: true,     // Spoken reply (Gemini Live / Gemini Egyptian TTS)
   browserTtsFallback: false, // Keep off by default so robotic browser SpeechSynthesis does not replace Gemini audio
-  voiceBeeps: true,
+  voiceBeeps: false,    // Opt-in UI feedback beeps
   mqtt: {
     host: 'geeae33e.ala.eu-central-1.emqxsl.com',
     port: 8084,
@@ -29,6 +29,15 @@ export const DEFAULT_CONFIG = {
   }
 };
 
+function detectPreferredTheme() {
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+      return 'light';
+    }
+  } catch (_) {}
+  return DEFAULT_CONFIG.theme;
+}
+
 export function loadConfig() {
   let saved = {};
   try {
@@ -40,10 +49,16 @@ export function loadConfig() {
 
   const merged = {
     ...DEFAULT_CONFIG,
+    theme: saved.theme || detectPreferredTheme(),
     ...saved,
-    mqtt: { ...DEFAULT_CONFIG.mqtt, ...(saved.mqtt || {}) },
-    ws: { ...DEFAULT_CONFIG.ws, ...(saved.ws || {}) }
+    mqtt: { ...DEFAULT_CONFIG.mqtt, ...(saved.mqtt || {}), password: '' },
+    ws: { ...DEFAULT_CONFIG.ws, ...(saved.ws || {}), token: '' }
   };
+
+  // Security: disallow insecure public brokers from lingering config
+  if (merged.mqtt.host === 'broker.emqx.io' || merged.mqtt.host === 'broker.hivemq.com') {
+    merged.mqtt.host = DEFAULT_CONFIG.mqtt.host;
+  }
 
   // URL parameter overrides (?mock=1, ?transport=mock, ?device=EN_SIM1)
   try {
@@ -63,7 +78,13 @@ export function loadConfig() {
 
 export function saveConfig(cfg) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+    // Security: never persist MQTT passwords or WS tokens in browser localStorage
+    const sanitized = {
+      ...cfg,
+      mqtt: { ...(cfg.mqtt || {}), password: '' },
+      ws: { ...(cfg.ws || {}), token: '' }
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
   } catch (_) {}
 }
 

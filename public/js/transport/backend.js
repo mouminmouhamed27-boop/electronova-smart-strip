@@ -182,6 +182,7 @@ export function createBackendTransport(_config, handlers) {
     register: (name, email, password) => api('/auth/register', 'POST', { name, email, password }),
     getMe: () => api('/auth/me'),
     switchDevice: (deviceId) => api('/telemetry/device', 'POST', { deviceId }),
+    updateTariff: (payload) => api('/telemetry/tariff', 'POST', payload),
     unlockSafety: () => api('/safety/unlock', 'POST'),
     sequentialRestore: (delayMs = 3000) => api('/safety/sequential-restore', 'POST', { delayMs }),
     updateOutletMeta: (id, meta) => api(`/outlets/${id}`, 'PATCH', meta),

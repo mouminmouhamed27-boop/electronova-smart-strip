@@ -115,14 +115,27 @@ function dedupeActions(actions) {
 
 /**
  * Parse a spoken command string into actionable outlet/all operations.
+ * Matches both built-in aliases and user-renamed outlet names dynamically.
  * @param {string} rawText
- * @param {{ allowFuzzy?: boolean }} options
+ * @param {{ allowFuzzy?: boolean, outlets?: Array<{id: number, name: string}> }} options
  * @returns {{ actions: Array<{type: 'all'|'outlet', id?: number, state: boolean}>, heard: string }}
  */
-export function parseCommand(rawText, { allowFuzzy = false } = {}) {
+export function parseCommand(rawText, { allowFuzzy = false, outlets = [] } = {}) {
   const clean = normalizeText(rawText);
   if (!clean) {
     return { actions: [], heard: '' };
+  }
+
+  // Dynamic token map built from current outlet names (words >= 3 chars, ignoring overly generic words)
+  const GENERIC_SKIP = new Set(['جهاز', 'مخرج', 'اساسي', 'محطه', 'عمل', 'غير', 'حرجه', 'المكتب', 'المعمل']);
+  const dynamicTokenMap = new Map();
+  if (Array.isArray(outlets)) {
+    for (const o of outlets) {
+      const words = normalizeText(o?.name || '').split(' ').filter((w) => w.length >= 3 && !GENERIC_SKIP.has(w));
+      for (const w of words) {
+        if (!dynamicTokenMap.has(w)) dynamicTokenMap.set(w, o.id);
+      }
+    }
   }
 
   // Multi-word fuzzy phrases (only on final transcripts)
@@ -145,7 +158,12 @@ export function parseCommand(rawText, { allowFuzzy = false } = {}) {
   const outletActions = [];
 
   for (const tok of tokens) {
-    const cls = classifyToken(tok, allowFuzzy, currentVerb !== null);
+    let cls = classifyToken(tok, allowFuzzy, currentVerb !== null);
+    if (!cls && dynamicTokenMap.size > 0) {
+      const normalizedTok = tok.startsWith('و') && tok.length > 3 ? tok.slice(1) : tok;
+      const dynId = dynamicTokenMap.get(normalizedTok) || dynamicTokenMap.get(normalizedTok.replace(/^ال/, ''));
+      if (dynId) cls = { kind: 'target', id: dynId };
+    }
     if (!cls) continue;
 
     if (cls.kind === 'all') {

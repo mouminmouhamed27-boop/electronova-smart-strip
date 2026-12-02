@@ -194,10 +194,18 @@ export function patchOutletCards(state) {
     ampsEl.style.color = o.currentAmps >= 9.0 ? 'var(--danger)' : o.currentAmps > 7.0 ? 'var(--warn)' : 'var(--accent)';
     wattsEl.textContent = `${Math.round(o.currentWatts || 0)} W`;
     kwhEl.textContent = Number(o.totalKwh || 0).toFixed(3);
+    const isPending = (state.pendingUntil?.[o.id] || 0) > now;
     sw.setAttribute('aria-checked', ready && o.state ? 'true' : 'false');
+    sw.setAttribute('aria-disabled', (!ready || isPending) ? 'true' : 'false');
+    sw.disabled = !ready || isPending;
 
-    card.classList.remove('card-on', 'card-locked', 'card-warn', 'card-offline');
-    sw.classList.remove('switch-locked', 'switch-offline');
+    const timerBtn = document.getElementById(`btnTimer${o.id}`);
+    const schBtn = document.getElementById(`btnSaveSch${o.id}`);
+    if (timerBtn) timerBtn.disabled = !ready;
+    if (schBtn) schBtn.disabled = !ready;
+
+    card.classList.remove('card-on', 'card-locked', 'card-warn', 'card-offline', 'card-pending');
+    sw.classList.remove('switch-locked', 'switch-offline', 'switch-pending');
 
     if (!ready) {
       card.classList.add('card-offline');
@@ -205,6 +213,12 @@ export function patchOutletCards(state) {
       dot.style.background = 'var(--mute)';
       stateLabel.textContent = '🔌 غير متصل (بانتظار ESP32)';
       stateLabel.style.color = 'var(--mute)';
+    } else if (isPending) {
+      card.classList.add('card-pending');
+      sw.classList.add('switch-pending');
+      dot.style.background = 'var(--warn)';
+      stateLabel.textContent = '⏳ جاري التنفيذ (بانتظار تأكيد ESP32)...';
+      stateLabel.style.color = 'var(--warn)';
     } else if (o.state) {
       card.classList.add('card-on');
       dot.style.background = 'var(--accent-2)';

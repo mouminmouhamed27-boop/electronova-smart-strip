@@ -510,4 +510,25 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   assert.equal(offVoice2.status, 503);
   assert.ok(offVoice2.body.replyAudioBase64);
   assert.equal(ttsCalls, 1, 'Repeated offline speech should hit zero-latency TTS cache');
+
+  // ── 10. OpenAPI JSON spec + Auth enforcement on control/tariff + Egypt slab billing ──
+  const openApiRes = await jsonReq(baseUrl, '/api-docs/openapi.json', 'GET');
+  assert.equal(openApiRes.status, 200);
+  assert.equal(openApiRes.body.openapi, '3.0.0');
+
+  const unauthUnlock = await jsonReq(baseUrl, '/api/safety/unlock', 'POST');
+  assert.equal(unauthUnlock.status, 401);
+  const unauthMaster = await jsonReq(baseUrl, '/api/outlets/all', 'POST', { state: true });
+  assert.equal(unauthMaster.status, 401);
+  const unauthTariff = await jsonReq(baseUrl, '/api/telemetry/tariff', 'POST', { billingMode: 'fixed', tariffEgp: 1.5 });
+  assert.equal(unauthTariff.status, 401);
+
+  const authTariff = await jsonReq(baseUrl, '/api/telemetry/tariff', 'POST', { billingMode: 'egypt_tiers', tariffEgp: 1.45 }, adminToken);
+  assert.equal(authTariff.status, 200);
+  assert.equal(authTariff.body.billingMode, 'egypt_tiers');
+
+  const energyRes = await jsonReq(baseUrl, '/api/analytics/energy', 'GET', null, adminToken);
+  assert.equal(energyRes.status, 200);
+  assert.equal(energyRes.body.data.billingMode, 'egypt_tiers');
+  assert.ok(energyRes.body.data.slabLabel);
 });

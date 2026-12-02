@@ -15,6 +15,9 @@ function createInitialState() {
     espTime: '--:--:--',
     ntpSynced: true,
     tariffEgp: 1.25,
+    billingMode: 'egypt_tiers',
+    chartRange: '30',
+    notifications: { telegramEnabled: false, webhookEnabled: false, anyEnabled: false },
     user: null,
     token: null,
     diagnostics: {
@@ -45,7 +48,7 @@ function createInitialState() {
       { id: 1, name: 'راوتر / جهاز أساسي', priority: 1, isProtected: true, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
       { id: 2, name: 'كمبيوتر / محطة عمل', priority: 2, isProtected: false, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
       { id: 3, name: 'إضاءة المعمل / طرفيات', priority: 3, isProtected: false, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
-      { id: 4, name: 'أحمال غير حرجة / شواحن', priority: 4, isProtected: false, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 }
+      { id: 4, name: 'مروحة المكتب', priority: 4, isProtected: false, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 }
     ],
     schedules: [
       { outletId: 1, enabled: false, onTime: '08:00', offTime: '23:00' },

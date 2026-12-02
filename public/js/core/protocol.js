@@ -195,6 +195,8 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
     espTime: raw.tm || raw.time || prevState.espTime,
     ntpSynced: raw.ntp !== undefined ? Boolean(raw.ntp) : prevState.ntpSynced,
     tariffEgp,
+    billingMode: raw.billingMode || prevState.billingMode || 'egypt_tiers',
+    notifications: raw.notifications || prevState.notifications,
     diagnostics: raw.diagnostics
       ? { ...(prevState.diagnostics || {}), ...raw.diagnostics }
       : {

@@ -56,9 +56,13 @@ app.use('/oauth', oauthRoutes);
 // Serve Static Frontend Assets
 app.use(express.static(path.join(__dirname, '../public')));
 
-// Interactive Swagger / OpenAPI 3.0 Documentation UI
+// Interactive Swagger / OpenAPI 3.0 Documentation UI & Raw Spec JSON
+app.get(['/openapi.json', '/api-docs/openapi.json'], (_req, res) => {
+  res.json(swaggerDocument);
+});
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
-  customSiteTitle: 'ElectroNova API Documentation | Al-Azhar Engineering'
+  customSiteTitle: 'ElectroNova API Documentation | Al-Azhar Engineering',
+  swaggerOptions: { url: '/api-docs/openapi.json' }
 }));
 
 // Rate limiter for API safety

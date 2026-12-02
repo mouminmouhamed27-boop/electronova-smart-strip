@@ -1,22 +1,42 @@
 const storage = require('./storageService');
 
 /**
+ * Compute monthly residential electricity estimate (EGP) using standard Egyptian progressive slabs.
+ * Slabs 1-2 apply up to 100 kWh; 101-650 start from 0 at 0.95/1.55/1.95; >650 and >1000 apply top slab.
+ */
+function calculateEgyptTieredBillEgp(kwhInput) {
+  const kwh = Math.max(0, Number(kwhInput) || 0);
+  if (kwh <= 0) return { costEgp: 0, slabLabel: 'الشريحة 1 (0–50 kWh)', effectiveRate: 0.68 };
+  if (kwh <= 50) return { costEgp: +(kwh * 0.68).toFixed(2), slabLabel: 'الشريحة 1 (0–50 kWh)', effectiveRate: 0.68 };
+  if (kwh <= 100) return { costEgp: +(50 * 0.68 + (kwh - 50) * 0.78).toFixed(2), slabLabel: 'الشريحة 2 (51–100 kWh)', effectiveRate: 0.78 };
+  if (kwh <= 200) return { costEgp: +(kwh * 0.95).toFixed(2), slabLabel: 'الشريحة 3 (حتى 200 kWh)', effectiveRate: 0.95 };
+  if (kwh <= 350) return { costEgp: +(200 * 0.95 + (kwh - 200) * 1.55).toFixed(2), slabLabel: 'الشريحة 4 (201–350 kWh)', effectiveRate: 1.55 };
+  if (kwh <= 650) return { costEgp: +(200 * 0.95 + 150 * 1.55 + (kwh - 350) * 1.95).toFixed(2), slabLabel: 'الشريحة 5 (351–650 kWh)', effectiveRate: 1.95 };
+  if (kwh <= 1000) return { costEgp: +(kwh * 2.10).toFixed(2), slabLabel: 'الشريحة 6 (651–1000 kWh)', effectiveRate: 2.10 };
+  return { costEgp: +(kwh * 2.23).toFixed(2), slabLabel: 'الشريحة 7 (>1000 kWh)', effectiveRate: 2.23 };
+}
+
+/**
  * Energy & Billing Analytics Service
- * Computes energy consumption statistics, projections, and tariff costs.
+ * Computes energy consumption statistics, progressive Egypt slab projections, and tariff costs.
  */
 class AnalyticsService {
   getSummary() {
     const dev = storage.getDeviceState();
     const history = storage.data.telemetryHistory;
     const tariff = dev.tariffEgp || 1.25;
+    const billingMode = dev.billingMode || 'egypt_tiers';
 
     const totalKwh = dev.safety.totalKwh || 0.0;
-    const totalCostEgp = (totalKwh * tariff).toFixed(2);
+    const fixedCost = totalKwh * tariff;
+    const currentSlab = calculateEgyptTieredBillEgp(totalKwh);
+    const totalCostEgp = (billingMode === 'egypt_tiers' ? currentSlab.costEgp : fixedCost).toFixed(2);
 
     // Calculate per-outlet energy shares
     const perOutletBreakdown = dev.outlets.map(o => {
       const kwh = o.totalKwh || 0.0;
-      const cost = (kwh * tariff).toFixed(2);
+      const effRate = billingMode === 'egypt_tiers' ? currentSlab.effectiveRate : tariff;
+      const cost = (kwh * effRate).toFixed(2);
       const sharePct = totalKwh > 0 ? ((kwh / totalKwh) * 100).toFixed(1) : '0.0';
 
       return {
@@ -42,13 +62,17 @@ class AnalyticsService {
       avgWatts = dev.safety.totalWatts;
     }
 
-    // Monthly projection based on average power
-    // (avgWatts * 24h * 30 days) / 1000
+    // Monthly projection based on average power: (avgWatts * 24h * 30 days) / 1000
     const projectedMonthlyKwh = parseFloat(((avgWatts * 24 * 30) / 1000).toFixed(2));
-    const projectedMonthlyCost = parseFloat((projectedMonthlyKwh * tariff).toFixed(2));
+    const projectedSlab = calculateEgyptTieredBillEgp(projectedMonthlyKwh);
+    const projectedMonthlyCost = billingMode === 'egypt_tiers'
+      ? projectedSlab.costEgp
+      : parseFloat((projectedMonthlyKwh * tariff).toFixed(2));
 
     return {
       tariffPerKwh: tariff,
+      billingMode,
+      slabLabel: billingMode === 'egypt_tiers' ? projectedSlab.slabLabel : `سعر ثابت (${tariff.toFixed(2)} ج.م)`,
       currency: 'EGP',
       currentTotalWatts: dev.safety.totalWatts,
       currentTotalAmps: dev.safety.totalAmps,
@@ -62,7 +86,7 @@ class AnalyticsService {
       },
       outlets: perOutletBreakdown,
       historyLength: history.length,
-      historySummary: history.slice(-20) // Last 20 data points
+      historySummary: history.slice(-60)
     };
   }
 }

@@ -30,6 +30,7 @@ const defaultData = {
     connectionMode: 'offline', // 'ws' | 'mqtt' | 'offline'
     lastHeartbeat: null,
     tariffEgp: config.defaultTariffEgp || 1.25,
+    billingMode: 'egypt_tiers', // 'egypt_tiers' | 'fixed'
     diagnostics: {
       ip: null,
       rssi: null,
@@ -95,7 +96,8 @@ class StorageService {
           parsed.device.id = parsed.device.id || config.mqtt.deviceId || 'EN_SIM1';
           parsed.device.isOnline = false;
           parsed.device.connectionMode = 'offline';
-          parsed.device.tariffEgp = config.defaultTariffEgp || parsed.device.tariffEgp || 1.25;
+          parsed.device.tariffEgp = parsed.device.tariffEgp || config.defaultTariffEgp || 1.25;
+          parsed.device.billingMode = parsed.device.billingMode || 'egypt_tiers';
           parsed.device.diagnostics = {
             ...defaultData.device.diagnostics,
             ...(parsed.device.diagnostics || {})
@@ -414,7 +416,7 @@ class StorageService {
       });
     }
 
-    // Store in history (keep last 100 entries)
+    // Store in history (keep last 500 entries for multi-range charts & CSV export)
     const historyEntry = {
       timestamp: dev.lastHeartbeat,
       temperatureC: dev.safety.temperatureC,
@@ -425,12 +427,28 @@ class StorageService {
       alert: dev.safety.alert
     };
     this.data.telemetryHistory.push(historyEntry);
-    if (this.data.telemetryHistory.length > 100) {
+    if (this.data.telemetryHistory.length > 500) {
       this.data.telemetryHistory.shift();
     }
 
     this.saveData();
     return dev;
+  }
+
+  setBillingConfig({ tariffEgp, billingMode } = {}) {
+    const dev = this.data.device;
+    if (billingMode === 'egypt_tiers' || billingMode === 'fixed') {
+      dev.billingMode = billingMode;
+    }
+    const parsedTariff = toFiniteNumber(tariffEgp);
+    if (parsedTariff !== null && parsedTariff > 0 && parsedTariff <= 50) {
+      dev.tariffEgp = Number(parsedTariff.toFixed(3));
+    }
+    this.saveData();
+    return {
+      tariffEgp: dev.tariffEgp,
+      billingMode: dev.billingMode || 'egypt_tiers'
+    };
   }
 
   syncLatestHistoryAlert(alert) {

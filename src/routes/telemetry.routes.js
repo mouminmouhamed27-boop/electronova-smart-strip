@@ -9,6 +9,7 @@ router.get('/assistants', telemetryController.getAssistantsStatus);
 router.get('/firmware', telemetryController.getFirmwareInfo);
 router.get('/logs', authMiddleware, telemetryController.getLogs);
 router.post('/energy/reset', authMiddleware, telemetryController.resetEnergy);
+router.post('/tariff', authMiddleware, telemetryController.updateTariff);
 router.post('/sync', authMiddleware, telemetryController.requestSync);
 router.post('/device', authMiddleware, telemetryController.switchDevice);
 router.post('/ota', authMiddleware, telemetryController.triggerOtaUpdate);

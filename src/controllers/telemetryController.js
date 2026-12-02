@@ -2,6 +2,7 @@ const storage = require('../services/storageService');
 const mqtt = require('../services/mqttService');
 const smartnestBridge = require('../services/smartnestBridgeService');
 const voiceService = require('../services/voiceService');
+const notificationService = require('../services/notificationService');
 const config = require('../config');
 
 exports.getLive = (req, res) => {
@@ -16,6 +17,8 @@ exports.getLive = (req, res) => {
       connectionMode: mqtt.getConnectionMode(),
       lastHeartbeat: dev.lastHeartbeat,
       tariffEgp: dev.tariffEgp,
+      billingMode: dev.billingMode || 'egypt_tiers',
+      notifications: notificationService.getStatus(),
       mqttConnected: mqtt.isConnected,
       wsConnected: mqtt.getConnectionMode() === 'ws',
       assistants: {
@@ -130,6 +133,33 @@ exports.triggerOtaUpdate = (req, res, next) => {
     return res.json({
       success: true,
       message: `OTA firmware update command (${version}) dispatched to ESP32.`
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.updateTariff = (req, res, next) => {
+  try {
+    const { tariffEgp, billingMode } = req.body || {};
+    if (billingMode && !['egypt_tiers', 'fixed'].includes(billingMode)) {
+      return res.status(400).json({ success: false, message: 'billingMode must be "egypt_tiers" or "fixed".' });
+    }
+    if (tariffEgp !== undefined) {
+      const val = Number(tariffEgp);
+      if (!Number.isFinite(val) || val <= 0 || val > 50) {
+        return res.status(400).json({ success: false, message: 'tariffEgp must be between 0.01 and 50.' });
+      }
+    }
+    const updated = storage.setBillingConfig({ tariffEgp, billingMode });
+    if (updated.tariffEgp) {
+      mqtt.publishCommand({ type: 'config', tariffEgp: updated.tariffEgp });
+    }
+    mqtt.emit('telemetry', storage.getDeviceState());
+    return res.json({
+      success: true,
+      ...updated,
+      deviceState: storage.getDeviceState()
     });
   } catch (err) {
     next(err);

@@ -90,16 +90,23 @@ export function initRenderer(controller) {
   initQuickTiles(controller);
 
   document.getElementById('espChip')?.addEventListener('click', () => controller.requestSync());
+  document.getElementById('btnRetrySyncBanner')?.addEventListener('click', () => controller.requestSync());
   document.getElementById('cloudChip')?.addEventListener('click', () => controller.reconnect());
   document.getElementById('btnMasterOn')?.addEventListener('click', () => controller.setAll(true));
-  document.getElementById('btnMasterOff')?.addEventListener('click', () => controller.setAll(false));
   document.getElementById('btnClearLogs')?.addEventListener('click', () => controller.clearLogs());
-  document.getElementById('btnSafetyUnlock')?.addEventListener('click', () => controller.unlockSafety());
   document.getElementById('btnSequentialRestore')?.addEventListener('click', () => controller.sequentialRestore());
   document.getElementById('btnRefreshAnalytics')?.addEventListener('click', () => controller.refreshAnalytics());
+  document.getElementById('btnExportEnergyCsv')?.addEventListener('click', () => controller.exportEnergyCsv());
+
+  document.querySelectorAll('.range-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      controller.setChartRange(btn.dataset.range || '30');
+    });
+  });
 
   let lastLogsRef = null;
   let lastHistoryRef = null;
+  let lastChartRange = '30';
 
   function render(state) {
     // 1. Theme Sync
@@ -174,32 +181,61 @@ export function initRenderer(controller) {
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل دخول';
     }
 
-    // 4. Safety Banner
+    // 4. Safety Banner & Offline Status Banner
     const sensorFault = isSensorFaultLocked(state.safety);
     const overheat = isOverheatLocked(state.safety);
     const latched = isOvercurrentLatched(state.safety);
     const overload = isOverloadLocked(state.safety);
     const banner = document.getElementById('alertBanner');
     const bannerMsg = document.getElementById('alertBannerMsg');
+    const bannerIcon = document.getElementById('alertBannerIcon');
     const bannerActions = document.getElementById('alertBannerActions');
     if (banner && bannerMsg) {
       banner.classList.remove('hidden', 'banner-warn');
+      let bannerVisible = true;
       if (sensorFault) {
+        if (bannerIcon) bannerIcon.className = 'fa-solid fa-plug-circle-exclamation';
         bannerMsg.textContent = STRINGS.sensorFaultBanner;
       } else if (overheat) {
+        if (bannerIcon) bannerIcon.className = 'fa-solid fa-temperature-high';
         bannerMsg.textContent = STRINGS.overheatBanner;
       } else if (latched) {
+        if (bannerIcon) bannerIcon.className = 'fa-solid fa-lock';
         bannerMsg.textContent = STRINGS.latchedBanner;
       } else if (overload) {
+        if (bannerIcon) bannerIcon.className = 'fa-solid fa-bolt';
         bannerMsg.textContent = STRINGS.overloadBanner(state.safety.alert);
       } else if (state.safety.isVoltageFault) {
         banner.classList.add('banner-warn');
+        if (bannerIcon) bannerIcon.className = 'fa-solid fa-wave-square';
         bannerMsg.textContent = STRINGS.voltageBanner(Number(state.safety.volts || 0));
       } else {
         banner.classList.add('hidden');
+        bannerVisible = false;
       }
+      banner.setAttribute('aria-hidden', String(!bannerVisible));
       if (bannerActions) {
         bannerActions.classList.toggle('hidden', state.transportType !== 'backend');
+      }
+    }
+
+    const ready = isDeviceReady(state);
+    const offlineBanner = document.getElementById('offlineBanner');
+    const offlineBannerText = document.getElementById('offlineBannerText');
+    if (offlineBanner && offlineBannerText) {
+      offlineBanner.classList.toggle('hidden', ready);
+      offlineBanner.setAttribute('aria-hidden', String(ready));
+      if (!ready) {
+        const hb = Number(state.lastHeartbeatMs || 0);
+        if (hb > 0) {
+          const mins = Math.max(0, Math.floor((Date.now() - hb) / 60000));
+          const ago = mins === 0 ? 'أقل من دقيقة' : `منذ ${mins} دقيقة`;
+          offlineBannerText.textContent = `المشترك غير متصل — آخر تحديث ${ago} (تم تعطيل أزرار التشغيل لحمايتك)`;
+        } else if (state.cloudStatus !== 'connected') {
+          offlineBannerText.textContent = 'جاري الاتصال بخادم ElectroNova — في انتظار استلام حالة المشترك...';
+        } else {
+          offlineBannerText.textContent = 'المشترك غير متصل حالياً — قم بتوصيل ESP32 بالكهرباء والإنترنت لتفعيل التحكم.';
+        }
       }
     }
 
@@ -207,7 +243,9 @@ export function initRenderer(controller) {
     const temp = Number(state.safety.temperatureC ?? 25);
     const tempPct = Math.min(100, Math.max(0, (temp / 65) * 100));
     const tempColor = temp >= 65 ? 'var(--danger)' : temp >= 55 ? 'var(--warn)' : 'var(--accent-2)';
-    document.getElementById('kpiTemp').textContent = sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1);
+    document.getElementById('kpiTemp').textContent = !state.isOnline && state.lastHeartbeatMs === 0
+      ? '--.-'
+      : (sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1));
     const barTemp = document.getElementById('barTemp');
     barTemp.style.width = `${tempPct}%`;
     barTemp.style.background = tempColor;
@@ -237,11 +275,14 @@ export function initRenderer(controller) {
     document.getElementById('kpiTariff').textContent = `${Number(state.tariffEgp || 1.25).toFixed(2)} EGP/kWh`;
 
     // 6. Master ON / OFF lock UI
-    const ready = isDeviceReady(state);
     const btnMasterOn = document.getElementById('btnMasterOn');
     const btnMasterOff = document.getElementById('btnMasterOff');
     const iconMasterOn = document.getElementById('iconMasterOn');
     const labelMasterOn = document.getElementById('labelMasterOn');
+    if (btnMasterOn && btnMasterOff) {
+      btnMasterOn.disabled = !ready || sensorFault || overheat || latched || overload;
+      btnMasterOff.disabled = !ready;
+    }
 
     if (!ready) {
       btnMasterOn.className = 'btn btn-locked';
@@ -303,9 +344,14 @@ export function initRenderer(controller) {
     });
 
     // 8. SVG Chart & Logs
-    if (state.history !== lastHistoryRef) {
+    const activeRange = state.chartRange || '30';
+    document.querySelectorAll('.range-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.range === activeRange);
+    });
+    if (state.history !== lastHistoryRef || activeRange !== lastChartRange) {
       lastHistoryRef = state.history;
-      renderPowerChart(state.history);
+      lastChartRange = activeRange;
+      renderPowerChart(state.history, activeRange);
     }
     if (state.logs !== lastLogsRef) {
       lastLogsRef = state.logs;
@@ -348,29 +394,36 @@ export function initRenderer(controller) {
       statusHint.className = `assistant-status ${bar.statusMode || ''}`;
     }
 
+    const notifyBadge = document.getElementById('settingsNotifyBadge');
+    if (notifyBadge) {
+      const n = state.notifications || {};
+      notifyBadge.className = n.anyEnabled ? 'badge badge-p1' : 'badge badge-p2';
+      notifyBadge.textContent = n.telegramEnabled ? 'Telegram مفعّل' : (n.webhookEnabled ? 'Webhook مفعّل' : 'اختياري عبر السيرفر');
+    }
+
     const voiceAiBadge = document.getElementById('settingsVoiceAiBadge');
     const voiceAiHint = document.getElementById('settingsVoiceAiHint');
     if (voiceAiBadge) {
       if (voiceInfo.geminiConfigured && !voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p1';
-        voiceAiBadge.textContent = `Gemini Live (${voiceInfo.liveModel || 'gemini-3.8-live'}) + مصري`;
+        voiceAiBadge.textContent = 'المساعد الذكي المتقدم مفعّل (صوت مصري)';
         if (voiceAiHint) {
           voiceAiHint.textContent = voiceInfo.lastError
-            ? `آخر تنبيه (${voiceInfo.lastFallbackReason || 'error'}): ${voiceInfo.lastError}`
-            : `متصل وجاهز • النص: ${voiceInfo.model} • الصوت: ${voiceInfo.voice || 'ar-eg-assistant-3'} • المباشر: ${voiceInfo.liveModel || 'gemini-3.8-live'}`;
+            ? `تنبيه مؤقت في الاتصال: جارٍ التبديل للمحلل المدمج تلقائياً.`
+            : `متصل وجاهز للفهم السياقي والنطق باللهجة المصرية الطبيعية.`;
         }
       } else if (voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p3';
-        voiceAiBadge.textContent = 'تباطؤ شبكة ⬅ المحلل السريع نشط فوراً';
+        voiceAiBadge.textContent = 'تباطؤ شبكة ⬅ المحلل المدمج نشط فوراً';
         if (voiceAiHint) {
           const sec = Math.ceil((voiceInfo.cooldownRemainingMs || 0) / 1000);
-          voiceAiHint.textContent = `توقف مؤقت (${sec}ث) بسبب: ${voiceInfo.lastError || voiceInfo.lastFallbackReason || 'timeout'}`;
+          voiceAiHint.textContent = `سيتم إعادة محاولة الاتصال بالمساعد المتقدم بعد ${sec} ثانية.`;
         }
       } else {
         voiceAiBadge.className = 'badge badge-p2';
-        voiceAiBadge.textContent = 'المحلل السريع المدمج (بدون API Key)';
+        voiceAiBadge.textContent = 'المحلل الصوتي المدمج';
         if (voiceAiHint) {
-          voiceAiHint.textContent = 'أضف GEMINI_API_KEY في ملف .env (أو متغيرات Railway) لتفعيل الفهم الذكي والرد الصوتي من Gemini.';
+          voiceAiHint.textContent = 'المساعد الصوتي المتقدم غير مفعّل حالياً على السيرفر — المحلل الصوتي المدمج يعمل بكفاءة للأوامر الأساسية.';
         }
       }
     }

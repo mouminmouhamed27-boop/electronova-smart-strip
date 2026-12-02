@@ -5,7 +5,7 @@
 
 import { parseCommand } from './parser.js';
 
-export function createVoiceRouter({ getMode, onTranscript, onExecute }) {
+export function createVoiceRouter({ getMode, getOutlets, onTranscript, onExecute }) {
   const executedByResult = new Map(); // resultIndex -> Set<signature>
   const lastExecutedAt = new Map();   // signature -> timestampMs
 
@@ -30,15 +30,16 @@ export function createVoiceRouter({ getMode, onTranscript, onExecute }) {
 
   function extractActions(result, allowFuzzy) {
     const alts = Array.from(result).map((alt) => alt.transcript || '');
+    const outlets = typeof getOutlets === 'function' ? getOutlets() : [];
     // Strict pass across all alternatives first
     for (const txt of alts) {
-      const parsed = parseCommand(txt, { allowFuzzy: false });
+      const parsed = parseCommand(txt, { allowFuzzy: false, outlets });
       if (parsed.actions.length > 0) return parsed;
     }
     // Fuzzy pass on final results only
     if (allowFuzzy) {
       for (const txt of alts) {
-        const parsed = parseCommand(txt, { allowFuzzy: true });
+        const parsed = parseCommand(txt, { allowFuzzy: true, outlets });
         if (parsed.actions.length > 0) return parsed;
       }
     }
