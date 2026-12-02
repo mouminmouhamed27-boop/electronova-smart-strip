@@ -266,7 +266,6 @@ export function patchOutletCards(state) {
     } else {
       card.title = '';
       sw.title = `تشغيل ${o.name || `مخرج ${o.id}`}`;
-    } else {
       dot.style.background = 'var(--mute)';
       stateLabel.textContent = STRINGS.offLabel;
       stateLabel.style.color = 'var(--dim)';
