@@ -177,6 +177,7 @@ server.listen(config.port, () => {
   smartnestBridge.start({ deviceRouter: mqttService, storage });
   cronService.start();
   keepAliveService.start();
+  setTimeout(() => voiceService.prewarmCommonTts(), 4000).unref();
 });
 
 function gracefulShutdown(signal) {

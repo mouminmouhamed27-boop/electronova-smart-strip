@@ -13,6 +13,8 @@ class VoiceService {
   constructor() {
     this._client = null;
     this._clientKey = '';
+    this._ttsCaches = new WeakMap();
+    this._prewarmPromise = null;
     this.geminiCooldownUntil = 0;
     this.lastFallbackReason = null;
     this.lastGeminiError = null;
@@ -172,7 +174,7 @@ class VoiceService {
         state: false,
         actions: [{ type: 'all', state: false }],
         spoken: raw,
-        feedbackAr: 'تم فصل جميع المخارج بنجاح',
+        feedbackAr: 'حاضر، تم فصل جميع المخارج بنجاح',
         feedbackEn: 'All outlets turned OFF successfully'
       };
     }
@@ -188,7 +190,7 @@ class VoiceService {
         state: true,
         actions: [{ type: 'all', state: true }],
         spoken: raw,
-        feedbackAr: 'تم تشغيل جميع المخارج بنجاح',
+        feedbackAr: 'من عيوني، تم تشغيل جميع المخارج بنجاح',
         feedbackEn: 'All outlets turned ON successfully'
       };
     }
@@ -499,9 +501,32 @@ class VoiceService {
     throw lastErr || new Error(`${label} failed`);
   }
 
+  _getTtsCache(client) {
+    if (!client || typeof client !== 'object') return null;
+    let map = this._ttsCaches.get(client);
+    if (!map) {
+      map = new Map();
+      this._ttsCaches.set(client, map);
+    }
+    return map;
+  }
+
+  _willHardwareBlockActions(actions, dev = storage.getDeviceState()) {
+    if (!Array.isArray(actions) || actions.length === 0) return false;
+    const relayActions = actions.filter((a) => a.type === 'outlet' || a.type === 'all');
+    if (relayActions.length === 0) return false;
+    if (!dev?.isOnline) return true;
+    const wantsOn = relayActions.some((a) => Boolean(a.state));
+    const s = dev?.safety || {};
+    if (wantsOn && (s.isSensorFault || s.isOverheatLocked || s.isOvercurrentLatched || s.isOverloadBlocked)) {
+      return true;
+    }
+    return false;
+  }
+
   /**
    * Synthesize spoken audio reply using Gemini Interactions API TTS (`gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`).
-   * Uses native Egyptian Arabic voices (`ar-eg-*`) when speaking Arabic.
+   * Uses native Egyptian Arabic voices (`ar-eg-*`) when speaking Arabic, with LRU caching for instant repeats.
    */
   async synthesizeSpeech(text, { language = 'ar' } = {}) {
     const cleanText = String(text || '').trim();
@@ -515,6 +540,15 @@ class VoiceService {
     const selectedVoice = language === 'en' && configuredVoice.startsWith('ar-')
       ? 'Sulafat'
       : configuredVoice;
+
+    const cache = this._getTtsCache(client);
+    const cacheKey = `${selectedVoice}:${language}:${cleanText}`;
+    if (cache?.has(cacheKey)) {
+      const cached = cache.get(cacheKey);
+      cache.delete(cacheKey);
+      cache.set(cacheKey, cached);
+      return cached;
+    }
 
     try {
       const interaction = await this._callInteractionsCreate(
@@ -550,6 +584,13 @@ class VoiceService {
       );
 
       const { audio } = this._extractInteractionContent(interaction);
+      if (audio?.data && cache) {
+        if (cache.size >= 60) {
+          const oldestKey = cache.keys().next().value;
+          if (oldestKey !== undefined) cache.delete(oldestKey);
+        }
+        cache.set(cacheKey, audio);
+      }
       return audio;
     } catch (err) {
       const info = this._classifyGeminiError(err);
@@ -558,12 +599,29 @@ class VoiceService {
     }
   }
 
+  async prewarmCommonTts() {
+    if (config.nodeEnv === 'test' || !this._getClient() || this._prewarmPromise) {
+      return;
+    }
+    const phrases = [
+      'المشترك مش متصل بالموقع حالياً، اتأكد إنه متوصل بالكهرباء والنت وبعدين جرب تاني.',
+      'من عيوني، تم تشغيل جميع المخارج بنجاح',
+      'حاضر، تم فصل جميع المخارج بنجاح'
+    ];
+    this._prewarmPromise = Promise.allSettled(
+      phrases.map((text) => this.synthesizeSpeech(text, { language: 'ar' }))
+    ).then(() => {
+      console.log('🔊 [Gemini TTS] Pre-warmed core Egyptian Arabic replies for zero-lag playback.');
+    }).catch(() => {});
+    return this._prewarmPromise;
+  }
+
   /**
    * Conversational Voice + Fast Fallback Pipeline (Gemini Interactions API -> Built-in NLP Fallback).
    * Guarantees zero-blocking execution:
    *  - Missing GEMINI_API_KEY -> returns built-in analyzer in <1ms
    *  - Slow network / timeout -> aborts at `timeoutMs` and immediately falls back
-   *  - Unambiguous deterministic command in `fastFirst` mode -> executes in <1ms
+   *  - Unambiguous deterministic command in `fastFirst` mode -> executes in <1ms (with instant cached TTS when `speak` is true)
    */
   async converseWithVoice({
     transcript = '',
@@ -603,16 +661,24 @@ class VoiceService {
       return buildFallback('circuit_cooldown');
     }
 
-    // Fast path for unambiguous direct commands when conversational audio/history isn't requested
-    if (fastFirst && !hasAudio && !previousInteractionId && !speak && fast.matched) {
+    // Fast path for unambiguous direct commands & status queries: skips extra LLM round-trip
+    if (fastFirst && !hasAudio && fast.matched) {
+      const dev = storage.getDeviceState();
+      const willBlock = this._willHardwareBlockActions(fast.actions, dev);
+      const isAr = language === 'ar' || (language !== 'en' && /[\u0600-\u06FF]/.test(cleanTranscript || fast.feedbackAr || ''));
+      const spokenReply = isAr ? fast.feedbackAr : fast.feedbackEn;
+      let audioReply = null;
+      if (speak && !willBlock && spokenReply) {
+        audioReply = await this.synthesizeSpeech(spokenReply, { language: isAr ? 'ar' : 'en' });
+      }
       return {
         ...fast,
         aiPowered: false,
         fastPath: true,
         fallbackUsed: false,
-        interactionId: null,
-        replyAudioBase64: null,
-        replyAudioMimeType: null
+        interactionId: previousInteractionId || null,
+        replyAudioBase64: audioReply?.data || null,
+        replyAudioMimeType: audioReply?.mimeType || null
       };
     }
 
@@ -719,7 +785,8 @@ class VoiceService {
       const spokenReply = isAr ? feedbackAr : feedbackEn;
 
       let audioReply = null;
-      if (speak && spokenReply) {
+      const willBlock = this._willHardwareBlockActions(validActions);
+      if (speak && spokenReply && !willBlock) {
         audioReply = await this.synthesizeSpeech(spokenReply, { language: isAr ? 'ar' : 'en' });
       }
 

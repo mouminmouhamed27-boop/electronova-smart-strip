@@ -465,4 +465,49 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
 
   mqttService.isConnected = origMqttConnected;
   mqttService.client = origMqttClient;
+
+  // ── 9. Offline command via /api/voice/converse speaks friendly Egyptian Arabic + caches TTS ──
+  storage.setDeviceOffline();
+  let ttsCalls = 0;
+  voiceService.geminiCooldownUntil = 0;
+  config.gemini.apiKey = 'test_tts_cache_key';
+  voiceService._clientKey = 'test_tts_cache_key';
+  voiceService._client = {
+    interactions: {
+      create: async (body) => {
+        ttsCalls += 1;
+        assert.equal(body.model, config.gemini.ttsModel);
+        return {
+          id: `int_tts_${ttsCalls}`,
+          output_audio: {
+            data: Buffer.from('RIFFofflinewav').toString('base64'),
+            mime_type: 'audio/wav'
+          }
+        };
+      }
+    }
+  };
+
+  const offVoice1 = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    transcript: 'شغل كله',
+    language: 'ar',
+    speak: true,
+    fastFirst: true
+  }, adminToken);
+  assert.equal(offVoice1.status, 503);
+  assert.equal(offVoice1.body.success, false);
+  assert.match(offVoice1.body.feedbackSpeech, /مش متصل/);
+  assert.equal(offVoice1.body.replyAudioMimeType, 'audio/wav');
+  assert.ok(offVoice1.body.replyAudioBase64);
+  assert.equal(ttsCalls, 1);
+
+  const offVoice2 = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    transcript: 'شغل كله',
+    language: 'ar',
+    speak: true,
+    fastFirst: true
+  }, adminToken);
+  assert.equal(offVoice2.status, 503);
+  assert.ok(offVoice2.body.replyAudioBase64);
+  assert.equal(ttsCalls, 1, 'Repeated offline speech should hit zero-latency TTS cache');
 });

@@ -1033,12 +1033,14 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
               previousInteractionId: barState.interactionId || undefined,
               language: detectedLang,
               speak: Boolean(barState.voiceReplyEnabled),
-              fastFirst: !hasAudio && !barState.interactionId
+              fastFirst: !hasAudio
             })
           : await transport.sendVoiceCommand(clean, detectedLang);
 
         playConfirmBeep(true, config.voiceBeeps !== false);
-        const prefix = res.aiPowered ? '🤖 Gemini AI' : '⚡ المحلل السريع';
+        const prefix = res.aiPowered
+          ? '🤖 Gemini AI'
+          : (res.replyAudioBase64 ? '🤖 الصوت الذكي' : '⚡ المحلل السريع');
         const reply = res.feedbackSpeech || res.message || 'تم التنفيذ';
 
         patchAssistantBar({
@@ -1061,11 +1063,15 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         return true;
       } catch (err) {
         playErrorBeep(config.voiceBeeps !== false);
-        const errMsg = err.message || 'تعذر تنفيذ الأمر';
-        patchAssistantBar({ busy: false, statusText: `🚫 ${errMsg}`, statusMode: 'bad' });
-        addLog(`🚫 رفض الأمر الذكي: ${errMsg}`, 'bad');
-        onToast?.(errMsg, 'bad');
-        speakReply(errMsg);
+        const rawErr = err.data?.feedbackSpeech || err.message || 'تعذر تنفيذ الأمر';
+        const cleanReply = String(rawErr).replace(/^[🚫🚨🔒⚡\s]+/, '').trim() || 'تعذر تنفيذ الأمر';
+        patchAssistantBar({ busy: false, statusText: `🚫 ${cleanReply}`, statusMode: 'bad' });
+        addLog(`🚫 رفض الأمر الذكي: ${cleanReply}`, 'bad');
+        onToast?.(cleanReply, 'bad');
+        speakReply(cleanReply, {
+          audioBase64: err.data?.replyAudioBase64 || null,
+          mimeType: err.data?.replyAudioMimeType || null
+        });
         return false;
       }
     }

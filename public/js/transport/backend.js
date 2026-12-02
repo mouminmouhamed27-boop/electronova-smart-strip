@@ -49,6 +49,7 @@ export function createBackendTransport(_config, handlers) {
       }
       const err = new Error(data.message || `HTTP Error ${res.status}`);
       err.status = res.status;
+      err.data = data;
       throw err;
     }
     return data;

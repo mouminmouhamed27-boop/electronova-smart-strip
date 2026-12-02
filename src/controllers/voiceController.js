@@ -24,6 +24,37 @@ function renameOutletSafe(id, name, source = 'ai_voice') {
   return updated;
 }
 
+function formatSafetyErrorSpeech(err, isAr = true) {
+  const msg = String(err?.message || '').toLowerCase();
+  if (err?.status === 503 || msg.includes('offline') || msg.includes('connected') || msg.includes('broker')) {
+    return isAr
+      ? 'المشترك مش متصل بالموقع حالياً، اتأكد إنه متوصل بالكهرباء والنت وبعدين جرب تاني.'
+      : 'The smart power strip is currently offline. Please connect it to power and Wi-Fi first.';
+  }
+  if (msg.includes('sensor')) {
+    return isAr
+      ? 'فيه عطل في حساس الحرارة أو التيار، ومش هينفع أشغل المخارج غير بعد فحص التوصيلات.'
+      : 'Hardware sensor fault detected. Outlet power cannot be turned on safely.';
+  }
+  if (msg.includes('overheat') || msg.includes('65°c')) {
+    return isAr
+      ? 'درجة حرارة المشترك عالية جداً ومقفول للحماية، استنى يبرد تحت ستين درجة وجرب تاني.'
+      : 'Overheat protection lock is active. Wait for the strip to cool below 60 degrees.';
+  }
+  if (msg.includes('latch')) {
+    return isAr
+      ? 'المشترك مقفول بسبب زيادة تيار متكررة، افحص الأحمال وفك القفل من الشاشة الأول.'
+      : 'Three-trip overcurrent latch is active. Inspect loads and unlock manually first.';
+  }
+  if (msg.includes('overload') || msg.includes('16a')) {
+    return isAr
+      ? 'الأحمال عدّت الحد الأقصى للتيار، افصل جهاز تقيل الأول وبعدين جرب تاني.'
+      : 'Overload limit reached above 16 amps. Disconnect heavy loads first.';
+  }
+  const clean = String(err?.message || '').replace(/^[🚫🚨🔒⚡\s]+/, '').trim();
+  return clean || (isAr ? 'تعذر تنفيذ الأمر بسبب نظام الأمان.' : 'Command blocked by safety engine.');
+}
+
 async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFastFirst = true } = {}) {
   try {
     const {
@@ -46,13 +77,14 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
       });
     }
 
+    const wantsSpeak = speak !== undefined ? Boolean(speak) : defaultSpeak;
     const parsed = await voiceService.converseWithVoice({
       transcript: cleanTranscript,
       audioBase64: hasAudio ? audioBase64 : '',
       audioMimeType: hasAudio ? audioMimeType : '',
       previousInteractionId: previousInteractionId || '',
       language: language || 'auto',
-      speak: speak !== undefined ? Boolean(speak) : defaultSpeak,
+      speak: wantsSpeak,
       fastFirst: fastFirst !== undefined ? Boolean(fastFirst) : defaultFastFirst
     });
 
@@ -62,7 +94,12 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
     if (!parsed.matched) {
       const noMatchMsg = parsed.fallbackReason === 'no_api_key' && hasAudio && !cleanTranscript
         ? (isAr ? 'مفتاح GEMINI_API_KEY غير مضاف؛ استخدم المايك المباشر أو اكتب الأمر.' : 'GEMINI_API_KEY is not configured for raw audio; use live speech or text.')
-        : (parsed.message || (isAr ? 'لم يتم فهم الأمر، جرّب: شغل الراوتر أو اطفي الكل' : 'Command not recognized'));
+        : (isAr ? 'مش فاهم قصدك يا باشا، جرب تقولي شغل الراوتر أو الجو حر أو الحرارة كام.' : (parsed.message || 'Command not recognized'));
+
+      let noMatchAudio = null;
+      if (wantsSpeak) {
+        noMatchAudio = await voiceService.synthesizeSpeech(noMatchMsg, { language: isAr ? 'ar' : 'en' });
+      }
 
       return res.status(422).json({
         success: false,
@@ -71,6 +108,8 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
         fallbackReason: parsed.fallbackReason || null,
         message: noMatchMsg,
         feedbackSpeech: noMatchMsg,
+        replyAudioBase64: noMatchAudio?.data || null,
+        replyAudioMimeType: noMatchAudio?.mimeType || null,
         spoken: resolvedSpoken
       });
     }
@@ -104,7 +143,7 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
     }
 
     let commandResult = null;
-    let executionError = null;
+    let executionErrObj = null;
     let executionStatus = 403;
     const actionSource = parsed.aiPowered ? 'ai_voice' : 'voice_fast';
 
@@ -121,11 +160,16 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
       }
     } catch (err) {
       commandResult = null;
-      executionError = err.message;
+      executionErrObj = err;
       executionStatus = err.status || 403;
     }
 
     if (!commandResult) {
+      const friendlySpeech = formatSafetyErrorSpeech(executionErrObj, isAr);
+      let errorAudio = null;
+      if (wantsSpeak) {
+        errorAudio = await voiceService.synthesizeSpeech(friendlySpeech, { language: isAr ? 'ar' : 'en' });
+      }
       return res.status(executionStatus).json({
         success: false,
         aiPowered: Boolean(parsed.aiPowered),
@@ -133,8 +177,10 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
         fallbackReason: parsed.fallbackReason || null,
         interactionId: parsed.interactionId || null,
         spoken: resolvedSpoken,
-        message: executionError || 'Command blocked by safety engine or device offline!',
-        feedbackSpeech: executionError || 'Command blocked by safety engine or device offline!',
+        message: friendlySpeech,
+        feedbackSpeech: friendlySpeech,
+        replyAudioBase64: errorAudio?.data || null,
+        replyAudioMimeType: errorAudio?.mimeType || null,
         parsed
       });
     }
@@ -272,7 +318,7 @@ exports.executeLiveAction = (req, res) => {
   } catch (err) {
     return res.status(err.status || 403).json({
       ok: false,
-      error: err.message || 'Blocked by safety engine or device offline',
+      error: formatSafetyErrorSpeech(err, true),
       deviceState: storage.getDeviceState()
     });
   }
