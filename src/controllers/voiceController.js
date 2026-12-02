@@ -147,15 +147,17 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
     let executionStatus = 403;
     const actionSource = parsed.aiPowered ? 'ai_voice' : 'voice_fast';
 
+    const actorName = req.user?.name || null;
+
     try {
       for (const act of actions) {
         if (act.type === 'rename') {
           const updated = renameOutletSafe(act.id, act.name, actionSource);
           commandResult = commandResult || { mqttDispatched: false, renamed: updated };
         } else if (act.type === 'all') {
-          commandResult = mqttService.setAllOutlets(act.state, actionSource);
+          commandResult = mqttService.setAllOutlets(act.state, actionSource, actorName);
         } else if (act.type === 'outlet') {
-          commandResult = mqttService.setOutletState(act.id, act.state, actionSource);
+          commandResult = mqttService.setOutletState(act.id, act.state, actionSource, actorName);
         }
       }
     } catch (err) {
@@ -249,7 +251,8 @@ exports.synthesizeSpeech = async (req, res, next) => {
 
 exports.createLiveToken = async (req, res, next) => {
   try {
-    const result = await voiceService.createLiveVoiceToken();
+    const language = req.body?.language || req.query?.language || 'ar';
+    const result = await voiceService.createLiveVoiceToken({ language });
     if (!result.ok) {
       return res.status(result.reason === 'no_api_key' ? 503 : 502).json({
         success: false,
@@ -275,7 +278,9 @@ exports.createLiveToken = async (req, res, next) => {
  * Execute validated tool calls emitted by browser Gemini 3.8 Live sessions.
  */
 exports.executeLiveAction = (req, res) => {
-  const { name, args = {} } = req.body || {};
+  const { name, args = {}, language } = req.body || {};
+  const isAr = !String(language || args.language || 'ar').toLowerCase().startsWith('en');
+  const actorName = req.user?.name || null;
   if (!name || typeof name !== 'string') {
     return res.status(400).json({ ok: false, error: 'Missing tool name' });
   }
@@ -299,13 +304,13 @@ exports.executeLiveAction = (req, res) => {
       const desiredState = Boolean(args.state);
       let result;
       if (target === 'all') {
-        result = mqttService.setAllOutlets(desiredState, 'gemini_live');
+        result = mqttService.setAllOutlets(desiredState, 'gemini_live', actorName);
       } else {
         const outletId = parseInt(target, 10);
         if (![1, 2, 3, 4].includes(outletId)) {
           return res.status(400).json({ ok: false, error: 'Invalid target (expected 1..4 or all)' });
         }
-        result = mqttService.setOutletState(outletId, desiredState, 'gemini_live');
+        result = mqttService.setOutletState(outletId, desiredState, 'gemini_live', actorName);
       }
       return res.json({
         ok: true,
@@ -318,7 +323,7 @@ exports.executeLiveAction = (req, res) => {
   } catch (err) {
     return res.status(err.status || 403).json({
       ok: false,
-      error: formatSafetyErrorSpeech(err, true),
+      error: formatSafetyErrorSpeech(err, isAr),
       deviceState: storage.getDeviceState()
     });
   }
@@ -334,7 +339,8 @@ exports.getVoiceStatus = (req, res) => {
 exports.testGeminiVoice = async (req, res, next) => {
   try {
     const speak = req.body?.speak !== false;
-    const result = await voiceService.testConnection({ speak });
+    const language = req.body?.language || 'ar';
+    const result = await voiceService.testConnection({ speak, language });
     if (!result.ok) {
       const statusCode = result.reason === 'no_api_key' ? 503 : (result.reason === 'auth_error' ? 401 : 502);
       return res.status(statusCode).json({

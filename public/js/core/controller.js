@@ -13,7 +13,7 @@ import { playSpokenReply, stopSpeaking, isSpeaking } from '../voice/speechOut.js
 import { createLiveVoiceClient } from '../voice/liveClient.js';
 import { loadConfig, saveConfig, resetConfig } from '../config.js';
 import { STRINGS } from '../strings.js';
-import { playConfirmBeep, playErrorBeep } from '../voice/beep.js';
+import { playSafetyAlertBeep } from '../voice/beep.js';
 
 function cairoTimeNow() {
   try {
@@ -29,6 +29,26 @@ function cairoTimeNow() {
   }
 }
 
+const SOURCE_LABELS = {
+  web: 'موقع',
+  api_backend: 'موقع',
+  manual_unlock: 'موقع',
+  ai_voice: 'صوت',
+  gemini_live: 'صوت',
+  voice_fast: 'صوت',
+  voice: 'صوت',
+  alexa_direct: 'Alexa',
+  alexa_custom: 'Alexa',
+  smartnest_voice: 'Alexa',
+  google_direct: 'Google',
+  safety_engine: 'الحماية',
+  heartbeat_watchdog: 'الحماية',
+  esp32_ws: 'ESP32',
+  esp32_lwt: 'ESP32',
+  esp32: 'ESP32',
+  system: 'النظام'
+};
+
 export function createController({ createTransport, onToast, onShake, onAuthRequired }) {
   let config = loadConfig();
   let transport = null;
@@ -36,16 +56,69 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   let clockTimer = null;
   const timerIntervals = new Map();
 
-  function addLog(text, level = 'info', time = null) {
+  function inferCategory(level, explicitCategory) {
+    if (explicitCategory) return explicitCategory;
+    if (level === 'bad' || level === 'alert') return 'alert';
+    if (level === 'error') return 'error';
+    if (level === 'warn') return 'alert';
+    if (level === 'cmd') return 'cmd';
+    return 'info';
+  }
+
+  function addLog(text, optsOrLevel = 'info', legacyTime = null) {
+    const opts = typeof optsOrLevel === 'object' && optsOrLevel !== null
+      ? optsOrLevel
+      : { level: optsOrLevel, time: legacyTime };
+    const level = opts.level || 'info';
+    const category = inferCategory(level, opts.category);
+    const ts = Number(opts.ts) || Date.now();
+    const time = opts.time || cairoTimeNow();
+    const sourceKey = opts.source || 'web';
+    const source = SOURCE_LABELS[sourceKey] || sourceKey;
+    const userName = opts.userName !== undefined
+      ? opts.userName
+      : (['web', 'api_backend', 'manual_unlock', 'voice', 'ai_voice', 'gemini_live', 'voice_fast'].includes(sourceKey)
+          ? (store.getState().user?.name || null)
+          : null);
+    const countAsUnread = opts.countAsUnread !== false;
+
     const entry = {
+      id: `log_${ts}_${Math.random().toString(36).slice(2, 6)}`,
       text: String(text),
+      category,
       level,
-      time: time || cairoTimeNow()
+      time,
+      ts,
+      userName,
+      source,
+      count: 1
     };
+
     store.setState((prev) => {
-      const nextLogs = [...prev.logs, entry];
-      if (nextLogs.length > 100) nextLogs.splice(0, nextLogs.length - 100);
-      return { ...prev, logs: nextLogs };
+      const nextLogs = [...prev.logs];
+      const last = nextLogs[nextLogs.length - 1];
+      if (
+        last &&
+        last.text === entry.text &&
+        last.category === entry.category &&
+        last.source === entry.source &&
+        (last.userName || null) === (entry.userName || null)
+      ) {
+        nextLogs[nextLogs.length - 1] = {
+          ...last,
+          count: (last.count || 1) + 1,
+          ts,
+          time
+        };
+      } else {
+        nextLogs.push(entry);
+        if (nextLogs.length > 100) nextLogs.splice(0, nextLogs.length - 100);
+      }
+
+      const nextUnread = countAsUnread && !prev.activityDrawerOpen
+        ? Math.min(99, (prev.unreadLogs || 0) + 1)
+        : prev.unreadLogs;
+      return { ...prev, logs: nextLogs, unreadLogs: nextUnread };
     });
   }
 
@@ -63,29 +136,29 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   function formatServerLog(evt) {
     const d = evt.details || {};
     const map = {
-      outlet_on: [`🔌 تشغيل مخرج ${d.outletId || ''} (${evt.source === 'smartnest_voice' ? 'Smartnest' : evt.source === 'google_direct' ? 'Google مباشر' : (evt.source === 'alexa_direct' || evt.source === 'alexa_custom') ? 'Alexa مباشر' : evt.source === 'ai_voice' ? 'Gemini AI' : evt.source === 'voice_fast' ? 'محلل صوتي' : 'ويب'})`, 'ok'],
-      outlet_off: [`🔌 فصل مخرج ${d.outletId || ''} (${evt.source === 'google_direct' ? 'Google مباشر' : (evt.source === 'alexa_direct' || evt.source === 'alexa_custom') ? 'Alexa مباشر' : evt.source === 'smartnest_voice' ? 'Smartnest' : 'ويب'})`, 'info'],
-      master_on: ['⚡ تشغيل جميع المخارج', 'ok'],
-      master_off: ['🛑 فصل جميع المخارج', 'warn'],
-      schedule_update: [`📅 تحديث جدول مخرج ${d.outletId || ''}`, 'info'],
-      schedule_on: [`📅 تشغيل مجدول لمخرج ${d.outletId || ''}`, 'ok'],
-      schedule_off: [`📅 فصل مجدول لمخرج ${d.outletId || ''}`, 'info'],
-      timer_set: [`⏰ ضبط مؤقت لمخرج ${d.outletId || ''} (${d.delaySec || ''}ث)`, 'info'],
-      reset_energy: ['🔄 تصفير عداد الطاقة', 'warn'],
-      device_switched: [`📡 تحويل الجهاز إلى ${d.deviceId || ''}`, 'info'],
-      outlet_meta_updated: [`🏷️ تحديث اسم/حماية مخرج ${d.outletId || ''}`, 'info'],
-      overheat_shutdown: [`🚨 إيقاف طوارئ للحرارة (${d.temperature || ''}°C)`, 'bad'],
-      overheat_lock_released: [`✅ تبريد وفك قفل الحرارة (${d.temperature || ''}°C)`, 'ok'],
-      sensor_fault_shutdown: ['🚨 فصل طوارئ: عطل حساس الحرارة/التيار', 'bad'],
-      outlet_overcurrent_trip: [`⚡ فصل مخرج ${d.outletId || ''} (> 10A): ${d.amps || ''}A`, 'bad'],
-      load_shedding: [`⚡ تخفيف حمل: فصل مخرج ${d.outletId || ''}`, 'warn'],
-      safety_unlocked: ['🔓 فك قفل الأمان يدوياً', 'ok'],
-      sequential_restore_complete: ['🔄 اكتمال التشغيل المتسلسل للمخارج', 'ok'],
-      voice_command_blocked: [`🚫 رفض أمر أليكسا/جوجل: ${d.reason || ''}`, 'warn'],
-      online: ['🟢 ESP32 متصل', 'ok'],
-      offline: ['🔴 ESP32 منقطع', 'bad']
+      outlet_on: [`تشغيل مخرج ${d.outletId || ''}`, 'cmd', 'cmd'],
+      outlet_off: [`فصل مخرج ${d.outletId || ''}`, 'cmd', 'cmd'],
+      master_on: ['تشغيل جميع المخارج', 'cmd', 'cmd'],
+      master_off: ['فصل جميع المخارج', 'cmd', 'cmd'],
+      schedule_update: [`تحديث جدول مخرج ${d.outletId || ''}`, 'cmd', 'cmd'],
+      schedule_on: [`تشغيل مجدول لمخرج ${d.outletId || ''}`, 'ok', 'cmd'],
+      schedule_off: [`فصل مجدول لمخرج ${d.outletId || ''}`, 'info', 'cmd'],
+      timer_set: [`ضبط مؤقت لمخرج ${d.outletId || ''} (${d.delaySec || ''}ث)`, 'cmd', 'cmd'],
+      reset_energy: ['تصفير عداد الطاقة', 'cmd', 'cmd'],
+      device_switched: [`تحويل الجهاز إلى ${d.deviceId || ''}`, 'info', 'info'],
+      outlet_meta_updated: [`تحديث اسم/حماية مخرج ${d.outletId || ''}`, 'info', 'cmd'],
+      overheat_shutdown: [`إيقاف طوارئ للحرارة (${d.temperature || ''}°C)`, 'alert', 'alert'],
+      overheat_lock_released: [`تبريد وفك قفل الحرارة (${d.temperature || ''}°C)`, 'ok', 'alert'],
+      sensor_fault_shutdown: ['فصل طوارئ: عطل حساس الحرارة/التيار', 'alert', 'alert'],
+      outlet_overcurrent_trip: [`فصل مخرج ${d.outletId || ''} (> 10A): ${d.amps || ''}A`, 'alert', 'alert'],
+      load_shedding: [`تخفيف حمل تلقائي: فصل مخرج ${d.outletId || ''}`, 'alert', 'alert'],
+      safety_unlocked: ['فك قفل الأمان يدوياً', 'ok', 'alert'],
+      sequential_restore_complete: ['اكتمال التشغيل المتسلسل للمخارج', 'ok', 'cmd'],
+      voice_command_blocked: [`رفض أمر مساعد صوتي: ${d.reason || ''}`, 'info', 'info'],
+      online: ['ESP32 متصل أونلاين', 'ok', 'info'],
+      offline: ['ESP32 انقطع عن الاتصال', 'info', 'info']
     };
-    return map[evt.action] || [`• ${evt.action}`, 'info'];
+    return map[evt.action] || [`${evt.action}`, 'info', 'info'];
   }
 
   function formatHistoryTime(iso) {
@@ -138,7 +211,13 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       try {
         const me = await transport.getMe();
         store.patch({ user: me.user, token: tok });
-        addLog(`👤 مرحباً بك، ${me.user.name}`, 'ok');
+        addLog(`تسجيل دخول: ${me.user.name}`, {
+          level: 'ok',
+          category: 'info',
+          source: 'system',
+          userName: me.user.name,
+          countAsUnread: false
+        });
         loadBackendLogsAndAnalytics();
       } catch (_) {
         transport.setToken(null);
@@ -155,10 +234,18 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         transport.fetchAnalytics().catch(() => null)
       ]);
       if (logsRes && Array.isArray(logsRes.logs) && logsRes.logs.length > 0) {
-        const recent = logsRes.logs.slice(0, 25).reverse();
+        const recent = logsRes.logs.slice(0, 35).reverse();
         recent.forEach((evt) => {
-          const [txt, lvl] = formatServerLog(evt);
-          addLog(txt, lvl, formatHistoryTime(evt.timestamp));
+          const [txt, lvl, cat] = formatServerLog(evt);
+          addLog(txt, {
+            level: lvl,
+            category: cat,
+            time: formatHistoryTime(evt.timestamp),
+            ts: evt.timestamp ? Date.parse(evt.timestamp) : Date.now(),
+            source: evt.source || 'api_backend',
+            userName: evt.userName || null,
+            countAsUnread: false
+          });
         });
       }
       if (analyticsRes?.data) {
@@ -201,24 +288,23 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }));
 
     if (!wasSensorFault && isSensorFault) {
-      addLog(`🚨 ${STRINGS.sensorFaultBanner}`, 'bad');
-      onToast?.('🚨 عطل في الحساسات — تم فصل المشترك لحين الفحص', 'bad');
+      addLog(STRINGS.sensorFaultBanner, { level: 'alert', category: 'alert', source: 'safety_engine' });
+      playSafetyAlertBeep(Boolean(config.voiceBeeps));
     }
     if (!wasLatched && isLatched) {
-      addLog(`🔒 ${STRINGS.latchedBanner}`, 'bad');
-      onToast?.('🔒 قفل دائم بعد 3 فصلات تيار زائد', 'bad');
+      addLog(STRINGS.latchedBanner, { level: 'alert', category: 'alert', source: 'safety_engine' });
+      playSafetyAlertBeep(Boolean(config.voiceBeeps));
     }
     if (!wasOverheat && isOverheat) {
-      addLog(`🚨 ${STRINGS.overheatBanner}`, 'bad');
-      onToast?.('🚨 قفل حماية الحرارة (>= 65°C)!', 'bad');
+      addLog(STRINGS.overheatBanner, { level: 'alert', category: 'alert', source: 'safety_engine' });
+      playSafetyAlertBeep(Boolean(config.voiceBeeps));
     } else if (wasOverheat && !isOverheat) {
-      addLog('✅ انخفضت الحرارة (< 60°C) وتم فك قفل الأمان', 'ok');
-      onToast?.('✅ تم فك قفل الحرارة بأمان', 'ok');
+      addLog('انخفضت الحرارة (< 60°C) وتم فك قفل الأمان', { level: 'ok', category: 'alert', source: 'safety_engine' });
     }
 
     if (!wasOverload && isOverload && !isLatched) {
-      addLog(`⚡ ${STRINGS.overloadBanner(parsed.safety.alert)}`, 'warn');
-      onToast?.('⚡ تم تخفيف الحمل لحماية المشترك (> 16A)', 'warn');
+      addLog(STRINGS.overloadBanner(parsed.safety.alert), { level: 'alert', category: 'alert', source: 'safety_engine' });
+      playSafetyAlertBeep(Boolean(config.voiceBeeps));
     }
   }
 
@@ -227,10 +313,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       const statusText = String(text || '').trim().toLowerCase();
       if (statusText === 'offline') {
         store.patch({ isOnline: false, connectionMode: 'offline' });
-        addLog('🔴 انقطاع اتصال المشترك (LWT Offline)', 'bad');
+        addLog('انقطاع اتصال المشترك (LWT Offline)', { level: 'info', category: 'info', source: 'esp32_lwt' });
       } else if (statusText === 'online' && !retained) {
         store.patch({ isOnline: true, lastHeartbeatMs: Date.now() });
-        addLog('🟢 المشترك متصل (LWT Online)', 'ok');
+        addLog('المشترك متصل أونلاين (LWT Online)', { level: 'ok', category: 'info', source: 'esp32_lwt' });
       }
       return;
     }
@@ -264,10 +350,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       onStatus(status) {
         store.patch({ cloudStatus: status });
         if (status === 'connected') {
-          addLog(`⚡ تم الاتصال عبر (${config.transport})`, 'ok');
+          addLog(`اتصال السحابة نشط (${config.transport})`, { level: 'ok', category: 'info', source: 'system', countAsUnread: false });
           Promise.resolve(transport.publish(buildCommand({ type: 'sync' }))).catch(() => {});
         } else if (status === 'disconnected') {
-          addLog(`⚠️ انقطع الاتصال بـ (${config.transport})`, 'warn');
+          addLog(`انقطع الاتصال بالسحابة (${config.transport})`, { level: 'info', category: 'info', source: 'system' });
         }
       },
       onMessage: handleTransportMessage,
@@ -332,29 +418,29 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     });
   }
 
-  function requireOnlineDevice(shakeTarget = null, { silentToast = false } = {}) {
+  function requireOnlineDevice(shakeTarget = null) {
     const st = store.getState();
     if (!isDeviceReady(st)) {
       const reason = st.cloudStatus !== 'connected'
         ? 'السحابة غير متصلة — لا يمكن التحكم حالياً.'
-        : 'المشترك غير متصل بـ ESP32 حقيقي — لا يتغير أي شيء حتى يتصل الجهاز الفعلي.';
-      playErrorBeep(Boolean(config.voiceBeeps));
+        : 'المشترك غير متصل بـ ESP32 حقيقي.';
       if (shakeTarget) onShake?.(shakeTarget);
-      addLog(`🚫 مرفوض: ${reason}`, 'bad');
-      if (!silentToast) onToast?.(reason, 'bad');
+      addLog(`تعذر التنفيذ (غير متصل): ${reason}`, { level: 'info', category: 'info', source: 'web' });
       return { ok: false, reason };
     }
     return { ok: true };
   }
 
-  async function setOutlet(id, targetState, { shakeTarget = null, silentToast = false } = {}) {
+  async function setOutlet(id, targetState, { shakeTarget = null } = {}) {
     const st = store.getState();
     const safetyCheck = evaluateCommandSafety(st.safety, Boolean(targetState), st);
     if (!safetyCheck.allowed) {
-      playErrorBeep(Boolean(config.voiceBeeps));
       onShake?.(shakeTarget || `outlet-${id}`);
-      addLog(`🚫 مرفوض (مخرج ${id}): ${safetyCheck.reason}`, 'bad');
-      if (!silentToast) onToast?.(safetyCheck.offline ? safetyCheck.reason : STRINGS.blockedToast(safetyCheck.reason), 'bad');
+      if (safetyCheck.offline) {
+        addLog(`مرفوض (مخرج ${id}): المشترك غير متصل`, { level: 'info', category: 'info', source: 'web' });
+      } else {
+        addLog(`محظور بأمان (مخرج ${id}): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
+      }
       return { ok: false, blocked: true, offline: safetyCheck.offline, reason: safetyCheck.reason };
     }
 
@@ -364,8 +450,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     applyOptimisticOutlet(id, targetState);
     try {
       await transport.publish(buildCommand({ type: 'outlet', id, state: targetState }));
-      playConfirmBeep(targetState, Boolean(config.voiceBeeps));
-      addLog(`🔌 مخرج ${id} ← ${targetState ? 'ON' : 'OFF'}`, targetState ? 'ok' : 'info');
+      addLog(`${targetState ? 'تشغيل' : 'فصل'} مخرج ${id}`, {
+        level: 'cmd',
+        category: 'cmd',
+        source: 'web'
+      });
       return { ok: true };
     } catch (err) {
       clearPending([id]);
@@ -373,21 +462,21 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         ...prev,
         outlets: prev.outlets.map((o) => (o.id === id ? { ...o, state: prevStates.get(id) } : o))
       }));
-      playErrorBeep(Boolean(config.voiceBeeps));
-      addLog(`❌ فشل تبديل مخرج ${id}: ${err.message}`, 'bad');
-      onToast?.(err.message, 'bad');
+      addLog(`فشل تبديل مخرج ${id}: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
       return { ok: false, error: err.message };
     }
   }
 
-  async function setAll(targetState, { shakeTarget = 'master-on', silentToast = false } = {}) {
+  async function setAll(targetState, { shakeTarget = 'master-on' } = {}) {
     const st = store.getState();
     const safetyCheck = evaluateCommandSafety(st.safety, Boolean(targetState), st);
     if (!safetyCheck.allowed) {
-      playErrorBeep(Boolean(config.voiceBeeps));
       onShake?.(targetState ? shakeTarget : 'master-off');
-      addLog(`🚫 مرفوض (الكل): ${safetyCheck.reason}`, 'bad');
-      if (!silentToast) onToast?.(safetyCheck.offline ? safetyCheck.reason : STRINGS.blockedToast(safetyCheck.reason), 'bad');
+      if (safetyCheck.offline) {
+        addLog('مرفوض (تشغيل/فصل الكل): المشترك غير متصل', { level: 'info', category: 'info', source: 'web' });
+      } else {
+        addLog(`محظور بأمان (الكل): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
+      }
       return { ok: false, blocked: true, offline: safetyCheck.offline, reason: safetyCheck.reason };
     }
 
@@ -397,15 +486,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     applyOptimisticAll(targetState);
     try {
       await transport.publish(buildCommand({ type: 'all', state: targetState }));
-      playConfirmBeep(targetState, Boolean(config.voiceBeeps));
-      addLog(targetState ? '⚡ تشغيل جميع المخارج' : '🛑 فصل جميع المخارج', targetState ? 'ok' : 'warn');
+      addLog(targetState ? 'تشغيل جميع المخارج' : 'فصل جميع المخارج', {
+        level: 'cmd',
+        category: 'cmd',
+        source: 'web'
+      });
       return { ok: true };
     } catch (err) {
       clearPending([1, 2, 3, 4]);
       store.patch({ outlets: prevOutlets });
-      playErrorBeep(Boolean(config.voiceBeeps));
-      addLog(`❌ فشل أمر الكل: ${err.message}`, 'bad');
-      onToast?.(err.message, 'bad');
+      addLog(`فشل أمر الكل: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
       return { ok: false, error: err.message };
     }
   }
@@ -421,8 +511,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
             outlets: prev.outlets.map((o) => (o.id === id ? { ...o, ...res.outlet } : o))
           }));
         }
-        onToast?.(`✅ تم تحديث إعدادات مخرج ${id} ومزامنتها`, 'ok');
-        addLog(`🏷️ تحديث بيانات مخرج ${id}`, 'info');
+        addLog(`تحديث إعدادات مخرج ${id}`, { level: 'cmd', category: 'cmd', source: 'web' });
         return true;
       } catch (err) {
         onToast?.(err.message, 'bad');
@@ -433,7 +522,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       ...prev,
       outlets: prev.outlets.map((o) => (o.id === id ? { ...o, ...meta } : o))
     }));
-    onToast?.(`✅ تم تحديث بيانات مخرج ${id} محلياً`, 'ok');
+    onToast?.(`تم تحديث بيانات مخرج ${id} محلياً`, 'ok');
     return true;
   }
 
@@ -448,12 +537,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           s.outletId === id ? { ...s, enabled: Boolean(enabled), onTime, offTime } : s
         )
       }));
-      addLog(`📅 تم حفظ جدول مخرج ${id} (${onTime}–${offTime})`, 'ok');
-      onToast?.(`📅 تم حفظ جدول مخرج ${id}`, 'ok');
+      addLog(`حفظ جدول مخرج ${id} (${onTime}–${offTime})`, { level: 'cmd', category: 'cmd', source: 'web' });
       return true;
     } catch (err) {
-      addLog(`❌ فشل حفظ الجدول: ${err.message}`, 'bad');
-      onToast?.(err.message, 'bad');
+      addLog(`فشل حفظ الجدول: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
       return false;
     }
   }
@@ -465,10 +552,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
     const safetyCheck = evaluateCommandSafety(st.safety, targetState, st);
     if (!safetyCheck.allowed) {
-      playErrorBeep(Boolean(config.voiceBeeps));
       onShake?.(`outlet-${id}`);
-      addLog(`🚫 مرفوض (مؤقت مخرج ${id}): ${safetyCheck.reason}`, 'bad');
-      onToast?.(safetyCheck.offline ? safetyCheck.reason : STRINGS.blockedToast(safetyCheck.reason), 'bad');
+      if (safetyCheck.offline) {
+        addLog(`مرفوض (مؤقت مخرج ${id}): المشترك غير متصل`, { level: 'info', category: 'info', source: 'web' });
+      } else {
+        addLog(`محظور (مؤقت مخرج ${id}): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
+      }
       return false;
     }
 
@@ -500,14 +589,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       }, 1000);
       timerIntervals.set(id, iv);
 
-      playConfirmBeep(true, Boolean(config.voiceBeeps));
-      addLog(`⏰ مؤقت لمخرج ${id}: ${sec} ثانية`, 'info');
-      onToast?.(`⏰ تم ضبط مؤقت لمخرج ${id}`, 'ok');
+      addLog(`ضبط مؤقت لمخرج ${id} (${sec} ثانية)`, { level: 'cmd', category: 'cmd', source: 'web' });
       return true;
     } catch (err) {
-      playErrorBeep(Boolean(config.voiceBeeps));
-      addLog(`❌ فشل ضبط المؤقت: ${err.message}`, 'bad');
-      onToast?.(err.message, 'bad');
+      addLog(`فشل ضبط المؤقت: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
       return false;
     }
   }
@@ -517,12 +602,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!ensureAuthIfBackend()) return false;
     try {
       await transport.publish(buildCommand({ type: 'resetEnergy' }));
-      addLog('🔄 تم تصفير عداد الطاقة التراكمية', 'warn');
-      onToast?.('🔄 تم تصفير عداد الطاقة', 'ok');
+      addLog('تصفير عداد الطاقة التراكمية', { level: 'cmd', category: 'cmd', source: 'web' });
       return true;
     } catch (err) {
-      addLog(`❌ تعذر تصفير الطاقة: ${err.message}`, 'bad');
-      onToast?.(err.message, 'bad');
+      addLog(`تعذر تصفير الطاقة: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
       return false;
     }
   }
@@ -533,16 +616,15 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       try {
         const live = await transport.fetchLive();
         if (live?.device) handleTelemetryPayload(live.device, true);
-        onToast?.('🔄 تم تحديث القراءات من السيرفر', 'ok');
+        onToast?.('تم تحديث القراءات من السيرفر', 'ok');
       } catch (_) {}
       return;
     }
     try {
       await transport.publish(buildCommand({ type: 'sync' }));
-      addLog('🔄 تم إرسال طلب مزامنة فورية للـ ESP32', 'info');
-      onToast?.('🔄 تم طلب مزامنة الحالة', 'ok');
+      onToast?.('تم طلب مزامنة الحالة', 'ok');
     } catch (err) {
-      addLog(`❌ تعذر المزامنة: ${err.message}`, 'bad');
+      onToast?.(`تعذر المزامنة: ${err.message}`, 'bad');
     }
   }
 
@@ -558,8 +640,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       config.deviceId = res.deviceId;
       saveConfig(config);
       store.patch({ deviceId: res.deviceId, isOnline: false, connectionMode: 'offline', lastHeartbeatMs: 0 });
-      addLog(`📡 تم التحويل إلى الجهاز: ${res.deviceId}`, 'ok');
-      onToast?.(`📡 تم الربط مع ${res.deviceId}`, 'ok');
+      addLog(`تحويل الجهاز إلى: ${res.deviceId}`, { level: 'ok', category: 'info', source: 'web' });
       return true;
     }
 
@@ -569,7 +650,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     config.mqtt.topicLwt = `electronova/${clean}/status`;
     saveConfig(config);
     connectTransport();
-    onToast?.(`📡 تم التحويل إلى ${clean}`, 'ok');
+    addLog(`تحويل الجهاز إلى: ${clean}`, { level: 'ok', category: 'info', source: 'web' });
     return true;
   }
 
@@ -582,11 +663,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!ensureAuthIfBackend()) return;
     try {
       await transport.unlockSafety();
-      addLog('🔓 تم فك قفل الأمان واللاتش يدوياً', 'ok');
-      onToast?.('🔓 تم فك قفل الأمان بنجاح', 'ok');
+      addLog('فك قفل الأمان واللاتش يدوياً', { level: 'ok', category: 'alert', source: 'manual_unlock' });
     } catch (err) {
-      onToast?.(err.message, 'bad');
-      addLog(`🚫 تعذر فك القفل: ${err.message}`, 'bad');
+      addLog(`تعذر فك القفل: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
     }
   }
 
@@ -596,11 +675,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!ensureAuthIfBackend()) return;
     try {
       await transport.sequentialRestore(3000);
-      addLog('🔄 بدأ التشغيل المتسلسل للمخارج (كل 3 ثوانٍ)', 'ok');
-      onToast?.('🔄 بدأ التشغيل المتسلسل التدريجي', 'ok');
+      addLog('بدء التشغيل المتسلسل للمخارج (كل 3 ثوانٍ)', { level: 'cmd', category: 'cmd', source: 'web' });
     } catch (err) {
-      onToast?.(err.message, 'bad');
-      addLog(`❌ تعذر التشغيل المتسلسل: ${err.message}`, 'bad');
+      addLog(`تعذر التشغيل المتسلسل: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
     }
   }
 
@@ -621,22 +698,30 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }));
   }
 
-  function formatLocalStatusFallback(rawText) {
+  function formatLocalStatusFallback(rawText, lang = 'ar') {
     const lower = String(rawText || '').toLowerCase();
     const st = store.getState();
+    const isEn = String(lang).startsWith('en');
     const temp = Number(st.safety?.temperatureC ?? 25).toFixed(1);
     const amps = Number(st.safety?.totalAmps ?? 0).toFixed(2);
     const watts = Math.round(st.safety?.totalWatts ?? 0);
     const kwh = Number(st.safety?.totalKwh ?? 0).toFixed(3);
     const cost = Number(st.safety?.costEgp ?? 0).toFixed(2);
     if (/(?:حرارة|درجة|سخونية|temp|heat)/.test(lower)) {
-      return `درجة حرارة المشترك دلوقتي ${temp} درجة مئوية.`;
+      return isEn
+        ? `Strip temperature is ${temp} degrees Celsius.`
+        : `درجة حرارة المشترك دلوقتي ${temp} درجة مئوية.`;
     }
     if (/(?:امبير|أمبير|تيار|واط|قدرة|استهلاك|فاتورة|amp|watt|power|kwh|cost|bill)/.test(lower)) {
-      return `السحب الحالي ${amps} أمبير (${watts} واط)، والاستهلاك ${kwh} كيلوواط ساعة بتكلفة ${cost} جنيه.`;
+      return isEn
+        ? `Current draw is ${amps}A (${watts}W), energy is ${kwh} kWh costing ${cost} EGP.`
+        : `السحب الحالي ${amps} أمبير (${watts} واط)، والاستهلاك ${kwh} كيلوواط ساعة بتكلفة ${cost} جنيه.`;
     }
     if (/(?:حالة|اخبار|أخبار|شغال|وضع|status|online|which)/.test(lower)) {
-      const onIds = st.outlets.filter((o) => o.state).map((o) => `مخرج ${o.id}`);
+      const onIds = st.outlets.filter((o) => o.state).map((o) => (isEn ? `Outlet ${o.id}` : `مخرج ${o.id}`));
+      if (isEn) {
+        return `Power strip is ${st.isOnline ? 'online' : 'offline'}. ${onIds.length ? `Active: ${onIds.join(', ')}` : 'All outlets are OFF'}. Temp ${temp}°C, ${amps}A.`;
+      }
       return `المشترك ${st.isOnline ? 'متصل' : 'غير متصل'}. ${onIds.length ? `الشغال: ${onIds.join(' و ')}` : 'كل المخارج مطفية'}. الحرارة ${temp}°C والتيار ${amps}A.`;
     }
     return null;
@@ -710,26 +795,39 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       async onExecute(actions, heard) {
         if (pausedForSpeech || isSpeaking()) return;
         handledByRouterInTurn = true;
+        const isEn = (store.getState().assistantBar?.lang || 'ar-EG').startsWith('en');
         let okCount = 0;
         let lastErr = '';
+        let blockedOffline = false;
         for (const act of actions) {
           const r = act.type === 'all'
-            ? await setAll(act.state, { silentToast: true })
-            : await setOutlet(act.id, act.state, { silentToast: true });
+            ? await setAll(act.state)
+            : await setOutlet(act.id, act.state);
           if (r.ok) okCount++;
-          else lastErr = r.reason || r.error || 'تعذر التنفيذ';
+          else {
+            blockedOffline = blockedOffline || Boolean(r.offline);
+            lastErr = r.reason || r.error || (isEn ? 'Could not execute' : 'تعذر التنفيذ');
+          }
         }
         const reply = okCount > 0
-          ? (actions[0].type === 'all'
-              ? `تم ${actions[0].state ? 'تشغيل' : 'فصل'} جميع المخارج`
-              : `تم ${actions[0].state ? 'تشغيل' : 'فصل'} ${actions.map((a) => `مخرج ${a.id}`).join(' و ')}`)
-          : lastErr;
+          ? (isEn
+              ? (actions[0].type === 'all'
+                  ? `Turned ${actions[0].state ? 'ON' : 'OFF'} all outlets`
+                  : `Turned ${actions[0].state ? 'ON' : 'OFF'} ${actions.map((a) => `outlet ${a.id}`).join(', ')}`)
+              : (actions[0].type === 'all'
+                  ? `تم ${actions[0].state ? 'تشغيل' : 'فصل'} جميع المخارج`
+                  : `تم ${actions[0].state ? 'تشغيل' : 'فصل'} ${actions.map((a) => `مخرج ${a.id}`).join(' و ')}`))
+          : (blockedOffline && isEn ? 'Smart power strip is offline. Connect ESP32 first.' : lastErr);
 
         patchAssistantBar({
-          statusText: okCount > 0 ? `⚡ ${reply}` : `🚫 ${reply}`,
-          statusMode: okCount > 0 ? 'ok' : 'bad'
+          statusText: okCount > 0 ? `⚡ ${reply}` : reply,
+          statusMode: okCount > 0 ? 'ok' : (blockedOffline ? 'idle' : 'bad')
         });
-        addLog(`🎙️ "${heard}" ⬅ ${reply}`, okCount > 0 ? 'ok' : 'bad');
+        addLog(`"${heard}" ⬅ ${reply}`, {
+          level: okCount > 0 ? 'cmd' : (blockedOffline ? 'info' : 'error'),
+          category: okCount > 0 ? 'cmd' : (blockedOffline ? 'info' : 'error'),
+          source: 'voice'
+        });
         speakReply(reply);
       }
     });
@@ -738,10 +836,14 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       lang: config.voiceLang || 'ar-EG',
       onState(isListening) {
         if (pausedForSpeech) return;
+        const isEn = (store.getState().assistantBar?.lang || 'ar-EG').startsWith('en');
         patchAssistantBar({
           listening: Boolean(isListening),
           ...(isListening
-            ? { statusText: '🎙️ أستمع الآن... تحدث بأمرك أو سؤالك', statusMode: 'listening' }
+            ? {
+                statusText: isEn ? 'Listening... speak your command' : 'أستمع الآن... تحدث بأمرك',
+                statusMode: 'listening'
+              }
             : {})
         });
       },
@@ -827,16 +929,17 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   async function startLiveVoiceSession(preUnlockedOutputCtx) {
     let liveUserText = '';
     let liveModelText = '';
+    const langShort = (store.getState().assistantBar?.lang || 'ar-EG').startsWith('en') ? 'en' : 'ar';
 
     patchAssistantBar({
       listening: true,
       speaking: false,
-      statusText: '🤖 جاري توصيل Gemini Live (صوت مصري مباشر)...',
+      statusText: langShort === 'en' ? 'Connecting Gemini Live...' : 'جاري توصيل الصوت المباشر...',
       statusMode: 'working'
     });
 
     try {
-      const tokRes = await transport.createLiveVoiceToken();
+      const tokRes = await transport.createLiveVoiceToken(langShort);
       if (!tokRes?.token) {
         throw new Error(tokRes?.message || 'تعذر الحصول على جلسة الصوت المباشر');
       }
@@ -852,7 +955,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           if (st.listening !== undefined) next.listening = Boolean(st.listening);
           if (st.speaking !== undefined) next.speaking = Boolean(st.speaking);
           if (st.connected && st.listening && !st.speaking) {
-            next.statusText = '🎙️ Gemini Live متصل — اتكلم بالعامية المصرية مباشرة';
+            next.statusText = langShort === 'en' ? 'Live connected — speak naturally' : 'متصل — تكلّم بالعامية المصرية';
             next.statusMode = 'listening';
           }
           patchAssistantBar(next);
@@ -861,26 +964,32 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           if (role === 'user') {
             liveModelText = '';
             liveUserText = `${liveUserText}${chunk}`.trim();
-            patchAssistantBar({ statusText: `🎙️ ${liveUserText}`, statusMode: 'listening' });
+            patchAssistantBar({ statusText: liveUserText, statusMode: 'listening' });
           } else if (role === 'model') {
             liveUserText = '';
             liveModelText = `${liveModelText}${chunk}`.trim();
-            patchAssistantBar({ statusText: `🤖 Gemini: ${liveModelText}`, statusMode: 'ok' });
+            patchAssistantBar({ statusText: liveModelText, statusMode: 'ok' });
           }
         },
         async onToolCall({ name, args }) {
-          const result = await transport.executeLiveVoiceAction(name, args);
+          const result = await transport.executeLiveVoiceAction(name, args, langShort);
           if (result?.deviceState) {
             handleTelemetryPayload(result.deviceState, true);
           }
           if (name === 'control_outlet') {
             const label = args?.target === 'all' ? 'كل المخارج' : `مخرج ${args?.target}`;
             const verb = args?.state ? 'تشغيل' : 'فصل';
-            addLog(`🤖 Gemini Live: ${verb} ${label}`, result?.ok ? 'ok' : 'bad');
-            if (result?.ok) onToast?.(`🤖 تم ${verb} ${label}`, 'ok');
+            addLog(`${verb} ${label}`, {
+              level: result?.ok ? 'cmd' : 'info',
+              category: result?.ok ? 'cmd' : 'info',
+              source: 'gemini_live'
+            });
           } else if (name === 'rename_outlet' && result?.ok) {
-            addLog(`🤖 Gemini Live: تسمية مخرج ${args?.outlet_id} ⬅ ${args?.name}`, 'ok');
-            onToast?.(`✏️ تم حفظ اسم مخرج ${args?.outlet_id}: ${args?.name}`, 'ok');
+            addLog(`تسمية مخرج ${args?.outlet_id} ⬅ ${args?.name}`, {
+              level: 'cmd',
+              category: 'cmd',
+              source: 'gemini_live'
+            });
           }
           return result;
         },
@@ -894,22 +1003,20 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           patchAssistantBar({
             listening: false,
             speaking: false,
-            ...(liveModelText ? {} : { statusText: '🎙️ تم إنهاء المحادثة المباشرة', statusMode: 'idle' })
+            ...(liveModelText ? {} : { statusText: langShort === 'en' ? 'Voice session ended' : 'انتهت المحادثة الصوتية', statusMode: 'idle' })
           });
         }
       });
 
       liveSession = client;
       await client.start();
-      playConfirmBeep(true, Boolean(config.voiceBeeps));
-      addLog('🎙️ بدء محادثة صوتية مباشرة مع Gemini 3.8 Live', 'info');
+      addLog('بدء محادثة صوتية مباشرة (Gemini Live)', { level: 'info', category: 'info', source: 'gemini_live' });
       return true;
     } catch (err) {
       try { preUnlockedOutputCtx?.close(); } catch (_) {}
       liveSession = null;
       patchAssistantBar({ listening: false, speaking: false });
-      addLog(`⚠️ تعذر البث المباشر (${err.message}) — التحويل لتسجيل Gemini الصوتي`, 'warn');
-      // Fallback gracefully to tap-to-send Gemini audio recording (without Windows robot speech!)
+      addLog(`التحويل لتسجيل الصوت (${err.message})`, { level: 'info', category: 'info', source: 'gemini_live' });
       await toggleAudioClipRecording();
       return false;
     }
@@ -1001,11 +1108,17 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   function toggleVoiceLang() {
     const curr = store.getState().assistantBar.lang || 'ar-EG';
     const next = curr.startsWith('ar') ? 'en-US' : 'ar-EG';
+    const nextIdle = next === 'ar-EG' ? 'جاهز — تكلّم أو اكتب' : 'Ready — speak or type';
     config.voiceLang = next;
     saveConfig(config);
     voiceEngine?.setLang(next);
-    patchAssistantBar({ lang: next });
-    onToast?.(next === 'ar-EG' ? '🌐 لغة الصوت: العربية (مصر)' : '🌐 Voice Language: English', 'info');
+    patchAssistantBar({
+      lang: next,
+      interactionId: null,
+      statusText: nextIdle,
+      statusMode: 'idle'
+    });
+    onToast?.(next === 'ar-EG' ? 'لغة الصوت: العربية (مصر)' : 'Voice Language: English (US)', 'info');
   }
 
   /**
@@ -1019,12 +1132,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!clean && !hasAudio) return false;
 
     const barState = store.getState().assistantBar;
-    const langShort = (barState.lang || 'ar-EG').startsWith('ar') ? 'ar' : 'en';
-    const detectedLang = clean ? (/[\u0600-\u06FF]/.test(clean) ? 'ar' : 'en') : langShort;
+    const langShort = (barState.lang || 'ar-EG').startsWith('en') ? 'en' : 'ar';
+    const detectedLang = langShort === 'en' && !/[\u0600-\u06FF]/.test(clean)
+      ? 'en'
+      : (clean && /[\u0600-\u06FF]/.test(clean) ? 'ar' : langShort);
 
     patchAssistantBar({
       busy: true,
-      statusText: hasAudio ? '⏳ جاري فهم المقطع الصوتي...' : '⏳ جاري التحليل...',
+      statusText: langShort === 'en'
+        ? (hasAudio ? 'Processing audio...' : 'Analyzing...')
+        : (hasAudio ? 'جاري فهم الصوت...' : 'جاري التحليل...'),
       statusMode: 'working'
     });
 
@@ -1035,7 +1152,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           pausedForSpeech = false;
           try { voiceEngine?.stop(); } catch (_) {}
         }
-        patchAssistantBar({ busy: false, listening: false, statusText: '🔐 سجل الدخول أولاً لإرسال الأوامر الذكية', statusMode: 'bad' });
+        patchAssistantBar({
+          busy: false,
+          listening: false,
+          statusText: langShort === 'en' ? 'Sign in first to run AI commands' : 'سجّل الدخول أولاً',
+          statusMode: 'bad'
+        });
         return false;
       }
 
@@ -1053,20 +1175,20 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
             })
           : await transport.sendVoiceCommand(clean, detectedLang);
 
-        playConfirmBeep(true, Boolean(config.voiceBeeps));
-        const prefix = res.aiPowered
-          ? '🤖 Gemini AI'
-          : (res.replyAudioBase64 ? '🤖 الصوت الذكي' : '⚡ المحلل السريع');
-        const reply = res.feedbackSpeech || res.message || 'تم التنفيذ';
+        const defaultOk = detectedLang === 'en' ? 'Done' : 'تم التنفيذ';
+        const reply = res.feedbackSpeech || res.message || defaultOk;
 
         patchAssistantBar({
           busy: false,
           interactionId: res.resetInteraction ? null : (res.interactionId || barState.interactionId || null),
-          statusText: `${prefix}: ${reply}`,
+          statusText: reply,
           statusMode: 'ok'
         });
-        addLog(`${prefix}: "${res.spoken || clean || '🎤 صوت'}" ⬅ ${reply}`, 'ok');
-        onToast?.(reply, 'ok');
+        addLog(`"${res.spoken || clean || 'صوت'}" ⬅ ${reply}`, {
+          level: 'cmd',
+          category: 'cmd',
+          source: res.aiPowered ? 'ai_voice' : 'voice_fast'
+        });
 
         if (res.fallbackUsed || store.getState().voiceStatus?.circuitOpen) {
           transport.fetchVoiceStatus().then((v) => v?.voice && store.patch({ voiceStatus: v.voice })).catch(() => {});
@@ -1078,12 +1200,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         });
         return true;
       } catch (err) {
-        playErrorBeep(Boolean(config.voiceBeeps));
-        const rawErr = err.data?.feedbackSpeech || err.message || 'تعذر تنفيذ الأمر';
-        const cleanReply = String(rawErr).replace(/^[🚫🚨🔒⚡\s]+/, '').trim() || 'تعذر تنفيذ الأمر';
-        patchAssistantBar({ busy: false, statusText: `🚫 ${cleanReply}`, statusMode: 'bad' });
-        addLog(`🚫 رفض الأمر الذكي: ${cleanReply}`, 'bad');
-        onToast?.(cleanReply, 'bad');
+        const fallbackErr = detectedLang === 'en' ? 'Could not execute command' : 'تعذر تنفيذ الأمر';
+        const rawErr = err.data?.feedbackSpeech || err.message || fallbackErr;
+        const cleanReply = String(rawErr).replace(/^[🚫🚨🔒⚡\s]+/, '').trim() || fallbackErr;
+        const isOfflineErr = err.status === 503 || /offline|غير متصل|غير متاح/i.test(cleanReply);
+        patchAssistantBar({ busy: false, statusText: cleanReply, statusMode: isOfflineErr ? 'idle' : 'bad' });
+        addLog(`أمر ذكي (${clean || 'صوت'}): ${cleanReply}`, {
+          level: isOfflineErr ? 'info' : 'error',
+          category: isOfflineErr ? 'info' : 'error',
+          source: 'ai_voice'
+        });
         speakReply(cleanReply, {
           audioBase64: err.data?.replyAudioBase64 || null,
           mimeType: err.data?.replyAudioMimeType || null
@@ -1093,36 +1219,38 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
 
     // Local fallback when testing in Mock / MQTT direct mode
-    const localStatus = formatLocalStatusFallback(clean);
+    const localStatus = formatLocalStatusFallback(clean, detectedLang);
     if (localStatus) {
-      playConfirmBeep(true, Boolean(config.voiceBeeps));
-      patchAssistantBar({ busy: false, statusText: `⚡ ${localStatus}`, statusMode: 'ok' });
-      addLog(`⚡ "${clean}" ⬅ ${localStatus}`, 'ok');
+      patchAssistantBar({ busy: false, statusText: localStatus, statusMode: 'ok' });
+      addLog(`"${clean}" ⬅ ${localStatus}`, { level: 'cmd', category: 'cmd', source: 'voice_fast' });
       speakReply(localStatus);
       return true;
     }
 
     const parsed = parseCommand(clean, { allowFuzzy: true, outlets: store.getState().outlets });
     if (!parsed.actions.length) {
-      playErrorBeep(Boolean(config.voiceBeeps));
-      const hint = '❓ لم يتم فهم الأمر — جرّب: شغل الراوتر أو الحرارة كام؟';
+      const hint = detectedLang === 'en'
+        ? 'Command not recognized — try: "turn on router"'
+        : 'لم أفهم الأمر — جرّب: شغل الراوتر';
       patchAssistantBar({ busy: false, statusText: hint, statusMode: 'bad' });
-      speakReply('لم أفهم الأمر، جرب شغل الراوتر أو اسأل عن الحرارة');
+      speakReply(detectedLang === 'en' ? 'Sorry, I did not catch that. Try turning on an outlet or asking for temperature.' : 'لم أفهم الأمر، جرب شغل الراوتر أو اسأل عن الحرارة');
       return false;
     }
 
     let okCount = 0;
     let lastErr = '';
     for (const act of parsed.actions) {
-      const r = act.type === 'all' ? await setAll(act.state, { silentToast: true }) : await setOutlet(act.id, act.state, { silentToast: true });
+      const r = act.type === 'all' ? await setAll(act.state) : await setOutlet(act.id, act.state);
       if (r.ok) okCount++;
-      else lastErr = r.reason || r.error || 'تعذر التنفيذ';
+      else lastErr = r.reason || r.error || (detectedLang === 'en' ? 'Could not execute' : 'تعذر التنفيذ');
     }
 
-    const reply = okCount > 0 ? `تم تنفيذ "${clean}"` : lastErr;
+    const reply = okCount > 0
+      ? (detectedLang === 'en' ? `Executed "${clean}"` : `تم تنفيذ "${clean}"`)
+      : lastErr;
     patchAssistantBar({
       busy: false,
-      statusText: okCount > 0 ? `✅ ${reply}` : `🚫 ${reply}`,
+      statusText: reply,
       statusMode: okCount > 0 ? 'ok' : 'bad'
     });
     speakReply(reply);
@@ -1136,22 +1264,21 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
     if (!ensureAuthIfBackend()) return null;
 
-    const speak = Boolean(store.getState().assistantBar?.voiceReplyEnabled);
+    const bar = store.getState().assistantBar || {};
+    const speak = Boolean(bar.voiceReplyEnabled);
+    const langShort = (bar.lang || 'ar-EG').startsWith('en') ? 'en' : 'ar';
     try {
-      const res = await transport.testVoiceAi(speak);
+      const res = await transport.testVoiceAi(speak, langShort);
       if (res?.voice) store.patch({ voiceStatus: res.voice });
-      const msg = `✅ Gemini متصل (${res.model} • ${res.latencyMs}ms${res.ttsOk ? ' + صوت WAV' : ''})`;
+      const msg = `Gemini متصل (${res.model} • ${res.latencyMs}ms${res.ttsOk ? ' + صوت WAV' : ''})`;
       onToast?.(msg, 'ok');
-      addLog(`🤖 ${msg}: "${res.replyText}"`, 'ok');
       if (res.replyText) {
         speakReply(res.replyText, { audioBase64: res.audioBase64, mimeType: res.mimeType });
       }
       return res;
     } catch (err) {
       transport.fetchVoiceStatus().then((v) => v?.voice && store.patch({ voiceStatus: v.voice })).catch(() => {});
-      const errMsg = err.message || 'تعذر الاتصال بـ Gemini';
-      onToast?.(`⚠️ ${errMsg}`, 'bad');
-      addLog(`⚠️ اختبار Gemini: ${errMsg}`, 'warn');
+      onToast?.(err.message || 'تعذر الاتصال بـ Gemini', 'bad');
       return null;
     }
   }
@@ -1167,8 +1294,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       const summary = platform === 'google'
         ? `Google SYNC/QUERY OK (${Object.keys(res.response?.payload?.devices || {}).length} جهاز)`
         : `Alexa Discovery OK (${res.response?.event?.payload?.endpoints?.length || 0} أجهزة)`;
-      onToast?.(`✅ ${summary}`, 'ok');
-      addLog(`🤖 اختبار ${platform}: ${summary}`, 'ok');
+      onToast?.(summary, 'ok');
       return res;
     } catch (err) {
       onToast?.(err.message, 'bad');
@@ -1181,8 +1307,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const res = await transport.login(email, password);
     transport.setToken(res.token);
     store.patch({ user: res.user, token: res.token });
-    addLog(`✅ تم تسجيل الدخول: ${res.user.name}`, 'ok');
-    onToast?.(`مرحباً بك، ${res.user.name}`, 'ok');
+    addLog(`تسجيل الدخول: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
     loadBackendLogsAndAnalytics();
     return res;
   }
@@ -1192,17 +1317,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const res = await transport.register(name, email, password);
     transport.setToken(res.token);
     store.patch({ user: res.user, token: res.token });
-    addLog(`✅ تم إنشاء الحساب: ${res.user.name}`, 'ok');
-    onToast?.('تم إنشاء الحساب بنجاح', 'ok');
+    addLog(`إنشاء حساب جديد: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
     loadBackendLogsAndAnalytics();
     return res;
   }
 
   function logout() {
+    const prevName = store.getState().user?.name || null;
     if (transport?.setToken) transport.setToken(null);
     store.patch({ user: null, token: null });
-    addLog('🔒 تم تسجيل الخروج', 'info');
-    onToast?.('🔒 تم تسجيل الخروج', 'info');
+    addLog('تم تسجيل الخروج', { level: 'info', category: 'info', source: 'system', userName: prevName });
   }
 
   async function updateBillingConfig({ tariffEgp, billingMode }) {
@@ -1215,8 +1339,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           billingMode: res.billingMode || store.getState().billingMode
         });
         await refreshAnalytics();
-        onToast?.('✅ تم تحديث نظام التعريفة والحساب بنجاح', 'ok');
-        addLog(`💰 تحديث التعريفة: ${res.billingMode === 'egypt_tiers' ? 'شرائح مصر' : `${res.tariffEgp} EGP/kWh`}`, 'info');
+        addLog(`تحديث التعريفة: ${res.billingMode === 'egypt_tiers' ? 'شرائح مصر' : `${res.tariffEgp} EGP/kWh`}`, {
+          level: 'cmd',
+          category: 'cmd',
+          source: 'web'
+        });
         return true;
       } catch (err) {
         onToast?.(err.message, 'bad');
@@ -1227,7 +1354,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       ...(tariffEgp ? { tariffEgp: Number(tariffEgp) } : {}),
       ...(billingMode ? { billingMode } : {})
     });
-    onToast?.('✅ تم تحديث نظام التعريفة محلياً', 'ok');
+    onToast?.('تم تحديث نظام التعريفة محلياً', 'ok');
     return true;
   }
 
@@ -1253,11 +1380,25 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onToast?.('📥 تم تصدير تقرير الطاقة (CSV)', 'ok');
+    onToast?.('تم تصدير تقرير الطاقة (CSV)', 'ok');
   }
 
   function clearLogs() {
-    store.patch({ logs: [] });
+    store.patch({ logs: [], unreadLogs: 0 });
+  }
+
+  function setActivityFilter(filter) {
+    const valid = ['all', 'cmd', 'alert', 'error'];
+    store.patch({ activityFilter: valid.includes(filter) ? filter : 'all' });
+  }
+
+  function setActivityDrawerOpen(open) {
+    const next = Boolean(open);
+    store.setState((prev) => ({
+      ...prev,
+      activityDrawerOpen: next,
+      unreadLogs: next ? 0 : prev.unreadLogs
+    }));
   }
 
   function refreshAnalytics() {
@@ -1289,9 +1430,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   function start() {
     applyTheme(config.theme);
+    const initLang = config.voiceLang || 'ar-EG';
     patchAssistantBar({
       voiceReplyEnabled: config.voiceReply !== false,
-      lang: config.voiceLang || 'ar-EG'
+      lang: initLang,
+      statusText: initLang.startsWith('en') ? 'Ready — speak or type' : 'جاهز — تكلّم أو اكتب'
     });
     connectTransport();
 
@@ -1300,7 +1443,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       const st = store.getState();
       if (st.isOnline && st.lastHeartbeatMs > 0 && Date.now() - st.lastHeartbeatMs > 20000) {
         store.patch({ isOnline: false, connectionMode: 'offline' });
-        addLog('⚠️ انتهى نبض الـ ESP32 (> 20 ثانية)', 'warn');
+        addLog('انتهى نبض الـ ESP32 (> 20 ثانية)', { level: 'info', category: 'info', source: 'heartbeat_watchdog' });
       }
     }, 2000);
 
@@ -1348,6 +1491,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     register,
     logout,
     clearLogs,
+    setActivityFilter,
+    setActivityDrawerOpen,
     refreshAnalytics,
     updateBillingConfig,
     setChartRange,

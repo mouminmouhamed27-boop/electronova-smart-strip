@@ -1,53 +1,43 @@
 /**
- * WebAudio Tone Feedback (no audio asset files required)
+ * WebAudio Safety Alarm Feedback (only triggered for real hardware safety alerts when enabled)
  */
 
-let audioCtx = null;
-
-function ensureAudio() {
+function triggerTone(freq, durationSec, type = 'sine', startDelay = 0) {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    return audioCtx;
-  } catch (_) {
-    return null;
-  }
-}
-
-export function playConfirmBeep(isOn = true, enabled = true) {
-  if (!enabled) return;
-  try {
-    const ctx = ensureAudio();
-    if (!ctx) return;
+    if (!Ctx) return;
+    const ctx = new Ctx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(isOn ? 880 : 440, ctx.currentTime);
-    gain.gain.setValueAtTime(0.11, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
+    const t0 = ctx.currentTime + startDelay;
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.09, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + durationSec);
+
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.15);
+    osc.onended = () => {
+      try { osc.disconnect(); } catch (_) {}
+      try { gain.disconnect(); } catch (_) {}
+      try { ctx.close(); } catch (_) {}
+    };
+    osc.start(t0);
+    osc.stop(t0 + durationSec + 0.01);
   } catch (_) {}
 }
 
-export function playErrorBeep(enabled = true) {
+export function playConfirmBeep() {
+  // Intentionally muted for normal UI actions so browser tab stays silent
+}
+
+export function playErrorBeep() {
+  // Intentionally muted for expected rejections / offline blocks
+}
+
+export function playSafetyAlertBeep(enabled = false) {
   if (!enabled) return;
-  try {
-    const ctx = ensureAudio();
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(190, ctx.currentTime);
-    gain.gain.setValueAtTime(0.11, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.23);
-  } catch (_) {}
+  triggerTone(740, 0.14, 'triangle', 0);
+  triggerTone(540, 0.18, 'triangle', 0.17);
 }

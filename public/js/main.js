@@ -30,6 +30,8 @@ window.addEventListener('DOMContentLoaded', () => {
   initRouter((route) => {
     if (route === 'energy') {
       controller.refreshAnalytics();
+    } else if (route === 'logs') {
+      controller.setActivityDrawerOpen(true);
     }
   });
 

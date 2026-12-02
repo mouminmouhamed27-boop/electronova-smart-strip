@@ -307,7 +307,7 @@ class MqttService extends EventEmitter {
   }
 
   // --- Device Safety Protected Actions (Single Source of Truth) ---
-  setOutletState(outletId, state, source = 'api_backend') {
+  setOutletState(outletId, state, source = 'api_backend', userName = null) {
     const dev = this.requireDeviceConnected();
     if (state) this._assertSafeToTurnOn(dev);
 
@@ -320,6 +320,7 @@ class MqttService extends EventEmitter {
     storage.updateOutletState(outletId, state);
     storage.logEvent({
       source,
+      userName,
       action: `outlet_${state ? 'on' : 'off'}`,
       details: { outletId, state: Boolean(state), mqttDispatched: ok }
     });
@@ -328,7 +329,7 @@ class MqttService extends EventEmitter {
     return { ok: true, mqttDispatched: ok };
   }
 
-  setAllOutlets(state, source = 'api_backend') {
+  setAllOutlets(state, source = 'api_backend', userName = null) {
     const dev = this.requireDeviceConnected();
     if (state) this._assertSafeToTurnOn(dev);
 
@@ -341,6 +342,7 @@ class MqttService extends EventEmitter {
     storage.updateAllOutlets(state);
     storage.logEvent({
       source,
+      userName,
       action: `master_${state ? 'on' : 'off'}`,
       details: { state: Boolean(state), mqttDispatched: ok }
     });
@@ -349,7 +351,7 @@ class MqttService extends EventEmitter {
     return { ok: true, mqttDispatched: ok };
   }
 
-  setSchedule(outletId, enabled, onTime, offTime) {
+  setSchedule(outletId, enabled, onTime, offTime, userName = null) {
     this.requireDeviceConnected();
     const ok = this.publishCommand({
       type: 'schedule',
@@ -366,6 +368,7 @@ class MqttService extends EventEmitter {
     storage.updateSchedule(outletId, { enabled: Boolean(enabled), onTime, offTime });
     storage.logEvent({
       source: 'api_backend',
+      userName,
       action: 'schedule_update',
       details: { outletId, enabled: Boolean(enabled), onTime, offTime, mqttDispatched: ok }
     });
@@ -373,7 +376,7 @@ class MqttService extends EventEmitter {
     return { ok: true, mqttDispatched: ok };
   }
 
-  setTimer(outletId, delaySec) {
+  setTimer(outletId, delaySec, userName = null) {
     const dev = this.requireDeviceConnected();
     const outlet = dev.outlets.find((o) => o.id === outletId);
     const targetState = outlet ? !outlet.state : false;
@@ -395,13 +398,14 @@ class MqttService extends EventEmitter {
 
     storage.logEvent({
       source: 'api_backend',
+      userName,
       action: 'timer_set',
       details: { outletId, delaySec: parsedSec, targetState, mqttDispatched: ok }
     });
     return { ok: true, mqttDispatched: ok };
   }
 
-  resetEnergy() {
+  resetEnergy(userName = null) {
     this.requireDeviceConnected();
     const ok = this.publishCommand({ type: 'resetEnergy' });
     if (!ok) {
@@ -412,6 +416,7 @@ class MqttService extends EventEmitter {
     storage.resetCumulativeEnergy();
     storage.logEvent({
       source: 'api_backend',
+      userName,
       action: 'reset_energy',
       details: { message: 'Energy kWh counter reset', mqttDispatched: ok }
     });

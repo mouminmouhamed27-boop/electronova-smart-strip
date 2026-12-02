@@ -51,7 +51,7 @@ exports.getLogs = (req, res) => {
 
 exports.resetEnergy = (req, res, next) => {
   try {
-    const result = mqtt.resetEnergy();
+    const result = mqtt.resetEnergy(req.user?.name || null);
     res.json({
       success: true,
       mqttDispatched: result.mqttDispatched,

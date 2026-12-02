@@ -26,7 +26,10 @@ function createInitialState() {
       firmwareVersion: null,
       bootSelfTest: null,
       lastTripReason: null,
-      overcurrentTrips: 0
+      overcurrentTrips: 0,
+      connectedAt: null,
+      uptimeSec: 0,
+      outletLastTrips: {}
     },
     assistants: {
       enabled: false,
@@ -80,7 +83,10 @@ function createInitialState() {
     pendingUntil: {},  // { [outletId]: timestampMs }
     pendingState: {},  // { [outletId]: boolean }
     history: [],       // [{ timestamp, watts }] max 30
-    logs: [],          // [{ text, level, time }] max 100
+    logs: [],          // [{ id, text, category, level, time, ts, userName, source, count }] max 100
+    unreadLogs: 0,
+    activityFilter: 'all', // 'all' | 'cmd' | 'alert' | 'error'
+    activityDrawerOpen: false,
     assistantBar: {
       busy: false,
       listening: false,
@@ -89,7 +95,7 @@ function createInitialState() {
       voiceReplyEnabled: true,
       lang: 'ar-EG',
       interactionId: null,
-      statusText: 'اضغط 🎙️ للمحادثة الصوتية أو اكتب أمرك (مثال: شغل الراوتر)',
+      statusText: 'جاهز — تكلّم أو اكتب',
       statusMode: 'idle' // 'idle' | 'working' | 'listening' | 'speaking' | 'ok' | 'bad'
     }
   };

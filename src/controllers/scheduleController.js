@@ -29,7 +29,7 @@ exports.updateSchedule = (req, res, next) => {
 
     const cleanOn = onTime.trim();
     const cleanOff = offTime.trim();
-    const result = mqtt.setSchedule(outletId, parsedEnabled, cleanOn, cleanOff);
+    const result = mqtt.setSchedule(outletId, parsedEnabled, cleanOn, cleanOff, req.user?.name || null);
 
     res.json({
       success: true,

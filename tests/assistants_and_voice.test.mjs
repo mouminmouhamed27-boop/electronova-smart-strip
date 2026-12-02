@@ -300,6 +300,63 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   assert.equal(recoveredRes.body.interactionId, 'int_recovered_2');
   assert.equal(retryCallCount, 2);
 
+  // ── 3c. English Voice Mode: English feedbackSpeech + Sulafat TTS voice + English Live token ──
+  let capturedEnTtsVoice = null;
+  let capturedLivePrompt = '';
+  let capturedLiveVoice = '';
+  voiceService._client = {
+    interactions: {
+      create: async (body) => {
+        if (body.model === config.gemini.ttsModel) {
+          capturedEnTtsVoice = body.generation_config?.speech_config?.[0]?.voice;
+          return {
+            id: 'int_tts_en',
+            steps: [{ type: 'model_output', content: [{ type: 'audio', data: Buffer.from('RIFFenwav').toString('base64'), mime_type: 'audio/wav' }] }]
+          };
+        }
+        return {
+          id: 'int_conv_en',
+          steps: [{
+            type: 'model_output',
+            content: [{
+              type: 'text',
+              text: JSON.stringify({
+                matched: true,
+                statusOnly: true,
+                transcript: 'what is the temperature',
+                actions: [],
+                feedbackAr: 'الحرارة طبيعية',
+                feedbackEn: 'The strip temperature is 31.5 degrees Celsius.'
+              })
+            }]
+          }]
+        };
+      }
+    },
+    authTokens: {
+      create: async (opts) => {
+        const cfg = opts?.config?.liveConnectConstraints?.config || {};
+        capturedLivePrompt = cfg.systemInstruction?.parts?.[0]?.text || '';
+        capturedLiveVoice = cfg.speechConfig?.voiceConfig?.prebuiltVoiceConfig?.voiceName || '';
+        return { name: 'ephemeral_en_tok' };
+      }
+    }
+  };
+  const enConvRes = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    transcript: 'what is the temperature',
+    language: 'en',
+    speak: true,
+    fastFirst: true
+  }, adminToken);
+  assert.equal(enConvRes.status, 200);
+  assert.match(enConvRes.body.feedbackSpeech, /Strip temperature is/i);
+  assert.equal(capturedEnTtsVoice, 'Sulafat');
+
+  const enLiveRes = await jsonReq(baseUrl, '/api/voice/live-token', 'POST', { language: 'en' }, adminToken);
+  assert.equal(enLiveRes.status, 200);
+  assert.equal(capturedLiveVoice, 'Puck');
+  assert.match(capturedLivePrompt, /ALWAYS reply in natural, friendly, conversational English/);
+
   // ── 4. Direct OAuth 2.0 Flow (/oauth/authorize -> /oauth/token) ──
   const missingRedir = await fetch(`${baseUrl}/oauth/authorize`);
   assert.equal(missingRedir.status, 400);

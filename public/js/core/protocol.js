@@ -204,6 +204,9 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
           ...(raw.ip !== undefined ? { ip: raw.ip } : {}),
           ...(raw.rssi !== undefined ? { rssi: finiteOr(raw.rssi, null) } : {}),
           ...(raw.firmwareVersion ? { firmwareVersion: raw.firmwareVersion } : {}),
+          ...(raw.uptimeSec !== undefined || raw.uptime !== undefined
+            ? { uptimeSec: Math.round(finiteOr(raw.uptimeSec ?? raw.uptime, prevState.diagnostics?.uptimeSec || 0)) }
+            : {}),
           ...(lastTripReason ? { lastTripReason } : {}),
           overcurrentTrips
         },

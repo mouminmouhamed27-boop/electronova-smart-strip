@@ -37,7 +37,10 @@ const defaultData = {
       firmwareVersion: null,
       bootSelfTest: null,
       lastTripReason: null,
-      overcurrentTrips: 0
+      overcurrentTrips: 0,
+      connectedAt: null,
+      uptimeSec: 0,
+      outletLastTrips: {}
     },
     outlets: [
       { id: 1, name: 'راوتر / جهاز أساسي', priority: 1, isProtected: true, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.000 },
@@ -238,9 +241,18 @@ class StorageService {
     const prevOverheatLocked = Boolean(dev.safety.isOverheatLocked);
 
     if (!retained) {
+      if (!dev.isOnline || !dev.diagnostics.connectedAt) {
+        dev.diagnostics.connectedAt = new Date(nowMs).toISOString();
+      }
       dev.isOnline = true;
       if (connectionMode) dev.connectionMode = connectionMode;
       dev.lastHeartbeat = new Date(nowMs).toISOString();
+      const rawUptime = toFiniteNumber(payload.uptimeSec !== undefined ? payload.uptimeSec : payload.uptime);
+      if (rawUptime !== null && rawUptime >= 0) {
+        dev.diagnostics.uptimeSec = Math.round(rawUptime);
+      } else if (dev.diagnostics.connectedAt) {
+        dev.diagnostics.uptimeSec = Math.max(0, Math.round((nowMs - Date.parse(dev.diagnostics.connectedAt)) / 1000));
+      }
     }
 
     // 0. Optional Diagnostics from ESP32
@@ -458,15 +470,21 @@ class StorageService {
   }
 
   setDeviceOnline(connectionMode = null) {
+    const nowIso = new Date().toISOString();
+    if (!this.data.device.isOnline || !this.data.device.diagnostics.connectedAt) {
+      this.data.device.diagnostics.connectedAt = nowIso;
+    }
     this.data.device.isOnline = true;
     if (connectionMode) this.data.device.connectionMode = connectionMode;
-    this.data.device.lastHeartbeat = new Date().toISOString();
+    this.data.device.lastHeartbeat = nowIso;
     this.saveData();
   }
 
   setDeviceOffline() {
     this.data.device.isOnline = false;
     this.data.device.connectionMode = 'offline';
+    this.data.device.diagnostics.connectedAt = null;
+    this.data.device.diagnostics.uptimeSec = 0;
     this.saveData();
   }
 

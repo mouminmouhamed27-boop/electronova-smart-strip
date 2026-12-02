@@ -28,6 +28,7 @@ exports.updateOutletMeta = (req, res) => {
 
   storage.logEvent({
     source: 'api_backend',
+    userName: req.user?.name || null,
     action: 'outlet_meta_updated',
     details: { outletId, name: updated.name, priority: updated.priority, isProtected: updated.isProtected }
   });
@@ -52,7 +53,7 @@ exports.setOutlet = (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid boolean "state" (true/false) is required.' });
     }
 
-    const result = mqtt.setOutletState(outletId, parsedState);
+    const result = mqtt.setOutletState(outletId, parsedState, 'api_backend', req.user?.name || null);
 
     res.json({
       success: true,
@@ -75,7 +76,7 @@ exports.setMasterAll = (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid boolean "state" (true/false) is required.' });
     }
 
-    const result = mqtt.setAllOutlets(parsedState);
+    const result = mqtt.setAllOutlets(parsedState, 'api_backend', req.user?.name || null);
 
     res.json({
       success: true,
@@ -103,7 +104,7 @@ exports.setTimer = (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid integer "delaySec" (1-86400) is required.' });
     }
 
-    const result = mqtt.setTimer(outletId, rawDelay);
+    const result = mqtt.setTimer(outletId, rawDelay, req.user?.name || null);
 
     res.json({
       success: true,

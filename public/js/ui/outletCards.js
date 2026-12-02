@@ -209,45 +209,63 @@ export function patchOutletCards(state) {
 
     if (!ready) {
       card.classList.add('card-offline');
+      card.title = 'غير متصل — وصّل ESP32 للتشغيل';
       sw.classList.add('switch-offline');
+      sw.title = 'غير متصل';
       dot.style.background = 'var(--mute)';
-      stateLabel.textContent = '🔌 غير متصل (بانتظار ESP32)';
+      stateLabel.textContent = '🔒 غير متصل';
+      stateLabel.title = 'غير متصل';
       stateLabel.style.color = 'var(--mute)';
     } else if (isPending) {
+      card.title = '';
+      sw.title = 'جاري التنفيذ...';
       card.classList.add('card-pending');
       sw.classList.add('switch-pending');
       dot.style.background = 'var(--warn)';
       stateLabel.textContent = '⏳ جاري التنفيذ (بانتظار تأكيد ESP32)...';
       stateLabel.style.color = 'var(--warn)';
     } else if (o.state) {
+      card.title = '';
+      sw.title = `فصل ${o.name || `مخرج ${o.id}`}`;
       card.classList.add('card-on');
       dot.style.background = 'var(--accent-2)';
       stateLabel.textContent = STRINGS.onLabel;
       stateLabel.style.color = 'var(--accent-2)';
     } else if (sensorFault) {
+      card.title = '';
+      sw.title = 'محظور بسبب عطل الحساس';
       card.classList.add('card-locked');
       sw.classList.add('switch-locked');
       dot.style.background = 'var(--danger)';
       stateLabel.textContent = STRINGS.sensorFaultOutletLabel;
       stateLabel.style.color = 'var(--danger)';
     } else if (overheat) {
+      card.title = '';
+      sw.title = 'محظور بسبب ارتفاع الحرارة';
       card.classList.add('card-locked');
       sw.classList.add('switch-locked');
       dot.style.background = 'var(--danger)';
       stateLabel.textContent = STRINGS.overheatOutletLabel;
       stateLabel.style.color = 'var(--danger)';
     } else if (latched) {
+      card.title = '';
+      sw.title = 'قفل دائم للتيار الزائد';
       card.classList.add('card-locked');
       sw.classList.add('switch-locked');
       dot.style.background = 'var(--danger)';
       stateLabel.textContent = STRINGS.latchedOutletLabel;
       stateLabel.style.color = 'var(--danger)';
     } else if (overload) {
+      card.title = '';
+      sw.title = 'محظور بسبب زيادة الحمل';
       card.classList.add('card-warn');
       sw.classList.add('switch-locked');
       dot.style.background = 'var(--warn)';
       stateLabel.textContent = STRINGS.overloadOutletLabel;
       stateLabel.style.color = 'var(--warn)';
+    } else {
+      card.title = '';
+      sw.title = `تشغيل ${o.name || `مخرج ${o.id}`}`;
     } else {
       dot.style.background = 'var(--mute)';
       stateLabel.textContent = STRINGS.offLabel;

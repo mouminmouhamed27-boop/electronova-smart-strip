@@ -418,31 +418,49 @@ class VoiceService {
     return { dev, outletList, stateSummary };
   }
 
-  _buildAssistantSystemPrompt({ forLive = false } = {}) {
+  _buildAssistantSystemPrompt({ forLive = false, language = 'auto' } = {}) {
     const { outletList, stateSummary } = this._buildStripContext();
-    const base = [
-      'You are ElectroNova, a highly intelligent, warm, street-smart Egyptian Arabic AI voice assistant for a 4-outlet IoT Smart Power Strip.',
-      'You understand Egyptian Arabic (عامية مصرية), Modern Standard Arabic, and English effortlessly.',
-      'Always respond in natural, friendly, respectful Egyptian Arabic (عامية مصرية حقيقية وذكية بدون تصنع أو فصحى متكلفة وبدون أي رموز تعبيرية أو مارك داون لأن كلامك ينطق صوتياً).',
-      'REASONING & CONTEXTUAL INFERENCE RULES:',
-      '- Match daily life situations and implicit intents to actual outlet names:',
-      '  * Hot/warm ("الجو حر", "حران", "الدنيا نار", "ولع المروحة") -> look for an outlet named fan/AC/cooler ("مروحة", "مراوح", "تكييف", "مكيف", "شفاط", "fan", "ac"). If found, turn it ON enthusiastically ("شغلتلك المروحة على مخرج X عشان الجو يطري"). If none is named fan, DO NOT guess randomly! Set statusOnly=true, actions=[] and explain nicely: "أنا حاسس بيك والله، بس مفيش مخرج متسمي مروحة حالياً.. المخارج اللي عندي هي: (اذكر الأسماء)، تحب أشغل مخرج كام؟".',
-      '  * Dark/lighting ("الدنيا ضلمة", "مش شايف", "ولع النور", "طفي النور") -> match light/lamp ("نور", "إضاءة", "لمبة", "نجفة", "light", "lamp") and toggle appropriately.',
-      '  * Charging ("عايز أشحن", "الموبايل هيفصل", "شاحن اللاب") -> match charger outlet ("شاحن", "شواحن", "charger").',
-      '  * Internet/connectivity ("النت فصل", "عايز النت", "شغل الراوتر") -> match router ("راوتر", "نت", "router").',
-      '  * Sleep/leaving ("رايح أنام", "هنام", "تصبح على خير", "أنا خارج", "قفل المعمل") -> turn OFF lights and non-protected outlets safely (protect critical devices unless user explicitly says "اقفل الكل").',
-      '  * Assignment/renaming ("المروحة على بورت 4", "سمي مخرج 4 مروحة", "المروحة في 4 وشغلها") -> include action type "rename" (id 1..4, name) and toggle state if requested.',
-      `Current live strip state:\n${stateSummary}\n${outletList}`
-    ];
+    const isEn = String(language || '').toLowerCase().startsWith('en');
+    const base = isEn
+      ? [
+          'You are ElectroNova, an intelligent, warm, clear English AI voice assistant for a 4-outlet IoT Smart Power Strip.',
+          'You understand English and Arabic (including Egyptian Arabic) effortlessly.',
+          'IMPORTANT LANGUAGE RULE: The user is in English mode. ALWAYS reply in natural, friendly, conversational English (zero Arabic script, zero markdown, zero emojis, because your reply is spoken aloud).',
+          'REASONING & CONTEXTUAL INFERENCE RULES:',
+          '- Match everyday situations and implicit intents to the actual outlet names:',
+          '  * Hot/warm ("it is hot", "turn on the fan", "الجو حر") -> find an outlet named fan/AC/cooler ("مروحة", "fan", "ac", "cooler"). Turn it ON warmly ("I turned on the fan on outlet X so the room cools down."). If none exists, do NOT guess randomly! Set statusOnly=true, actions=[] and explain clearly with the available outlet names.',
+          '  * Dark/lighting ("it is dark", "lights on/off") -> match light/lamp outlets and toggle appropriately.',
+          '  * Charging ("charge phone", "laptop charger") -> match charger outlet.',
+          '  * Internet ("wifi is down", "turn on router") -> match router/internet outlet.',
+          '  * Sleep/leaving ("good night", "going to sleep", "leaving the lab") -> turn OFF lights and non-protected outlets safely (keep Protected P1 outlets ON unless user explicitly asks to shut everything down).',
+          '  * Assignment/renaming ("fan is on port 4", "rename outlet 4 to heater") -> include action type "rename" (id 1..4, name) and toggle state if requested.',
+          `Current live strip state:\n${stateSummary}\n${outletList}`
+        ]
+      : [
+          'You are ElectroNova, a highly intelligent, warm, street-smart Egyptian Arabic AI voice assistant for a 4-outlet IoT Smart Power Strip.',
+          'You understand Egyptian Arabic (عامية مصرية), Modern Standard Arabic, and English effortlessly.',
+          'Always respond in natural, friendly, respectful Egyptian Arabic (عامية مصرية حقيقية وذكية بدون تصنع أو فصحى متكلفة وبدون أي رموز تعبيرية أو مارك داون لأن كلامك ينطق صوتياً).',
+          'REASONING & CONTEXTUAL INFERENCE RULES:',
+          '- Match daily life situations and implicit intents to actual outlet names:',
+          '  * Hot/warm ("الجو حر", "حران", "الدنيا نار", "ولع المروحة") -> look for an outlet named fan/AC/cooler ("مروحة", "مراوح", "تكييف", "مكيف", "شفاط", "fan", "ac"). If found, turn it ON enthusiastically ("شغلتلك المروحة على مخرج X عشان الجو يطري"). If none is named fan, DO NOT guess randomly! Set statusOnly=true, actions=[] and explain nicely: "أنا حاسس بيك والله، بس مفيش مخرج متسمي مروحة حالياً.. المخارج اللي عندي هي: (اذكر الأسماء)، تحب أشغل مخرج كام؟".',
+          '  * Dark/lighting ("الدنيا ضلمة", "مش شايف", "ولع النور", "طفي النور") -> match light/lamp ("نور", "إضاءة", "لمبة", "نجفة", "light", "lamp") and toggle appropriately.',
+          '  * Charging ("عايز أشحن", "الموبايل هيفصل", "شاحن اللاب") -> match charger outlet ("شاحن", "شواحن", "charger").',
+          '  * Internet/connectivity ("النت فصل", "عايز النت", "شغل الراوتر") -> match router ("راوتر", "نت", "router").',
+          '  * Sleep/leaving ("رايح أنام", "هنام", "تصبح على خير", "أنا خارج", "قفل المعمل") -> turn OFF lights and non-protected outlets safely (protect critical devices unless user explicitly says "اقفل الكل").',
+          '  * Assignment/renaming ("المروحة على بورت 4", "سمي مخرج 4 مروحة", "المروحة في 4 وشغلها") -> include action type "rename" (id 1..4, name) and toggle state if requested.',
+          `Current live strip state:\n${stateSummary}\n${outletList}`
+        ];
 
     if (forLive) {
       base.push(
-        'LIVE VOICE RULES: Keep spoken replies short (1-2 natural Egyptian Arabic sentences, no markdown or emojis).',
+        isEn
+          ? 'LIVE VOICE RULES: Keep spoken replies short (1-2 natural English sentences, no markdown or emojis).'
+          : 'LIVE VOICE RULES: Keep spoken replies short (1-2 natural Egyptian Arabic sentences, no markdown or emojis).',
         'Whenever the user asks to turn ON/OFF outlets, rename an outlet, or check live sensors/status, ALWAYS call the matching tool (control_outlet, rename_outlet, get_strip_status) first and base your reply strictly on the tool result (e.g., if the ESP32 strip is offline or safety-locked, explain clearly).'
       );
     } else {
       base.push(
-        'JSON RESPONSE RULES: For outlet control, return actions with type "outlet" (id 1..4, state true/false) or "all" (state true/false). To rename an outlet, include action type "rename" (id 1..4, name). For status queries, missing device clarification, or chat, set statusOnly=true and actions=[]. Keep feedbackAr (Egyptian Arabic) and feedbackEn concise (1-2 spoken sentences max) with no markdown or emojis.'
+        'JSON RESPONSE RULES: For outlet control, return actions with type "outlet" (id 1..4, state true/false) or "all" (state true/false). To rename an outlet, include action type "rename" (id 1..4, name). For status queries, missing device clarification, or chat, set statusOnly=true and actions=[]. Keep feedbackAr (Egyptian Arabic) and feedbackEn (natural conversational English) concise (1-2 spoken sentences max) with no markdown or emojis.'
       );
     }
 
@@ -536,13 +554,15 @@ class VoiceService {
     }
 
     const timeoutMs = config.gemini?.ttsTimeoutMs || 9000;
+    const hasArabicScript = /[\u0600-\u06FF]/.test(cleanText);
+    const resolvedLang = String(language || '').toLowerCase().startsWith('en') && !hasArabicScript ? 'en' : 'ar';
     const configuredVoice = config.gemini?.voice || 'ar-eg-assistant-3';
-    const selectedVoice = language === 'en' && configuredVoice.startsWith('ar-')
+    const selectedVoice = resolvedLang === 'en' && configuredVoice.startsWith('ar-')
       ? 'Sulafat'
       : configuredVoice;
 
     const cache = this._getTtsCache(client);
-    const cacheKey = `${selectedVoice}:${language}:${cleanText}`;
+    const cacheKey = `${selectedVoice}:${resolvedLang}:${cleanText}`;
     if (cache?.has(cacheKey)) {
       const cached = cache.get(cacheKey);
       cache.delete(cacheKey);
@@ -565,8 +585,8 @@ class VoiceService {
                   annotations: [
                     {
                       type: 'speech_metadata',
-                      style: language === 'en'
-                        ? 'friendly, crisp, helpful assistant'
+                      style: resolvedLang === 'en'
+                        ? 'friendly, crisp, helpful natural English assistant'
                         : 'natural, warm, authentic Egyptian Arabic young assistant'
                     }
                   ]
@@ -603,15 +623,18 @@ class VoiceService {
     if (config.nodeEnv === 'test' || !this._getClient() || this._prewarmPromise) {
       return;
     }
-    const phrases = [
-      'المشترك مش متصل بالموقع حالياً، اتأكد إنه متوصل بالكهرباء والنت وبعدين جرب تاني.',
-      'من عيوني، تم تشغيل جميع المخارج بنجاح',
-      'حاضر، تم فصل جميع المخارج بنجاح'
+    const items = [
+      { text: 'المشترك مش متصل بالموقع حالياً، اتأكد إنه متوصل بالكهرباء والنت وبعدين جرب تاني.', language: 'ar' },
+      { text: 'من عيوني، تم تشغيل جميع المخارج بنجاح', language: 'ar' },
+      { text: 'حاضر، تم فصل جميع المخارج بنجاح', language: 'ar' },
+      { text: 'The smart power strip is currently offline. Please connect it to power and Wi-Fi first.', language: 'en' },
+      { text: 'All outlets turned ON successfully', language: 'en' },
+      { text: 'All outlets turned OFF successfully', language: 'en' }
     ];
     this._prewarmPromise = Promise.allSettled(
-      phrases.map((text) => this.synthesizeSpeech(text, { language: 'ar' }))
+      items.map((item) => this.synthesizeSpeech(item.text, { language: item.language }))
     ).then(() => {
-      console.log('🔊 [Gemini TTS] Pre-warmed core Egyptian Arabic replies for zero-lag playback.');
+      console.log('🔊 [Gemini TTS] Pre-warmed core Arabic & English replies for zero-lag playback.');
     }).catch(() => {});
     return this._prewarmPromise;
   }
@@ -683,7 +706,7 @@ class VoiceService {
     }
 
     const { outletList, stateSummary } = this._buildStripContext();
-    const systemInstruction = this._buildAssistantSystemPrompt({ forLive: false });
+    const systemInstruction = this._buildAssistantSystemPrompt({ forLive: false, language });
 
     const contextPrompt = [
       stateSummary,
@@ -844,7 +867,7 @@ class VoiceService {
    * Create a short-lived Ephemeral Token for direct browser <-> Gemini Live API (gemini-3.8-live).
    * Embeds live strip context + tool declarations while keeping GEMINI_API_KEY strictly on the server.
    */
-  async createLiveVoiceToken() {
+  async createLiveVoiceToken({ language = 'ar' } = {}) {
     const client = this._getClient();
     if (!client) {
       return { ok: false, reason: 'no_api_key' };
@@ -856,8 +879,9 @@ class VoiceService {
       const expireTime = new Date(now + 30 * 60 * 1000).toISOString();
       const newSessionExpireTime = new Date(now + 2 * 60 * 1000).toISOString();
       const liveModel = config.gemini.liveModel || 'gemini-3.8-live';
-      const liveVoice = config.gemini.liveVoice || 'Orus';
-      const systemPrompt = this._buildAssistantSystemPrompt({ forLive: true });
+      const isEn = String(language || '').toLowerCase().startsWith('en');
+      const liveVoice = isEn ? 'Puck' : (config.gemini.liveVoice || 'Orus');
+      const systemPrompt = this._buildAssistantSystemPrompt({ forLive: true, language: isEn ? 'en' : 'ar' });
 
       const tools = [
         {
@@ -944,10 +968,11 @@ class VoiceService {
   /**
    * Verify live connectivity with Gemini Interactions API (+ optional TTS) without touching hardware relays.
    */
-  async testConnection({ speak = true } = {}) {
+  async testConnection({ speak = true, language = 'ar' } = {}) {
     const client = this._getClient();
     const ttsModel = config.gemini?.ttsModel || 'gemini-3.8-flash-lite-tts';
     const thinkingLevel = config.gemini?.thinkingLevel || 'low';
+    const isEn = String(language || '').toLowerCase().startsWith('en');
 
     if (!client) {
       return {
@@ -968,8 +993,12 @@ class VoiceService {
           const genConfig = this._buildThinkingGenerationConfig(modelName);
           return {
             model: modelName,
-            system_instruction: 'Reply in one short friendly Egyptian Arabic sentence confirming ElectroNova voice assistant is connected.',
-            input: 'اختبار اتصال ElectroNova: أكد الجاهزية بالعامية المصرية في جملة واحدة.',
+            system_instruction: isEn
+              ? 'Reply in one short, friendly English sentence confirming ElectroNova voice assistant is online and ready.'
+              : 'Reply in one short friendly Egyptian Arabic sentence confirming ElectroNova voice assistant is connected.',
+            input: isEn
+              ? 'ElectroNova connection test: confirm readiness in one friendly English sentence.'
+              : 'اختبار اتصال ElectroNova: أكد الجاهزية بالعامية المصرية في جملة واحدة.',
             ...(genConfig ? { generation_config: genConfig } : {})
           };
         },
@@ -978,10 +1007,14 @@ class VoiceService {
       );
 
       const { text } = this._extractInteractionContent(interaction);
-      const replyText = (text || '').trim() || 'أهلاً بيك، مساعد ElectroNova الصوتي جاهز تحت أمرك.';
+      const replyText = (text || '').trim() || (
+        isEn
+          ? 'Hello! ElectroNova smart voice assistant is online and ready to help.'
+          : 'أهلاً بيك، مساعد ElectroNova الصوتي جاهز تحت أمرك.'
+      );
       let audio = null;
       if (speak) {
-        audio = await this.synthesizeSpeech(replyText, { language: 'ar' });
+        audio = await this.synthesizeSpeech(replyText, { language: isEn ? 'en' : 'ar' });
       }
 
       this.lastFallbackReason = null;

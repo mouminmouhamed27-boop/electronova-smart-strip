@@ -97,6 +97,12 @@ class SafetyService {
           dev.safety.alert = 'OUTLET_OVERCURRENT';
           dev.safety.lastTripReason = `OUTLET_${outlet.id}_OVERCURRENT`;
           dev.diagnostics.lastTripReason = dev.safety.lastTripReason;
+          dev.diagnostics.outletLastTrips = dev.diagnostics.outletLastTrips || {};
+          dev.diagnostics.outletLastTrips[outlet.id] = {
+            reason: 'تجاوز حد المخرج (10A)',
+            amps: outlet.currentAmps,
+            at: new Date().toISOString()
+          };
           storage.logEvent({
             source: 'safety_engine',
             action: 'outlet_overcurrent_trip',
@@ -140,6 +146,12 @@ class SafetyService {
         dev.safety.isOverloadBlocked = true;
         dev.safety.lastTripReason = 'OVERLOAD_SHED';
         dev.diagnostics.lastTripReason = 'OVERLOAD_SHED';
+        dev.diagnostics.outletLastTrips = dev.diagnostics.outletLastTrips || {};
+        dev.diagnostics.outletLastTrips[outletToShed.id] = {
+          reason: `تخفيف حمل (P${outletToShed.priority} • ${totalAmps}A)`,
+          amps: totalAmps,
+          at: new Date().toISOString()
+        };
 
         storage.logEvent({
           source: 'safety_engine',

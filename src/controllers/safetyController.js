@@ -53,6 +53,7 @@ exports.unlockSafety = (req, res, next) => {
 
     storage.logEvent({
       source: 'manual_unlock',
+      userName: req.user?.name || null,
       action: 'safety_unlocked',
       details: 'Admin manual safety & overcurrent latch reset dispatched'
     });

@@ -67,6 +67,12 @@
             <span id="cloudStatusText">السحابة: اتصال...</span>
           </button>
 
+          <!-- Activity Bell Notification Drawer Trigger -->
+          <button id="btnBellLogs" class="chip chip-icon bell-btn" title="سجل النشاط والتنبيهات" aria-label="فتح سجل النشاط والتنبيهات">
+            <i class="fa-solid fa-bell"></i>
+            <span id="bellBadge" class="bell-badge num hidden">0</span>
+          </button>
+
           <!-- Theme Switcher Button -->
           <button id="btnThemeTopbar" class="chip chip-icon" title="تبديل المظهر (داكن / فاتح)" aria-label="تبديل المظهر داكن وفاتح">
             <i id="iconThemeTopbar" class="fa-solid fa-sun"></i>
@@ -108,10 +114,6 @@
         <a href="#energy" class="nav-item" data-route="energy" aria-label="تحليلات الطاقة">
           <i class="fa-solid fa-chart-pie"></i>
           <span>الطاقة</span>
-        </a>
-        <a href="#logs" class="nav-item" data-route="logs" aria-label="سجل الأحداث">
-          <i class="fa-solid fa-clock-rotate-left"></i>
-          <span>السجل</span>
         </a>
         <a href="#settings" class="nav-item" data-route="settings" aria-label="الإعدادات">
           <i class="fa-solid fa-gear"></i>
@@ -259,6 +261,57 @@
               </div>
             </div>
           </section>
+
+          <!-- 3-Part System Health & Load Protection Card -->
+          <section class="card sys-health-card" aria-label="حالة النظام وحماية الأحمال">
+            <div class="section-header" style="margin-bottom:12px">
+              <h3 class="section-title">
+                <i class="fa-solid fa-heart-pulse" style="color:var(--accent-2)"></i>
+                <span>حالة النظام والحماية</span>
+              </h3>
+              <button id="btnOpenLogsFromHealth" type="button" class="btn btn-ghost btn-sm" style="min-height:32px;padding:2px 10px">
+                <i class="fa-solid fa-bell"></i>
+                <span>عرض السجل الكامل</span>
+              </button>
+            </div>
+
+            <div class="sys-health-grid">
+              <!-- Part 1: System Health -->
+              <div class="sys-panel">
+                <div class="sys-panel-head">
+                  <i class="fa-solid fa-server" style="color:var(--accent)"></i>
+                  <span>صحة النظام</span>
+                </div>
+                <div class="sys-kv-list">
+                  <div class="sys-kv"><span>السحابة</span><span id="sysHealthCloud" class="num">--</span></div>
+                  <div class="sys-kv"><span>ESP32</span><span id="sysHealthEsp" class="num">--</span></div>
+                  <div class="sys-kv"><span>آخر اتصال</span><span id="sysHealthLastSeen" class="num">غير متاح</span></div>
+                  <div class="sys-kv"><span>قوة Wi-Fi</span><span id="sysHealthRssi" class="num">--</span></div>
+                  <div class="sys-kv"><span>الفيرموير</span><span id="sysHealthFw" class="num">--</span></div>
+                  <div class="sys-kv"><span>مدة التشغيل</span><span id="sysHealthUptime" class="num">--</span></div>
+                </div>
+              </div>
+
+              <!-- Part 2: Active Alerts (max 3) -->
+              <div class="sys-panel">
+                <div class="sys-panel-head">
+                  <i class="fa-solid fa-shield-halved" style="color:var(--warn)"></i>
+                  <span>تنبيهات نشطة</span>
+                  <span id="sysActiveAlertsCount" class="badge badge-p1 num" style="margin-inline-start:auto">0</span>
+                </div>
+                <div id="sysActiveAlertsList" class="alert-mini-list"></div>
+              </div>
+
+              <!-- Part 3: Load Protection (P1 -> P4) -->
+              <div class="sys-panel">
+                <div class="sys-panel-head">
+                  <i class="fa-solid fa-layer-group" style="color:var(--accent-2)"></i>
+                  <span>حماية الأحمال (<span class="num">P1→P4</span>)</span>
+                </div>
+                <div id="sysLoadProtectionList" class="prio-list"></div>
+              </div>
+            </div>
+          </section>
         </section>
 
         <!-- ══════════ SCREEN 2: OUTLETS ══════════ -->
@@ -362,26 +415,6 @@
           </section>
         </section>
 
-        <!-- ══════════ SCREEN 4: EVENT LOGS ══════════ -->
-        <section id="screen-logs" class="screen" aria-labelledby="title-logs">
-          <div class="section-header">
-            <div>
-              <h2 id="title-logs" class="section-title">
-                <i class="fa-solid fa-clock-rotate-left" style="color:var(--accent-2)"></i>
-                <span>سجل الأحداث والتنبيهات الحي</span>
-              </h2>
-              <p class="section-sub">تتبع أوامر التشغيل، المزامنة، والمساعد الصوتي، وأحداث الأمان بالترتيب الزمني</p>
-            </div>
-            <button id="btnClearLogs" type="button" class="btn btn-ghost btn-sm">
-              <i class="fa-solid fa-trash-can"></i>
-              <span>مسح السجل</span>
-            </button>
-          </div>
-          <section class="card">
-            <div id="logConsole" class="log-box log-box-tall" aria-live="polite"></div>
-          </section>
-        </section>
-
         <!-- ══════════ SCREEN 4: SETTINGS ══════════ -->
         <section id="screen-settings" class="screen" aria-labelledby="title-settings">
           <div class="section-header">
@@ -467,7 +500,7 @@
 
               <label class="checkbox-row">
                 <input id="cfgVoiceBeeps" type="checkbox">
-                <span>تفعيل نغمات التنبيه الصوتية القصيرة عند الأوامر (اختياري)</span>
+                <span>تفعيل نغمة الإنذار الصوتي للتنبيهات الأمنية الحقيقية فقط (حرارة / تيار زائد / عطل حساس)</span>
               </label>
               <label class="checkbox-row">
                 <input id="cfgBrowserTtsFallback" type="checkbox">
@@ -592,8 +625,38 @@
         </button>
       </form>
       <div id="assistantStatusHint" class="assistant-status" aria-live="polite">
-        اضغط 🎙️ للمحادثة الصوتية
+        جاهز — تكلّم أو اكتب
       </div>
+    </aside>
+  </div>
+
+  <!-- ── Slide-over Activity & Notifications Drawer ── -->
+  <div id="activityDrawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true">
+    <aside id="activityDrawer" class="activity-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-head">
+        <h3 id="drawerTitle" class="section-title">
+          <i class="fa-solid fa-bell" style="color:var(--accent)"></i>
+          <span>سجل النشاط والأحداث</span>
+        </h3>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button id="btnClearLogs" type="button" class="btn btn-ghost btn-sm" style="min-height:34px;padding:4px 10px" title="مسح السجل">
+            <i class="fa-solid fa-trash-can"></i>
+            <span>مسح</span>
+          </button>
+          <button id="btnCloseActivityDrawer" type="button" class="chip chip-icon" aria-label="إغلاق سجل النشاط" style="min-width:36px;min-height:36px">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="activityFilterBar" class="drawer-filters" role="group" aria-label="تصفية الأحداث">
+        <button type="button" class="range-pill active" data-filter="all">الكل</button>
+        <button type="button" class="range-pill" data-filter="cmd">أوامر</button>
+        <button type="button" class="range-pill" data-filter="alert">تنبيهات</button>
+        <button type="button" class="range-pill" data-filter="error">أخطاء</button>
+      </div>
+
+      <div id="activityDrawerList" class="drawer-list" aria-live="polite"></div>
     </aside>
   </div>
 

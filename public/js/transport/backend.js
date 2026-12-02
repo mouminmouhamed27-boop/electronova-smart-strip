@@ -188,9 +188,9 @@ export function createBackendTransport(_config, handlers) {
     updateOutletMeta: (id, meta) => api(`/outlets/${id}`, 'PATCH', meta),
     sendVoiceCommand: (transcript, language = 'ar') => api('/voice/command', 'POST', { transcript, language }),
     converseVoice: (payload) => api('/voice/converse', 'POST', payload),
-    createLiveVoiceToken: () => api('/voice/live-token', 'POST'),
-    executeLiveVoiceAction: (name, args = {}) => api('/voice/live-action', 'POST', { name, args }),
-    testVoiceAi: (speak = true) => api('/voice/test', 'POST', { speak }),
+    createLiveVoiceToken: (language = 'ar') => api('/voice/live-token', 'POST', { language }),
+    executeLiveVoiceAction: (name, args = {}, language = 'ar') => api('/voice/live-action', 'POST', { name, args, language }),
+    testVoiceAi: (speak = true, language = 'ar') => api('/voice/test', 'POST', { speak, language }),
     fetchVoiceStatus: () => api('/voice/status'),
     fetchAssistantsStatus: () => api('/assistants/status'),
     simulateAssistant: (platform, payload) => api('/assistants/simulate', 'POST', { platform, payload })
