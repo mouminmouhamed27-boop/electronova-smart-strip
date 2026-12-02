@@ -5,6 +5,7 @@ const voiceService = require('../services/voiceService');
 const config = require('../config');
 
 exports.getLive = (req, res) => {
+  mqtt.syncOfflineIfStale('live_telemetry_check');
   const dev = storage.getDeviceState();
   res.json({
     success: true,

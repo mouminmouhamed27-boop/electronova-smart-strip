@@ -135,7 +135,10 @@ deviceGateway.init({
   },
   onDisconnectDevice: (deviceId) => {
     const dev = storage.getDeviceState();
-    if (deviceId === mqttService.deviceId && (dev.connectionMode === 'ws' || !mqttService.isConnected)) {
+    if (
+      deviceId === mqttService.deviceId &&
+      (dev.connectionMode === 'ws' || !mqttService.isConnected || !mqttService.isHeartbeatFresh(dev, 5000))
+    ) {
       storage.setDeviceOffline();
       storage.logEvent({ source: 'esp32_ws', action: 'offline', details: `ESP32 (${deviceId}) WebSocket disconnected` });
       smartnestBridge.syncFullState({ force: true });

@@ -11,6 +11,7 @@ class MqttService extends EventEmitter {
     super();
     this.client = null;
     this.isConnected = false;
+    this.heartbeatWatchdog = null;
     this.deviceId = config.mqtt.deviceId;
     this.topics = {
       cmd: config.mqtt.topicCmd,
@@ -19,18 +20,70 @@ class MqttService extends EventEmitter {
     };
   }
 
+  getHeartbeatTimeoutMs() {
+    return config.deviceGateway?.heartbeatTimeoutMs || 25000;
+  }
+
+  isHeartbeatFresh(dev = storage.getDeviceState(), maxAgeMs = this.getHeartbeatTimeoutMs()) {
+    if (deviceGateway.isConnected(this.deviceId)) return true;
+    const ts = dev?.lastHeartbeat ? Date.parse(dev.lastHeartbeat) : NaN;
+    if (!Number.isFinite(ts)) return false;
+    return (Date.now() - ts) <= maxAgeMs;
+  }
+
+  syncOfflineIfStale(reason = 'heartbeat_timeout') {
+    const dev = storage.getDeviceState();
+    if (!dev?.isOnline || deviceGateway.isConnected(this.deviceId)) {
+      return false;
+    }
+
+    const isStaleWsMode = dev.connectionMode === 'ws';
+    const isStaleHeartbeat = !this.isHeartbeatFresh(dev);
+    if (!isStaleWsMode && !isStaleHeartbeat) {
+      return false;
+    }
+
+    storage.setDeviceOffline();
+    storage.logEvent({
+      source: 'heartbeat_watchdog',
+      action: 'offline',
+      details: {
+        deviceId: this.deviceId,
+        reason: isStaleWsMode ? 'ws_socket_closed' : reason,
+        lastHeartbeat: dev.lastHeartbeat || null
+      }
+    });
+    smartnestBridge.syncFullState({ force: true });
+    this.emit('telemetry', storage.getDeviceState());
+    return true;
+  }
+
   isDeviceTransportConnected() {
     return Boolean(deviceGateway.isConnected(this.deviceId) || this.isConnected);
   }
 
   getConnectionMode() {
     if (deviceGateway.isConnected(this.deviceId)) return 'ws';
+    this.syncOfflineIfStale();
     if (this.isConnected && storage.getDeviceState().isOnline) return 'mqtt';
     return 'offline';
   }
 
+  _startHeartbeatWatchdog() {
+    clearInterval(this.heartbeatWatchdog);
+    this.heartbeatWatchdog = setInterval(() => {
+      try {
+        this.syncOfflineIfStale('heartbeat_timeout');
+      } catch (_) {}
+    }, 5000);
+    if (typeof this.heartbeatWatchdog.unref === 'function') {
+      this.heartbeatWatchdog.unref();
+    }
+  }
+
   connect() {
     console.log(`🔌 [MQTT Service] Connecting to broker: ${config.mqtt.brokerUrl} (Device: ${this.deviceId})`);
+    this._startHeartbeatWatchdog();
 
     const options = {
       clientId: config.mqtt.clientId,
@@ -223,6 +276,7 @@ class MqttService extends EventEmitter {
   }
 
   requireDeviceConnected() {
+    this.syncOfflineIfStale('command_blocked_stale_heartbeat');
     const dev = storage.getDeviceState();
     if (!this.isDeviceTransportConnected()) {
       const err = new Error('🚫 Action rejected: Neither ESP32 WebSocket (/ws/device) nor EMQX broker is connected.');
@@ -366,6 +420,8 @@ class MqttService extends EventEmitter {
   }
 
   disconnect() {
+    clearInterval(this.heartbeatWatchdog);
+    this.heartbeatWatchdog = null;
     if (this.client) {
       try {
         this.client.end(true);

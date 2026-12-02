@@ -3,6 +3,7 @@ const mqtt = require('../services/mqttService');
 const { parseBooleanStrict, parseOutletId } = require('../utils/validators');
 
 exports.getOutlets = (req, res) => {
+  mqtt.syncOfflineIfStale('outlets_list_check');
   const dev = storage.getDeviceState();
   res.json({
     success: true,

@@ -10,6 +10,7 @@ const voiceService = require('./voiceService');
  */
 class AssistantWebhookService {
   _getDeviceEndpoints() {
+    mqttService.syncOfflineIfStale('assistant_state_check');
     const dev = storage.getDeviceState();
     const outlets = (dev.outlets || []).map((o) => ({
       id: `electronova-outlet-${o.id}`,
@@ -165,6 +166,11 @@ class AssistantWebhookService {
                   states: { online: true, on: desiredState }
                 });
               } catch (err) {
+                storage.logEvent({
+                  source: 'google_direct',
+                  action: 'voice_command_blocked',
+                  details: { outletId: target.type === 'all' ? 'all' : target.id, targetState: desiredState, reason: err.message }
+                });
                 results.push({
                   ids: [devId],
                   status: 'ERROR',

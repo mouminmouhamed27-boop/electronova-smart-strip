@@ -40,7 +40,8 @@ module.exports = {
   deviceGateway: {
     authToken: (process.env.DEVICE_AUTH_TOKEN || '').trim(),
     firmwareVersion: (process.env.OTA_FIRMWARE_VERSION || '3.0.0').trim(),
-    firmwareUrl: (process.env.OTA_FIRMWARE_URL || '').trim()
+    firmwareUrl: (process.env.OTA_FIRMWARE_URL || '').trim(),
+    heartbeatTimeoutMs: Math.max(5000, parseInt(process.env.DEVICE_HEARTBEAT_TIMEOUT_MS || '25000', 10) || 25000)
   },
   smartnest: {
     enabled: process.env.SMARTNEST_ENABLED === 'false' ? false : hasSmartnestCreds,

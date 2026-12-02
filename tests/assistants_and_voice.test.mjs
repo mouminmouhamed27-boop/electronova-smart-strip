@@ -426,4 +426,43 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   smartnestBridge.stop();
 
   espWs.close();
+  await new Promise((r) => setTimeout(r, 80));
+
+  // ── 8. Offline / Stale MQTT heartbeat must block Google Assistant EXECUTE & report OFFLINE ──
+  const origMqttConnected = mqttService.isConnected;
+  const origMqttClient = mqttService.client;
+  mqttService.isConnected = true;
+  mqttService.client = { publish: (_t, _p, _o, cb) => cb?.(null) };
+  storage.data.device.isOnline = true;
+  storage.data.device.connectionMode = 'mqtt';
+  storage.data.device.lastHeartbeat = new Date(Date.now() - 120000).toISOString();
+  storage.updateAllOutlets(false);
+
+  const staleQuery = await jsonReq(baseUrl, '/api/assistants/google', 'POST', {
+    requestId: 'g_query_stale',
+    inputs: [{ intent: 'action.devices.QUERY', payload: { devices: [{ id: 'electronova-outlet-1' }] } }]
+  }, oauthAccessToken);
+  assert.equal(staleQuery.status, 200);
+  assert.equal(staleQuery.body.payload.devices['electronova-outlet-1'].status, 'OFFLINE');
+  assert.equal(staleQuery.body.payload.devices['electronova-outlet-1'].online, false);
+
+  const staleExec = await jsonReq(baseUrl, '/api/assistants/google', 'POST', {
+    requestId: 'g_exec_stale',
+    inputs: [{
+      intent: 'action.devices.EXECUTE',
+      payload: {
+        commands: [{
+          devices: [{ id: 'electronova-all' }],
+          execution: [{ command: 'action.devices.commands.OnOff', params: { on: true } }]
+        }]
+      }
+    }]
+  }, oauthAccessToken);
+  assert.equal(staleExec.status, 200);
+  assert.equal(staleExec.body.payload.commands[0].status, 'ERROR');
+  assert.equal(staleExec.body.payload.commands[0].errorCode, 'deviceOffline');
+  assert.ok(storage.getDeviceState().outlets.every((o) => o.state === false), 'Outlets must stay OFF when ESP32 is offline');
+
+  mqttService.isConnected = origMqttConnected;
+  mqttService.client = origMqttClient;
 });
