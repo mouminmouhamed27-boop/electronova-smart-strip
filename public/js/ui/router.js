@@ -4,7 +4,7 @@
 
 import { store } from '../core/store.js';
 
-const VALID_ROUTES = ['home', 'outlets', 'energy', 'settings'];
+const VALID_ROUTES = ['home', 'outlets', 'energy', 'logs', 'settings'];
 
 function parseHash() {
   const raw = (window.location.hash || '#home').replace('#', '').trim().toLowerCase();

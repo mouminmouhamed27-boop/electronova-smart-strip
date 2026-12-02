@@ -109,6 +109,10 @@
           <i class="fa-solid fa-chart-pie"></i>
           <span>الطاقة</span>
         </a>
+        <a href="#logs" class="nav-item" data-route="logs" aria-label="سجل الأحداث">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>السجل</span>
+        </a>
         <a href="#settings" class="nav-item" data-route="settings" aria-label="الإعدادات">
           <i class="fa-solid fa-gear"></i>
           <span>الإعدادات</span>
@@ -141,8 +145,8 @@
               </div>
               <div class="kpi-body">
                 <div class="kpi-val-wrap num">
-                  <span id="kpiTemp" class="kpi-val">--.-</span>
-                  <span class="kpi-unit">°C</span>
+                  <span id="kpiTemp" class="kpi-val" style="font-size:1.05rem;color:var(--mute)">غير متصل</span>
+                  <span id="kpiTempUnit" class="kpi-unit hidden">°C</span>
                 </div>
                 <svg class="ring-gauge" viewBox="0 0 60 60" aria-hidden="true">
                   <circle class="ring-bg" cx="30" cy="30" r="24"/>
@@ -233,41 +237,28 @@
             <div id="quickTiles" class="quick-tiles"></div>
           </section>
 
-          <!-- Live Power SVG Chart & Event Log -->
-          <div class="two-col-grid">
-            <section class="card">
-              <div class="section-header" style="margin-bottom:12px">
-                <h3 class="section-title">
-                  <i class="fa-solid fa-chart-area" style="color:var(--accent)"></i>
-                  <span>مخطط القدرة اللحظي (واط)</span>
-                </h3>
-                <div class="range-pills" role="group" aria-label="نطاق المخطط">
-                  <button type="button" id="chartRange30" class="range-pill active" data-range="30">آخر 30</button>
-                  <button type="button" id="chartRangeHour" class="range-pill" data-range="hour">ساعة</button>
-                  <button type="button" id="chartRangeAll" class="range-pill" data-range="all">الكل</button>
-                </div>
+          <!-- Live Power SVG Chart (Full Width on Home) -->
+          <section class="card">
+            <div class="section-header" style="margin-bottom:12px">
+              <h3 class="section-title">
+                <i class="fa-solid fa-chart-area" style="color:var(--accent)"></i>
+                <span>مخطط القدرة اللحظي (واط)</span>
+              </h3>
+              <div class="range-pills" role="group" aria-label="نطاق المخطط">
+                <button type="button" id="chartRange30" class="range-pill active" data-range="30">آخر 30</button>
+                <button type="button" id="chartRangeHour" class="range-pill" data-range="hour">ساعة</button>
+                <button type="button" id="chartRangeAll" class="range-pill" data-range="all">الكل</button>
               </div>
-              <div id="powerChartWrap" class="chart-wrap">
-                <svg id="powerChartSvg" class="chart-svg" viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="مخطط استهلاك القدرة"></svg>
-                <div id="chartTooltip" class="chart-tooltip hidden"></div>
-                <div id="powerChartEmpty" class="chart-empty">
-                  <i class="fa-solid fa-wave-square" style="font-size:1.4rem"></i>
-                  <span>في انتظار أول قراءة حية من المشترك...</span>
-                </div>
+            </div>
+            <div id="powerChartWrap" class="chart-wrap">
+              <svg id="powerChartSvg" class="chart-svg" viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="مخطط استهلاك القدرة"></svg>
+              <div id="chartTooltip" class="chart-tooltip hidden"></div>
+              <div id="powerChartEmpty" class="chart-empty">
+                <i class="fa-solid fa-wave-square" style="font-size:1.4rem"></i>
+                <span>في انتظار أول قراءة حية من المشترك...</span>
               </div>
-            </section>
-
-            <section class="card">
-              <div class="section-header" style="margin-bottom:10px">
-                <h3 class="section-title">
-                  <i class="fa-solid fa-terminal" style="color:var(--accent-2)"></i>
-                  <span>سجل الأحداث الحي</span>
-                </h3>
-                <button id="btnClearLogs" class="btn btn-ghost btn-sm" style="min-height:32px">مسح</button>
-              </div>
-              <div id="logConsole" class="log-box" aria-live="polite"></div>
-            </section>
-          </div>
+            </div>
+          </section>
         </section>
 
         <!-- ══════════ SCREEN 2: OUTLETS ══════════ -->
@@ -368,6 +359,26 @@
               <span>توزيع الاستهلاك على المخارج</span>
             </h3>
             <div id="energyBreakdown" class="energy-list"></div>
+          </section>
+        </section>
+
+        <!-- ══════════ SCREEN 4: EVENT LOGS ══════════ -->
+        <section id="screen-logs" class="screen" aria-labelledby="title-logs">
+          <div class="section-header">
+            <div>
+              <h2 id="title-logs" class="section-title">
+                <i class="fa-solid fa-clock-rotate-left" style="color:var(--accent-2)"></i>
+                <span>سجل الأحداث والتنبيهات الحي</span>
+              </h2>
+              <p class="section-sub">تتبع أوامر التشغيل، المزامنة، والمساعد الصوتي، وأحداث الأمان بالترتيب الزمني</p>
+            </div>
+            <button id="btnClearLogs" type="button" class="btn btn-ghost btn-sm">
+              <i class="fa-solid fa-trash-can"></i>
+              <span>مسح السجل</span>
+            </button>
+          </div>
+          <section class="card">
+            <div id="logConsole" class="log-box log-box-tall" aria-live="polite"></div>
           </section>
         </section>
 

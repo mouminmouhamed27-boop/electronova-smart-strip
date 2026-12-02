@@ -745,6 +745,12 @@
   font-size: 0.76rem;
 }
 
+.log-box-tall {
+  height: auto;
+  min-height: 360px;
+  max-height: 60vh;
+}
+
 .log-row {
   display: flex;
   align-items: flex-start;
@@ -941,9 +947,12 @@
 
 @media (min-width: 900px) {
   .toast-container {
+    top: auto;
+    bottom: calc(var(--voice-dock-h) + 26px);
     left: 20px;
     transform: none;
     align-items: flex-start;
+    max-width: 340px;
   }
 }
 

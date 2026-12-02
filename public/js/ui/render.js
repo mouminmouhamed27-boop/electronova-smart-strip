@@ -240,12 +240,27 @@ export function initRenderer(controller) {
     }
 
     // 5. KPI Cards
+    const hasTempData = state.isOnline || state.lastHeartbeatMs > 0;
     const temp = Number(state.safety.temperatureC ?? 25);
-    const tempPct = Math.min(100, Math.max(0, (temp / 65) * 100));
-    const tempColor = temp >= 65 ? 'var(--danger)' : temp >= 55 ? 'var(--warn)' : 'var(--accent-2)';
-    document.getElementById('kpiTemp').textContent = !state.isOnline && state.lastHeartbeatMs === 0
-      ? '--.-'
-      : (sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1));
+    const tempPct = hasTempData ? Math.min(100, Math.max(0, (temp / 65) * 100)) : 0;
+    const tempColor = !hasTempData
+      ? 'var(--mute)'
+      : (temp >= 65 ? 'var(--danger)' : temp >= 55 ? 'var(--warn)' : 'var(--accent-2)');
+    const kpiTemp = document.getElementById('kpiTemp');
+    const kpiTempUnit = document.getElementById('kpiTempUnit');
+    if (kpiTemp) {
+      if (!hasTempData) {
+        kpiTemp.textContent = 'غير متصل';
+        kpiTemp.style.fontSize = '1.05rem';
+        kpiTemp.style.color = 'var(--mute)';
+        kpiTempUnit?.classList.add('hidden');
+      } else {
+        kpiTemp.textContent = sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1);
+        kpiTemp.style.fontSize = '';
+        kpiTemp.style.color = '';
+        kpiTempUnit?.classList.remove('hidden');
+      }
+    }
     const barTemp = document.getElementById('barTemp');
     barTemp.style.width = `${tempPct}%`;
     barTemp.style.background = tempColor;
@@ -323,6 +338,7 @@ export function initRenderer(controller) {
       const meta = document.getElementById(`quickTileMeta${o.id}`);
       const dot = document.getElementById(`quickTileDot${o.id}`);
       if (!tile) return;
+      tile.disabled = !ready;
       if (title) title.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
       tile.classList.remove('tile-on', 'tile-locked');
       if (!ready) {
