@@ -1,5 +1,5 @@
 /**
- * Reactive UI Renderer (subscribes to Store and updates DOM safely via textContent)
+ * Quiet Instrument Reactive UI Renderer (subscribes to Store and updates DOM safely via textContent)
  */
 
 import { store } from '../core/store.js';
@@ -15,14 +15,11 @@ import { renderPowerChart } from './chart.js';
 import { patchOutletCards } from './outletCards.js';
 import { renderEnergyView } from './energyView.js';
 
-const RING_CIRCUMFERENCE = 2 * Math.PI * 24;
-
-const ACTIVITY_META = {
-  cmd: { cls: 'act-cmd', icon: 'fa-bolt' },
-  alert: { cls: 'act-alert', icon: 'fa-triangle-exclamation' },
-  error: { cls: 'act-error', icon: 'fa-circle-xmark' },
-  ok: { cls: 'act-ok', icon: 'fa-circle-check' },
-  info: { cls: 'act-info', icon: 'fa-circle-info' }
+const PAGE_TITLES = {
+  home: 'نظرة عامة',
+  outlets: 'المخارج الذكية',
+  energy: 'الطاقة والفاتورة',
+  settings: 'الإعدادات'
 };
 
 function formatRelativeTime(ts, fallbackTime = '') {
@@ -37,42 +34,176 @@ function formatRelativeTime(ts, fallbackTime = '') {
   return `منذ ${Math.floor(hours / 24)} ي`;
 }
 
-function formatDuration(sec) {
+function formatDurationAr(sec) {
   const n = Math.max(0, Math.floor(Number(sec) || 0));
   if (!n) return '--';
-  const h = String(Math.floor(n / 3600)).padStart(2, '0');
-  const m = String(Math.floor((n % 3600) / 60)).padStart(2, '0');
-  const s = String(n % 60).padStart(2, '0');
-  return `${h}:${m}:${s}`;
+  const h = Math.floor(n / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  if (h > 0) return `${h} س ${m} د`;
+  if (m > 0) return `${m} د ${n % 60} ث`;
+  return `${n} ث`;
 }
 
-function initQuickTiles(controller) {
+function renderMiniSparkline(history = [], hasData = false) {
+  const svg = document.getElementById('powerMiniSpark');
+  if (!svg) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+
+  if (!hasData || !Array.isArray(history) || history.length < 2) {
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', '0');
+    line.setAttribute('y1', '22');
+    line.setAttribute('x2', '180');
+    line.setAttribute('y2', '22');
+    line.setAttribute('stroke', 'rgba(138, 158, 169, 0.2)');
+    line.setAttribute('stroke-width', '1');
+    line.setAttribute('stroke-dasharray', '3,3');
+    svg.appendChild(line);
+    return;
+  }
+
+  const pts = history.slice(-16);
+  const maxW = Math.max(100, ...pts.map((p) => p.watts || 0));
+  const minW = Math.min(...pts.map((p) => p.watts || 0));
+  const span = Math.max(40, maxW - minW);
+
+  const coords = pts.map((p, i) => {
+    const x = (i / (pts.length - 1)) * 180;
+    const y = 24 - (((p.watts || 0) - minW) / span) * 18;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+
+  const poly = document.createElementNS(ns, 'polyline');
+  poly.setAttribute('fill', 'none');
+  poly.setAttribute('stroke', '#2dd4bf');
+  poly.setAttribute('stroke-width', '1.8');
+  poly.setAttribute('stroke-linejoin', 'round');
+  poly.setAttribute('stroke-linecap', 'round');
+  poly.setAttribute('points', coords);
+  svg.appendChild(poly);
+}
+
+function initQuickOutletsStrip(controller) {
   const wrap = document.getElementById('quickTiles');
   if (!wrap) return;
   wrap.innerHTML = [1, 2, 3, 4].map((id) => `
-    <button id="quickTile${id}" class="quick-tile" type="button" aria-label="تبديل سريع لمخرج ${id}">
-      <div>
-        <div id="quickTileTitle${id}" class="quick-tile-title">مخرج ${id}</div>
-        <div id="quickTileMeta${id}" class="quick-tile-meta num">0 W</div>
+    <div id="quickTile${id}" class="o-cell">
+      <div class="o-top">
+        <div>
+          <div id="quickTileTitle${id}" class="o-name">مخرج ${id}</div>
+          <span id="quickTilePrio${id}" class="o-prio num">P${id}</span>
+        </div>
+        <button id="quickTileSwitch${id}" class="switch" type="button" role="switch" aria-checked="false" aria-label="تبديل مخرج ${id}">
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+        </button>
       </div>
-      <div style="display:flex;align-items:center;gap:6px">
-        <i id="quickTileLock${id}" class="fa-solid fa-lock hidden" style="font-size:.7rem;color:var(--mute)" aria-hidden="true"></i>
-        <span id="quickTileDot${id}" class="dot"></span>
+      <div class="o-mid">
+        <span id="quickTileWatts${id}" class="o-watts num offline">غير متصل</span>
+        <span id="quickTileAmps${id}" class="o-amps num"></span>
       </div>
-    </button>
+      <div class="o-track"><div id="quickTileBar${id}" class="o-track-fill"></div></div>
+    </div>
   `).join('');
 
   [1, 2, 3, 4].forEach((id) => {
-    const btn = document.getElementById(`quickTile${id}`);
-    btn?.addEventListener('click', () => {
+    const sw = document.getElementById(`quickTileSwitch${id}`);
+    sw?.addEventListener('click', () => {
       const o = store.getState().outlets.find((item) => item.id === id);
       controller.setOutlet(id, !(o?.state), { shakeTarget: `quick-${id}` });
     });
   });
 }
 
-function renderSystemHealthCard(state, ready, safetyFlags) {
+function renderLoadProtectionLadder(state, ready) {
+  const ladder = document.getElementById('sysLoadProtectionList');
+  const scaleFill = document.getElementById('loadScaleFill');
+  const remEl = document.getElementById('loadRemainingCap');
+  const amps = Number(state.safety?.totalAmps || 0);
+  const pct = state.isOnline ? Math.min(100, Math.max(0, (amps / 16) * 100)) : 0;
+
+  if (scaleFill) {
+    scaleFill.style.width = `${pct}%`;
+    scaleFill.style.background = amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)';
+  }
+  if (remEl) {
+    remEl.textContent = state.isOnline
+      ? `السعة المتبقية ${Math.max(0, 16 - amps).toFixed(2)} A`
+      : 'السعة المتبقية --';
+  }
+  if (!ladder) return;
+
+  const orderLabels = { 4: 'يُفصل أولاً', 3: 'يُفصل ثانياً', 2: 'يُفصل ثالثاً', 1: 'لا يُفصل' };
+  const lastTrips = state.diagnostics?.outletLastTrips || {};
+  // Display P4 -> P3 -> P2 -> P1 from right to left cleanly
+  const ordered = [...(state.outlets || [])].sort((a, b) => (b.priority || b.id) - (a.priority || a.id));
+
+  ladder.innerHTML = '';
+  ordered.forEach((o) => {
+    const pNum = o.priority || o.id;
+    const trip = lastTrips[o.id];
+    const step = document.createElement('div');
+    step.className = `shed-step${trip?.reason ? ' shed' : (ready && o.state ? ' active' : '')}`;
+
+    const node = document.createElement('span');
+    node.className = 'shed-node';
+
+    const orderSpan = document.createElement('span');
+    orderSpan.className = 'shed-order';
+    orderSpan.textContent = orderLabels[pNum] || `أولوية ${pNum}`;
+
+    const prioSpan = document.createElement('span');
+    prioSpan.className = 'shed-prio num';
+    prioSpan.textContent = `P${pNum}`;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'shed-name';
+    nameSpan.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
+
+    const metaSpan = document.createElement('span');
+    metaSpan.className = 'shed-meta num';
+    if (!ready) {
+      metaSpan.textContent = '--';
+    } else if (o.isProtected || pNum === 1) {
+      metaSpan.textContent = 'محمي دائماً';
+      metaSpan.style.color = 'var(--accent)';
+    } else if (o.state) {
+      metaSpan.textContent = `يحرر ${Number(o.currentAmps || 0).toFixed(2)} A`;
+    } else {
+      metaSpan.textContent = trip?.reason ? trip.reason : 'مفصول بالفعل';
+    }
+
+    step.appendChild(node);
+    step.appendChild(orderSpan);
+    step.appendChild(prioSpan);
+    step.appendChild(nameSpan);
+    step.appendChild(metaSpan);
+    ladder.appendChild(step);
+  });
+}
+
+function renderSystemHealthAndFeed(state, ready, safetyFlags) {
   const d = state.diagnostics || {};
+  const dot = document.getElementById('sysHealthMainDot');
+  const txt = document.getElementById('sysHealthMainText');
+  const sub = document.getElementById('sysHealthSub');
+
+  if (dot && txt && sub) {
+    if (ready) {
+      dot.style.background = 'var(--accent)';
+      txt.textContent = 'متصل';
+      txt.style.color = 'var(--text)';
+      sub.textContent = `آخر قراءة ${state.lastHeartbeatMs ? formatRelativeTime(state.lastHeartbeatMs) : 'الآن'}`;
+    } else {
+      dot.style.background = 'var(--warn)';
+      txt.textContent = 'الجهاز غير متصل';
+      txt.style.color = 'var(--warn)';
+      sub.textContent = state.lastHeartbeatMs > 0
+        ? `لم تصل قراءة ${formatRelativeTime(state.lastHeartbeatMs)}. تأكد من توصيل المشترك بالواي فاي.`
+        : 'في انتظار اتصال ESP32 بالسحابة...';
+    }
+  }
+
   const cloudEl = document.getElementById('sysHealthCloud');
   const espEl = document.getElementById('sysHealthEsp');
   const lastSeenEl = document.getElementById('sysHealthLastSeen');
@@ -81,12 +212,10 @@ function renderSystemHealthCard(state, ready, safetyFlags) {
   const uptimeEl = document.getElementById('sysHealthUptime');
 
   if (cloudEl) {
-    cloudEl.textContent = state.cloudStatus === 'connected' ? 'متصل' : (state.cloudStatus === 'connecting' ? 'يتصل...' : 'منقطع');
-    cloudEl.style.color = state.cloudStatus === 'connected' ? 'var(--accent-2)' : 'var(--warn)';
+    cloudEl.textContent = state.transportType === 'mock' ? 'Mock Simulator' : state.transportType.toUpperCase();
   }
   if (espEl) {
-    espEl.textContent = state.isOnline ? `متصل (${(state.connectionMode || 'ws').toUpperCase()})` : (state.lastHeartbeatMs === 0 ? 'بانتظار التوصيل' : 'غير متصل');
-    espEl.style.color = state.isOnline ? 'var(--accent-2)' : 'var(--warn)';
+    espEl.textContent = state.deviceId || 'EN_SIM1';
   }
   if (lastSeenEl) {
     lastSeenEl.textContent = state.isOnline
@@ -94,117 +223,138 @@ function renderSystemHealthCard(state, ready, safetyFlags) {
       : (state.lastHeartbeatMs > 0 ? formatRelativeTime(state.lastHeartbeatMs) : 'لم يتصل بعد');
   }
   if (rssiEl) {
-    if (d.rssi !== null && d.rssi !== undefined) {
-      const quality = d.rssi >= -60 ? 'ممتازة' : (d.rssi >= -75 ? 'جيدة' : 'ضعيفة');
-      rssiEl.textContent = `${quality} (${d.rssi} dBm)`;
-    } else {
-      rssiEl.textContent = '--';
-    }
+    rssiEl.textContent = d.rssi !== null && d.rssi !== undefined ? `${d.rssi} dBm` : '--';
   }
-  if (fwEl) fwEl.textContent = d.firmwareVersion || '--';
+  if (fwEl) {
+    fwEl.textContent = d.firmwareVersion || '--';
+  }
   if (uptimeEl) {
     let upSec = Number(d.uptimeSec || 0);
     if (!upSec && state.isOnline && d.connectedAt) {
       const started = Date.parse(d.connectedAt);
       if (Number.isFinite(started)) upSec = Math.max(1, Math.floor((Date.now() - started) / 1000));
     }
-    uptimeEl.textContent = state.isOnline ? formatDuration(upSec) : '--';
+    uptimeEl.textContent = state.isOnline ? formatDurationAr(upSec) : '--';
   }
 
-  // Part 2: Active real safety alerts only (max 3)
-  const alerts = [];
-  if (safetyFlags.sensorFault) alerts.push({ text: 'عطل في حساس الحرارة أو التيار (SENSOR_FAULT)', warn: false });
-  if (safetyFlags.overheat) alerts.push({ text: `حماية الحرارة مفعّلة (${Number(state.safety.temperatureC || 0).toFixed(1)}°C ≥ 65°C)`, warn: false });
-  if (safetyFlags.latched) alerts.push({ text: 'قفل دائم للتيار الزائد (3 فصلات متتالية)', warn: false });
-  else if (safetyFlags.overload) alerts.push({ text: `تخفيف أحمال لزيادة التيار (${Number(state.safety.totalAmps || 0).toFixed(1)}A > 16A)`, warn: true });
-  if (state.safety?.isVoltageFault) alerts.push({ text: `جهد الشبكة خارج النطاق (${Number(state.safety.volts || 0).toFixed(0)}V)`, warn: true });
-
-  const countBadge = document.getElementById('sysActiveAlertsCount');
-  const alertsWrap = document.getElementById('sysActiveAlertsList');
-  if (countBadge) {
-    countBadge.textContent = String(alerts.length);
-    countBadge.className = alerts.length > 0 ? 'badge badge-p4 num' : 'badge badge-p1 num';
-  }
-  if (alertsWrap) {
-    alertsWrap.innerHTML = '';
-    if (alerts.length === 0) {
-      const safe = document.createElement('div');
-      safe.className = 'alert-safe-empty';
-      safe.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>الوضع آمن — لا توجد تنبيهات نشطة</span>';
-      alertsWrap.appendChild(safe);
+  // Inline Alerts Status inside Alerts & Activity card
+  const notice = document.getElementById('homeSafetyNotice');
+  if (notice) {
+    notice.classList.remove('warn', 'ok', 'danger');
+    if (safetyFlags.sensorFault) {
+      notice.classList.add('danger');
+      notice.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>عطل في الحساس — التشغيل محظور للأمان</span>';
+    } else if (safetyFlags.overheat) {
+      notice.classList.add('danger');
+      notice.innerHTML = '<i class="fa-solid fa-temperature-high"></i><span>حماية الحرارة مفعّلة (&ge; 65°C)</span>';
+    } else if (safetyFlags.latched || safetyFlags.overload) {
+      notice.classList.add('danger');
+      notice.innerHTML = '<i class="fa-solid fa-bolt"></i><span>تجاوز الحد الأقصى للتيار (16 A)</span>';
+    } else if (!ready) {
+      notice.classList.add('warn');
+      notice.innerHTML = '<i class="fa-solid fa-power-off"></i><span>الأوامر معطّلة حتى يتصل الجهاز</span>';
     } else {
-      alerts.slice(0, 3).forEach((al) => {
-        const item = document.createElement('div');
-        item.className = `alert-mini-item${al.warn ? ' warn' : ''}`;
-        const ic = document.createElement('i');
-        ic.className = 'fa-solid fa-triangle-exclamation';
-        const txt = document.createElement('span');
-        txt.textContent = al.text;
-        item.appendChild(ic);
-        item.appendChild(txt);
-        alertsWrap.appendChild(item);
-      });
+      notice.classList.add('ok');
+      notice.innerHTML = '<i class="fa-solid fa-check"></i><span>لا توجد تنبيهات أمان نشطة</span>';
     }
   }
 
-  // Part 3: Load Protection P1 -> P4
-  const prioWrap = document.getElementById('sysLoadProtectionList');
-  if (prioWrap) {
-    prioWrap.innerHTML = '';
-    const lastTrips = d.outletLastTrips || {};
-    const sorted = [...(state.outlets || [])].sort((a, b) => (a.priority || a.id) - (b.priority || b.id));
-    sorted.forEach((o) => {
-      const row = document.createElement('div');
-      row.className = 'prio-row';
+  // Mini feed (latest 3 events)
+  const miniList = document.getElementById('homeMiniActivityList');
+  if (miniList) {
+    miniList.innerHTML = '';
+    const recent = (state.logs || []).slice(-3).reverse();
+    if (recent.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'mini-feed-sub';
+      empty.style.padding = '10px 0';
+      empty.textContent = 'في انتظار نشاط النظام...';
+      miniList.appendChild(empty);
+    } else {
+      recent.forEach((entry) => {
+        const row = document.createElement('div');
+        row.className = 'mini-feed-row';
 
-      const top = document.createElement('div');
-      top.className = 'prio-row-top';
+        const main = document.createElement('div');
+        main.className = 'mini-feed-main';
 
-      const left = document.createElement('span');
-      const pNum = o.priority || o.id;
-      const badgeCls = pNum === 1 ? 'badge-p1' : pNum === 2 ? 'badge-p2' : pNum === 3 ? 'badge-p3' : 'badge-p4';
-      const prioTag = document.createElement('span');
-      prioTag.className = `badge ${badgeCls} num`;
-      prioTag.textContent = `P${pNum}`;
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = ` ${o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`}`;
-      left.appendChild(prioTag);
-      left.appendChild(nameSpan);
+        const dotEl = document.createElement('span');
+        const dotCls = entry.category === 'alert' && entry.level !== 'ok'
+          ? 'coral'
+          : (entry.level === 'ok' ? 'ok' : (entry.text.includes('مرفوض') || entry.text.includes('انقطاع') ? 'amber' : ''));
+        dotEl.className = `ring-dot ${dotCls}`;
 
-      const stBadge = document.createElement('span');
-      stBadge.className = 'num';
-      stBadge.style.fontSize = '0.7rem';
-      if (!ready) {
-        stBadge.textContent = 'غير متصل';
-        stBadge.style.color = 'var(--mute)';
-      } else if (o.state) {
-        stBadge.textContent = `يعمل (${Math.round(o.currentWatts || 0)}W)`;
-        stBadge.style.color = 'var(--accent-2)';
-      } else {
-        stBadge.textContent = 'مغلق';
-        stBadge.style.color = 'var(--dim)';
-      }
+        const copy = document.createElement('div');
+        const titleRow = document.createElement('div');
+        titleRow.style.display = 'flex';
+        titleRow.style.alignItems = 'center';
+        titleRow.style.gap = '6px';
+        titleRow.style.flexWrap = 'wrap';
 
-      top.appendChild(left);
-      top.appendChild(stBadge);
-      row.appendChild(top);
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'mini-feed-title';
+        titleSpan.textContent = entry.text;
+        titleRow.appendChild(titleSpan);
 
-      const trip = lastTrips[o.id];
-      const tripNote = document.createElement('div');
-      tripNote.className = 'prio-trip-note';
-      if (trip?.reason) {
-        const atMs = trip.at ? Date.parse(trip.at) : null;
-        tripNote.textContent = `آخر فصل تلقائي: ${trip.reason}${atMs ? ` (${formatRelativeTime(atMs)})` : ''}`;
-        tripNote.style.color = 'var(--warn)';
-      } else {
-        tripNote.textContent = o.isProtected || pNum === 1
-          ? 'محمي من الفصل التلقائي للأحمال'
-          : 'لا يوجد فصل تلقائي مسجل';
-      }
-      row.appendChild(tripNote);
-      prioWrap.appendChild(row);
-    });
+        if ((entry.count || 1) > 1) {
+          const rep = document.createElement('span');
+          rep.className = 'act-badge-count num';
+          rep.textContent = `${entry.count} مرات`;
+          titleRow.appendChild(rep);
+        }
+
+        const subSpan = document.createElement('div');
+        subSpan.className = 'mini-feed-sub';
+        subSpan.textContent = [entry.userName, entry.source].filter(Boolean).join('، ') || 'النظام';
+
+        copy.appendChild(titleRow);
+        copy.appendChild(subSpan);
+        main.appendChild(dotEl);
+        main.appendChild(copy);
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'mini-feed-time num';
+        timeSpan.textContent = (entry.time || '').slice(0, 5);
+        timeSpan.title = entry.time || '';
+
+        row.appendChild(main);
+        row.appendChild(timeSpan);
+        miniList.appendChild(row);
+      });
+    }
   }
+}
+
+function renderScenes(state, ready, controller) {
+  const wrap = document.getElementById('scenesContainer');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  (state.scenes || []).forEach((sc) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'scene-tile';
+    btn.disabled = !ready;
+    btn.title = ready ? `تشغيل مشهد ${sc.name}` : 'متاح عند اتصال ESP32';
+
+    const icon = document.createElement('i');
+    icon.className = `fa-solid ${sc.icon || 'fa-sliders'}`;
+    icon.style.color = 'var(--dim)';
+
+    const title = document.createElement('div');
+    title.className = 'scene-tile-title';
+    title.textContent = sc.name;
+
+    const desc = document.createElement('div');
+    desc.className = 'scene-tile-desc';
+    desc.textContent = sc.desc;
+
+    btn.appendChild(icon);
+    btn.appendChild(title);
+    btn.appendChild(desc);
+    btn.addEventListener('click', () => controller.applyScene(sc.id));
+    wrap.appendChild(btn);
+  });
 }
 
 function renderActivityDrawer(state) {
@@ -222,6 +372,19 @@ function renderActivityDrawer(state) {
     backdrop.setAttribute('aria-hidden', String(!isOpen));
   }
 
+  const logs = state.logs || [];
+  const counts = {
+    all: logs.length,
+    cmd: logs.filter((e) => e.category === 'cmd').length,
+    alert: logs.filter((e) => e.category === 'alert').length,
+    sys: logs.filter((e) => e.category === 'sys').length
+  };
+  const cntMap = { all: 'cntFilterAll', cmd: 'cntFilterCmd', alert: 'cntFilterAlert', sys: 'cntFilterSys' };
+  Object.entries(cntMap).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(counts[k] || 0);
+  });
+
   const activeFilter = state.activityFilter || 'all';
   document.querySelectorAll('#activityFilterBar [data-filter]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.filter === activeFilter);
@@ -231,14 +394,14 @@ function renderActivityDrawer(state) {
   if (!list) return;
   list.innerHTML = '';
 
-  const filtered = (state.logs || [])
+  const filtered = logs
     .filter((entry) => activeFilter === 'all' || entry.category === activeFilter)
     .slice()
     .reverse();
 
   if (filtered.length === 0) {
     const empty = document.createElement('div');
-    empty.style.padding = '24px 12px';
+    empty.style.padding = '28px 12px';
     empty.style.textAlign = 'center';
     empty.style.color = 'var(--mute)';
     empty.textContent = 'لا توجد أحداث ضمن هذا الفلتر حالياً.';
@@ -247,57 +410,37 @@ function renderActivityDrawer(state) {
   }
 
   filtered.forEach((entry) => {
-    const styleKey = entry.level === 'ok'
-      ? 'ok'
-      : entry.category === 'alert'
-        ? 'alert'
-        : entry.category === 'error'
-          ? 'error'
-          : entry.category === 'cmd'
-            ? 'cmd'
-            : 'info';
-    const meta = ACTIVITY_META[styleKey] || ACTIVITY_META.info;
-
     const item = document.createElement('div');
-    item.className = `act-item ${meta.cls}`;
+    item.className = 'act-item';
 
-    const iconWrap = document.createElement('div');
-    iconWrap.className = 'act-icon';
-    const ic = document.createElement('i');
-    ic.className = `fa-solid ${meta.icon}`;
-    iconWrap.appendChild(ic);
+    const ring = document.createElement('span');
+    const isWarnLike = entry.level === 'info' && (entry.text.includes('مرفوض') || entry.text.includes('انقطاع'));
+    const ringCls = entry.category === 'alert' && entry.level !== 'ok'
+      ? 'coral'
+      : (isWarnLike ? 'amber' : (entry.level === 'ok' ? 'ok' : ''));
+    ring.className = `ring-dot ${ringCls}`;
 
     const body = document.createElement('div');
     body.className = 'act-body';
 
-    const top = document.createElement('div');
-    top.className = 'act-top';
-
-    const txt = document.createElement('span');
+    const txt = document.createElement('div');
     txt.className = 'act-text';
     txt.textContent = entry.text;
-    top.appendChild(txt);
-
-    if ((entry.count || 1) > 1) {
-      const cnt = document.createElement('span');
-      cnt.className = 'act-badge-count num';
-      cnt.textContent = `×${entry.count}`;
-      top.appendChild(cnt);
-    }
+    body.appendChild(txt);
 
     const metaRow = document.createElement('div');
     metaRow.className = 'act-meta';
 
     const timeSpan = document.createElement('span');
     timeSpan.className = 'num';
-    timeSpan.textContent = formatRelativeTime(entry.ts, entry.time);
+    timeSpan.textContent = (entry.time || '').slice(0, 5) || formatRelativeTime(entry.ts);
     timeSpan.title = entry.time || '';
     metaRow.appendChild(timeSpan);
 
     if (entry.userName) {
       const userPill = document.createElement('span');
       userPill.className = 'act-pill';
-      userPill.textContent = `👤 ${entry.userName}`;
+      userPill.textContent = entry.userName;
       metaRow.appendChild(userPill);
     }
 
@@ -308,9 +451,15 @@ function renderActivityDrawer(state) {
       metaRow.appendChild(srcPill);
     }
 
-    body.appendChild(top);
+    if ((entry.count || 1) > 1) {
+      const rep = document.createElement('span');
+      rep.className = 'act-badge-count';
+      rep.textContent = `تكرر ${entry.count} مرات، آخرها ${formatRelativeTime(entry.ts, entry.time)}`;
+      metaRow.appendChild(rep);
+    }
+
     body.appendChild(metaRow);
-    item.appendChild(iconWrap);
+    item.appendChild(ring);
     item.appendChild(body);
     list.appendChild(item);
   });
@@ -328,13 +477,14 @@ export function triggerShake(targetKey) {
 }
 
 export function initRenderer(controller) {
-  initQuickTiles(controller);
+  initQuickOutletsStrip(controller);
 
   document.getElementById('espChip')?.addEventListener('click', () => controller.requestSync());
   document.getElementById('btnRetrySyncBanner')?.addEventListener('click', () => controller.requestSync());
   document.getElementById('cloudChip')?.addEventListener('click', () => controller.reconnect());
   document.getElementById('btnMasterOn')?.addEventListener('click', () => controller.setAll(true));
   document.getElementById('btnClearLogs')?.addEventListener('click', () => controller.clearLogs());
+  document.getElementById('btnDrawerExportCsv')?.addEventListener('click', () => controller.exportEnergyCsv());
   document.getElementById('btnBellLogs')?.addEventListener('click', () => controller.setActivityDrawerOpen(true));
   document.getElementById('btnOpenLogsFromHealth')?.addEventListener('click', () => controller.setActivityDrawerOpen(true));
   document.getElementById('btnCloseActivityDrawer')?.addEventListener('click', () => controller.setActivityDrawerOpen(false));
@@ -360,6 +510,9 @@ export function initRenderer(controller) {
   });
 
   let lastHistoryRef = null;
+  let lastLogsRef = null;
+  let lastScenesRef = null;
+  let lastScenesReady = null;
   let lastChartRange = '30';
 
   function render(state) {
@@ -367,15 +520,21 @@ export function initRenderer(controller) {
     const isLight = state.theme === 'light';
     document.documentElement.setAttribute('data-theme', state.theme);
     const metaTheme = document.getElementById('metaThemeColor');
-    if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f1f5f9' : '#07101f');
+    if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f2f5f7' : '#071014');
     const themeIcon = document.getElementById('iconThemeTopbar');
     if (themeIcon) themeIcon.className = isLight ? 'fa-solid fa-moon' : 'fa-solid fa-sun';
     const settingsThemeTxt = document.getElementById('settingsThemeText');
     if (settingsThemeTxt) settingsThemeTxt.textContent = isLight ? 'فاتح (Light)' : 'داكن (Dark)';
 
-    // 2. Topbar Badges & Chips
+    const topPageTitle = document.getElementById('topPageTitle');
+    if (topPageTitle) topPageTitle.textContent = PAGE_TITLES[state.route] || 'نظرة عامة';
+
+    // 2. Topbar Capsules & Device Badge
     const transportBadge = document.getElementById('activeTransportBadge');
-    if (transportBadge) transportBadge.textContent = state.transportType.toUpperCase();
+    if (transportBadge) {
+      transportBadge.textContent = state.transportType === 'mock' ? 'محاكاة' : state.transportType.toUpperCase();
+      transportBadge.className = state.transportType === 'mock' ? 'badge badge-p3 num' : 'badge badge-p1 num';
+    }
 
     const clockEl = document.getElementById('espClock');
     if (clockEl) clockEl.textContent = state.espTime || '--:--:--';
@@ -385,32 +544,31 @@ export function initRenderer(controller) {
     const devEl = document.getElementById('activeDeviceId');
     if (devEl) devEl.textContent = state.deviceId || 'EN_SIM1';
 
-    const espChip = document.getElementById('espChip');
-    const espText = document.getElementById('espStatusText');
     const sensorFault = isSensorFaultLocked(state.safety);
     const overheat = isOverheatLocked(state.safety);
     const latched = isOvercurrentLatched(state.safety);
     const overload = isOverloadLocked(state.safety);
     const hasFault = sensorFault || overheat || latched;
 
+    const espChip = document.getElementById('espChip');
+    const espText = document.getElementById('espStatusText');
     if (espChip && espText) {
       espChip.className = state.isOnline
-        ? (hasFault ? 'chip chip-bad' : 'chip chip-ok')
-        : (hasFault ? 'chip chip-bad' : 'chip chip-warn');
-      const modeTag = state.connectionMode === 'ws' ? ' (WSS 443)' : state.connectionMode === 'mqtt' ? ' (MQTT)' : '';
+        ? (hasFault ? 'conn-seg bad' : 'conn-seg ok')
+        : (hasFault ? 'conn-seg bad' : 'conn-seg warn');
       espText.textContent = state.isOnline
-        ? `${STRINGS.espOnline}${modeTag}`
+        ? 'الجهاز متصل'
         : state.lastHeartbeatMs === 0
-          ? STRINGS.espWaiting
-          : STRINGS.espOffline;
+          ? 'الجهاز بانتظار التوصيل'
+          : 'الجهاز غير متصل';
     }
 
     const cloudChip = document.getElementById('cloudChip');
     const cloudText = document.getElementById('cloudStatusText');
     if (cloudChip && cloudText) {
-      const clsMap = { connected: 'chip chip-ok', connecting: 'chip chip-warn', disconnected: 'chip chip-bad' };
-      const txtMap = { connected: STRINGS.cloudConnected, connecting: STRINGS.cloudConnecting, disconnected: STRINGS.cloudDisconnected };
-      cloudChip.className = clsMap[state.cloudStatus] || 'chip';
+      const clsMap = { connected: 'conn-seg ok', connecting: 'conn-seg warn', disconnected: 'conn-seg bad' };
+      const txtMap = { connected: 'السحابة متصلة', connecting: 'جاري الاتصال...', disconnected: 'السحابة منقطعة' };
+      cloudChip.className = clsMap[state.cloudStatus] || 'conn-seg';
       cloudText.textContent = txtMap[state.cloudStatus] || state.cloudStatus;
     }
 
@@ -418,32 +576,30 @@ export function initRenderer(controller) {
     const authLabel = document.getElementById('authLabelTopbar');
     const authIcon = document.getElementById('authIconTopbar');
     const btnAuthTopbar = document.getElementById('btnAuthTopbar');
+    const railAvatar = document.getElementById('btnRailAvatar');
     const accName = document.getElementById('settingsAccountName');
     const accEmail = document.getElementById('settingsAccountEmail');
     const btnAuthSettings = document.getElementById('btnAuthSettings');
     if (state.user) {
+      const initial = String(state.user.name || 'م').trim().charAt(0);
       if (authLabel) authLabel.textContent = state.user.name;
       if (authIcon) authIcon.className = 'fa-solid fa-user-check';
-      if (btnAuthTopbar) {
-        btnAuthTopbar.className = 'chip chip-ok';
-        btnAuthTopbar.title = `بيانات الحساب (${state.user.name})`;
-      }
+      if (btnAuthTopbar) btnAuthTopbar.title = `بيانات الحساب (${state.user.name})`;
+      if (railAvatar) railAvatar.textContent = initial;
       if (accName) accName.textContent = state.user.name;
       if (accEmail) accEmail.textContent = state.user.email;
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل خروج';
     } else {
       if (authLabel) authLabel.textContent = 'دخول';
       if (authIcon) authIcon.className = 'fa-solid fa-user-lock';
-      if (btnAuthTopbar) {
-        btnAuthTopbar.className = 'chip';
-        btnAuthTopbar.title = 'تسجيل الدخول أو إنشاء حساب';
-      }
+      if (btnAuthTopbar) btnAuthTopbar.title = 'تسجيل الدخول أو إنشاء حساب';
+      if (railAvatar) railAvatar.textContent = 'د';
       if (accName) accName.textContent = 'زائر (غير مسجل)';
       if (accEmail) accEmail.textContent = state.transportType === 'backend' ? 'سجل دخولك للتحكم عبر الـ Backend' : `تعمل بوضع ${state.transportType}`;
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل دخول';
     }
 
-    // 4. Safety Banner & Offline Status Banner
+    // 4. Emergency Safety Banner
     const banner = document.getElementById('alertBanner');
     const bannerMsg = document.getElementById('alertBannerMsg');
     const bannerIcon = document.getElementById('alertBannerIcon');
@@ -472,82 +628,92 @@ export function initRenderer(controller) {
         bannerVisible = false;
       }
       banner.setAttribute('aria-hidden', String(!bannerVisible));
-      if (bannerActions) {
-        bannerActions.classList.toggle('hidden', state.transportType !== 'backend');
-      }
+      if (bannerActions) bannerActions.classList.toggle('hidden', state.transportType !== 'backend');
     }
 
+    // 5. Row 1 Continuous Telemetry Strip
     const ready = isDeviceReady(state);
-    const offlineBanner = document.getElementById('offlineBanner');
-    const offlineBannerText = document.getElementById('offlineBannerText');
-    if (offlineBanner && offlineBannerText) {
-      offlineBanner.classList.toggle('hidden', ready);
-      offlineBanner.setAttribute('aria-hidden', String(ready));
-      if (!ready) {
-        const hb = Number(state.lastHeartbeatMs || 0);
-        if (hb > 0) {
-          const mins = Math.max(0, Math.floor((Date.now() - hb) / 60000));
-          const ago = mins === 0 ? 'أقل من دقيقة' : `منذ ${mins} دقيقة`;
-          offlineBannerText.textContent = `المشترك غير متصل — آخر تحديث ${ago} (تم تعطيل أزرار التشغيل لحمايتك)`;
-        } else if (state.cloudStatus !== 'connected') {
-          offlineBannerText.textContent = 'جاري الاتصال بخادم ElectroNova — في انتظار استلام حالة المشترك...';
-        } else {
-          offlineBannerText.textContent = 'المشترك غير متصل حالياً — قم بتوصيل ESP32 بالكهرباء والإنترنت لتفعيل التحكم.';
-        }
-      }
-    }
-
-    // 5. KPI Cards
     const hasTempData = state.isOnline || state.lastHeartbeatMs > 0;
     const temp = Number(state.safety.temperatureC ?? 25);
     const tempPct = hasTempData ? Math.min(100, Math.max(0, (temp / 65) * 100)) : 0;
-    const tempColor = !hasTempData
-      ? 'var(--mute)'
-      : (temp >= 65 ? 'var(--danger)' : temp >= 55 ? 'var(--warn)' : 'var(--accent-2)');
+    const tempColor = !hasTempData ? 'var(--mute)' : (temp >= 65 ? 'var(--danger)' : temp >= 60 ? 'var(--warn)' : 'var(--accent)');
     const kpiTemp = document.getElementById('kpiTemp');
-    const kpiTempUnit = document.getElementById('kpiTempUnit');
+    const barTemp = document.getElementById('barTemp');
+    const tempFoot = document.getElementById('tempFootNote');
     if (kpiTemp) {
       if (!hasTempData) {
-        kpiTemp.textContent = 'غير متصل';
-        kpiTemp.style.fontSize = '1.05rem';
-        kpiTemp.style.color = 'var(--mute)';
-        kpiTempUnit?.classList.add('hidden');
+        kpiTemp.textContent = '--.-';
+        kpiTemp.classList.add('muted');
+        if (tempFoot) tempFoot.textContent = 'في انتظار قراءة الحساس';
       } else {
         kpiTemp.textContent = sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1);
-        kpiTemp.style.fontSize = '';
-        kpiTemp.style.color = '';
-        kpiTempUnit?.classList.remove('hidden');
+        kpiTemp.classList.remove('muted');
+        kpiTemp.style.color = temp >= 65 ? 'var(--danger)' : '';
+        if (tempFoot) tempFoot.textContent = 'آمن حتى 60°، تحذير حتى 65°، إيقاف بعدها';
       }
     }
-    const barTemp = document.getElementById('barTemp');
-    barTemp.style.width = `${tempPct}%`;
-    barTemp.style.background = tempColor;
-    const ringTemp = document.getElementById('ringTemp');
-    if (ringTemp) {
-      ringTemp.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - tempPct / 100)).toFixed(1);
-      ringTemp.style.stroke = tempColor;
+    if (barTemp) {
+      barTemp.style.width = `${tempPct}%`;
+      barTemp.style.background = tempColor;
     }
 
     const amps = Number(state.safety.totalAmps || 0);
-    const ampsColor = amps > 15.0 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)';
+    const ampsPct = hasTempData ? Math.min(100, Math.max(0, (amps / 16) * 100)) : 0;
+    const ampsColor = !hasTempData ? 'var(--mute)' : (amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)');
     const kpiAmps = document.getElementById('kpiAmps');
-    kpiAmps.textContent = sensorFault && state.safety.isCurrentSensorFault ? 'ERR' : amps.toFixed(1);
-    kpiAmps.style.color = ampsColor;
     const barAmps = document.getElementById('barAmps');
-    barAmps.style.width = `${Math.min(100, (amps / 16) * 100)}%`;
-    barAmps.style.background = ampsColor;
+    const ampsFoot = document.getElementById('ampsFootNote');
+    if (kpiAmps) {
+      if (!hasTempData) {
+        kpiAmps.textContent = '--';
+        kpiAmps.classList.add('muted');
+        kpiAmps.style.color = '';
+        if (ampsFoot) ampsFoot.textContent = 'في انتظار قراءة الحساس';
+      } else {
+        kpiAmps.textContent = sensorFault && state.safety.isCurrentSensorFault ? 'ERR' : amps.toFixed(2);
+        kpiAmps.classList.remove('muted');
+        kpiAmps.style.color = amps >= 16 ? 'var(--danger)' : '';
+        if (ampsFoot) ampsFoot.textContent = 'حد آمن مستمر 12.8 A، حماية عند 16 A';
+      }
+    }
+    if (barAmps) {
+      barAmps.style.width = `${ampsPct}%`;
+      barAmps.style.background = ampsColor;
+    }
 
-    document.getElementById('kpiWatts').textContent = Math.round(state.safety.totalWatts || 0);
-    const volts = Number(state.safety.volts ?? 220);
+    const kpiWatts = document.getElementById('kpiWatts');
     const voltsEl = document.getElementById('kpiVolts');
-    voltsEl.textContent = `${volts.toFixed(1)}V AC`;
-    voltsEl.style.color = state.safety.isVoltageFault ? 'var(--danger)' : 'var(--accent)';
+    const volts = Number(state.safety.volts ?? 220);
+    if (kpiWatts) {
+      if (!hasTempData) {
+        kpiWatts.textContent = '--';
+        kpiWatts.classList.add('muted');
+        if (voltsEl) {
+          voltsEl.textContent = 'في انتظار قراءة الحساس';
+          voltsEl.style.color = '';
+        }
+      } else {
+        kpiWatts.textContent = String(Math.round(state.safety.totalWatts || 0));
+        kpiWatts.classList.remove('muted');
+        if (voltsEl) {
+          voltsEl.textContent = `جهد الشبكة ${volts.toFixed(1)} V AC`;
+          voltsEl.style.color = state.safety.isVoltageFault ? 'var(--danger)' : '';
+        }
+      }
+    }
+    renderMiniSparkline(state.history, hasTempData);
 
-    document.getElementById('kpiKwh').textContent = Number(state.safety.totalKwh || 0).toFixed(3);
+    const kwh = Number(state.safety.totalKwh || 0);
+    const tariff = Number(state.tariffEgp || 1.25);
+    const avgW = state.analytics?.metrics?.averageWatts ?? state.safety.totalWatts ?? 0;
+    const projEgp = state.analytics?.metrics?.projectedMonthlyCostEgp ?? (((avgW * 24 * 30) / 1000) * tariff);
+    document.getElementById('kpiKwh').textContent = kwh.toFixed(3);
     document.getElementById('kpiCost').textContent = Number(state.safety.costEgp || 0).toFixed(2);
-    document.getElementById('kpiTariff').textContent = `${Number(state.tariffEgp || 1.25).toFixed(2)} EGP/kWh`;
+    document.getElementById('kpiTariff').textContent = `التعريفة ${tariff.toFixed(2)} ج.م لكل kWh`;
+    const projEl = document.getElementById('kpiProjCost');
+    if (projEl) projEl.textContent = `التوقع الشهري ${Number(projEgp || 0).toFixed(1)} ج.م`;
 
-    // 6. Master ON / OFF lock UI
+    // 6. Master ON / OFF & Quick Outlets Strip
     const btnMasterOn = document.getElementById('btnMasterOn');
     const btnMasterOff = document.getElementById('btnMasterOff');
     const iconMasterOn = document.getElementById('iconMasterOn');
@@ -558,146 +724,132 @@ export function initRenderer(controller) {
     }
 
     if (!ready) {
-      btnMasterOn.className = 'btn btn-offline';
+      btnMasterOn.className = 'btn btn-offline btn-sm';
       btnMasterOn.title = 'غير متصل — يتاح التشغيل عند اتصال ESP32';
       iconMasterOn.className = 'fa-solid fa-lock';
       labelMasterOn.textContent = STRINGS.masterOnNormal;
-      btnMasterOff.className = 'btn btn-offline';
-      btnMasterOff.title = 'غير متصل';
-    } else if (sensorFault) {
-      btnMasterOn.title = 'محظور بسبب عطل الحساس';
-      btnMasterOff.title = '';
-      btnMasterOn.className = 'btn btn-locked';
-      iconMasterOn.className = 'fa-solid fa-triangle-exclamation';
-      labelMasterOn.textContent = STRINGS.masterOnSensorFault;
-      btnMasterOff.className = 'btn btn-danger';
-    } else if (overheat) {
-      btnMasterOn.title = 'محظور بسبب ارتفاع الحرارة';
-      btnMasterOff.title = '';
-      btnMasterOn.className = 'btn btn-locked';
+      btnMasterOff.className = 'btn btn-offline btn-sm';
+    } else if (sensorFault || overheat || latched || overload) {
+      btnMasterOn.className = 'btn btn-locked btn-sm';
       iconMasterOn.className = 'fa-solid fa-lock';
-      labelMasterOn.textContent = STRINGS.masterOnOverheat;
-      btnMasterOff.className = 'btn btn-danger';
-    } else if (latched) {
-      btnMasterOn.title = 'قفل دائم للتيار الزائد';
-      btnMasterOff.title = '';
-      btnMasterOn.className = 'btn btn-locked';
-      iconMasterOn.className = 'fa-solid fa-lock';
-      labelMasterOn.textContent = STRINGS.masterOnLatched;
-      btnMasterOff.className = 'btn btn-danger';
-    } else if (overload) {
-      btnMasterOn.title = 'محظور بسبب زيادة الحمل';
-      btnMasterOff.title = '';
-      btnMasterOn.className = 'btn btn-locked';
-      iconMasterOn.className = 'fa-solid fa-bolt';
-      labelMasterOn.textContent = STRINGS.masterOnOverload;
-      btnMasterOff.className = 'btn btn-danger';
+      labelMasterOn.textContent = sensorFault
+        ? STRINGS.masterOnSensorFault
+        : overheat
+          ? STRINGS.masterOnOverheat
+          : latched
+            ? STRINGS.masterOnLatched
+            : STRINGS.masterOnOverload;
+      btnMasterOff.className = 'btn btn-danger btn-sm';
     } else {
-      btnMasterOn.title = '';
-      btnMasterOff.title = '';
-      btnMasterOn.className = 'btn btn-success';
+      btnMasterOn.className = 'btn btn-success btn-sm';
       iconMasterOn.className = 'fa-solid fa-power-off';
       labelMasterOn.textContent = STRINGS.masterOnNormal;
-      btnMasterOff.className = 'btn btn-danger';
+      btnMasterOff.className = 'btn btn-danger btn-sm';
     }
 
-    // 7. Quick Outlet Tiles
     state.outlets.forEach((o) => {
       const tile = document.getElementById(`quickTile${o.id}`);
       const title = document.getElementById(`quickTileTitle${o.id}`);
-      const meta = document.getElementById(`quickTileMeta${o.id}`);
-      const dot = document.getElementById(`quickTileDot${o.id}`);
-      const lockIcon = document.getElementById(`quickTileLock${o.id}`);
-      if (!tile) return;
-      tile.disabled = !ready;
+      const prio = document.getElementById(`quickTilePrio${o.id}`);
+      const sw = document.getElementById(`quickTileSwitch${o.id}`);
+      const wattsEl = document.getElementById(`quickTileWatts${o.id}`);
+      const ampsEl = document.getElementById(`quickTileAmps${o.id}`);
+      const barEl = document.getElementById(`quickTileBar${o.id}`);
+      if (!tile || !sw) return;
+
       if (title) title.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
-      tile.classList.remove('tile-on', 'tile-locked', 'tile-offline');
+      const pNum = o.priority || o.id;
+      if (prio) {
+        prio.className = `o-prio num${o.isProtected || pNum === 1 ? ' prot' : ''}`;
+        prio.textContent = o.isProtected || pNum === 1 ? `P${pNum} محمي` : `P${pNum}`;
+      }
+
+      const isBlocked = !ready || (!o.state && (sensorFault || overheat || latched || overload));
+      sw.disabled = isBlocked;
+      sw.setAttribute('aria-checked', ready && o.state ? 'true' : 'false');
+      sw.classList.toggle('switch-offline', !ready);
+      sw.title = !ready ? 'غير متصل' : (o.state ? `فصل مخرج ${o.id}` : `تشغيل مخرج ${o.id}`);
+
       if (!ready) {
-        tile.classList.add('tile-offline');
-        tile.title = 'غير متصل';
-        lockIcon?.classList.remove('hidden');
-        dot.style.background = 'var(--mute)';
-        if (meta) meta.textContent = 'غير متصل';
-      } else if (o.state) {
-        tile.title = `فصل مخرج ${o.id}`;
-        lockIcon?.classList.add('hidden');
-        tile.classList.add('tile-on');
-        dot.style.background = 'var(--accent-2)';
-        if (meta) meta.textContent = `${Math.round(o.currentWatts || 0)}W`;
-      } else if (sensorFault || overheat || latched || overload) {
-        tile.title = 'محظور للأمان';
-        lockIcon?.classList.remove('hidden');
-        tile.classList.add('tile-locked');
-        dot.style.background = 'var(--danger)';
-        if (meta) meta.textContent = 'محظور';
+        if (wattsEl) {
+          wattsEl.textContent = 'غير متصل';
+          wattsEl.className = 'o-watts offline';
+        }
+        if (ampsEl) ampsEl.textContent = '';
+        if (barEl) barEl.style.width = '0%';
       } else {
-        tile.title = `تشغيل مخرج ${o.id}`;
-        lockIcon?.classList.add('hidden');
-        dot.style.background = 'var(--mute)';
-        if (meta) meta.textContent = 'OFF';
+        const w = o.state ? Math.round(o.currentWatts || 0) : 0;
+        const a = o.state ? Number(o.currentAmps || 0) : 0;
+        if (wattsEl) {
+          wattsEl.textContent = `${w} W`;
+          wattsEl.className = 'o-watts num';
+        }
+        if (ampsEl) ampsEl.textContent = `${a.toFixed(2)} من 7 A`;
+        if (barEl) {
+          barEl.style.width = `${Math.min(100, (a / 7) * 100)}%`;
+          barEl.style.background = a >= 6.5 ? 'var(--danger)' : a >= 5 ? 'var(--warn)' : 'var(--accent)';
+        }
       }
     });
 
-    // 8. SVG Chart, System Health Card & Slide-over Activity Drawer
+    // 7. Load Protection + Chart + Health + Feed + Scenes + Drawer
+    renderLoadProtectionLadder(state, ready);
+
     const activeRange = state.chartRange || '30';
     document.querySelectorAll('.range-pill[data-range]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.range === activeRange);
     });
-    if (state.history !== lastHistoryRef || activeRange !== lastChartRange) {
+    if (state.history !== lastHistoryRef || state.logs !== lastLogsRef || activeRange !== lastChartRange) {
       lastHistoryRef = state.history;
+      lastLogsRef = state.logs;
       lastChartRange = activeRange;
-      renderPowerChart(state.history, activeRange);
+      renderPowerChart(state.history, activeRange, state.logs);
     }
-    renderSystemHealthCard(state, ready, { sensorFault, overheat, latched, overload });
+
+    renderSystemHealthAndFeed(state, ready, { sensorFault, overheat, latched, overload });
+    if (state.scenes !== lastScenesRef || ready !== lastScenesReady) {
+      lastScenesRef = state.scenes;
+      lastScenesReady = ready;
+      renderScenes(state, ready, controller);
+    }
     renderActivityDrawer(state);
 
-    // 9. Outlets & Energy screens
+    // 8. Sub-screens
     patchOutletCards(state);
     renderEnergyView(state);
 
-    // 10. Floating Voice Conversation Dock & Gemini AI Status
+    // 9. Voice Dock
     const micBtn = document.getElementById('btnVoiceMic');
     const micIcon = document.getElementById('iconVoiceMic');
-    const micLabel = document.getElementById('labelVoiceMic');
     const speakBtn = document.getElementById('btnVoiceSpeakToggle');
     const speakIcon = document.getElementById('iconVoiceSpeak');
     const langLabel = document.getElementById('labelVoiceLang');
     const statusHint = document.getElementById('assistantStatusHint');
+    const cmdInput = document.getElementById('assistantCommandInput');
     const bar = state.assistantBar || {};
     const voiceInfo = state.voiceStatus || {};
 
     if (micBtn && micIcon) {
       micBtn.className = bar.listening ? 'voice-mic-btn live' : (bar.speaking ? 'voice-mic-btn live-ok' : 'voice-mic-btn');
       micIcon.className = bar.listening ? 'fa-solid fa-stop' : (bar.speaking ? 'fa-solid fa-waveform-lines fa-beat' : 'fa-solid fa-microphone');
-      if (micLabel) {
-        micLabel.textContent = bar.listening ? 'إيقاف' : (bar.speaking ? 'يتحدث' : 'تحدّث');
-      }
     }
     if (speakBtn && speakIcon) {
       const spOn = bar.voiceReplyEnabled !== false;
-      speakBtn.className = spOn ? 'chip chip-icon chip-ok' : 'chip chip-icon';
+      speakBtn.className = spOn ? 'dock-mini-btn ok' : 'dock-mini-btn';
       speakIcon.className = spOn ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
     }
     if (langLabel) {
       const isEn = (bar.lang || 'ar-EG').startsWith('en');
       langLabel.textContent = isEn ? 'EN' : 'ع';
-      const cmdInput = document.getElementById('assistantCommandInput');
-      if (cmdInput) {
-        cmdInput.placeholder = isEn
-          ? 'Speak or type command (turn on router / temp?)...'
-          : 'تكلّم أو اكتب أمرك (شغل الراوتر / الحرارة كام؟)...';
-      }
-      if (micLabel && !bar.listening && !bar.speaking) {
-        micLabel.textContent = isEn ? 'Speak' : 'تحدّث';
-      }
+      if (cmdInput) cmdInput.placeholder = isEn ? 'Speak or type command' : 'قل أمراً أو اكتبه';
     }
-
     if (statusHint && bar.statusText) {
       statusHint.textContent = bar.statusText;
       statusHint.title = bar.statusText;
       statusHint.className = `assistant-status ${bar.statusMode || ''}`;
     }
 
+    // 10. Settings Badges & Diagnostics
     const notifyBadge = document.getElementById('settingsNotifyBadge');
     if (notifyBadge) {
       const n = state.notifications || {};
@@ -710,25 +862,16 @@ export function initRenderer(controller) {
     if (voiceAiBadge) {
       if (voiceInfo.geminiConfigured && !voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p1';
-        voiceAiBadge.textContent = 'المساعد الذكي المتقدم مفعّل (صوت مصري)';
-        if (voiceAiHint) {
-          voiceAiHint.textContent = voiceInfo.lastError
-            ? `تنبيه مؤقت في الاتصال: جارٍ التبديل للمحلل المدمج تلقائياً.`
-            : `متصل وجاهز للفهم السياقي والنطق باللهجة المصرية الطبيعية.`;
-        }
+        voiceAiBadge.textContent = 'المساعد الذكي المتقدم مفعّل';
+        if (voiceAiHint) voiceAiHint.textContent = 'متصل وجاهز للفهم السياقي والنطق الطبيعي بالعربية والإنجليزية.';
       } else if (voiceInfo.circuitOpen) {
         voiceAiBadge.className = 'badge badge-p3';
-        voiceAiBadge.textContent = 'تباطؤ شبكة ⬅ المحلل المدمج نشط فوراً';
-        if (voiceAiHint) {
-          const sec = Math.ceil((voiceInfo.cooldownRemainingMs || 0) / 1000);
-          voiceAiHint.textContent = `سيتم إعادة محاولة الاتصال بالمساعد المتقدم بعد ${sec} ثانية.`;
-        }
+        voiceAiBadge.textContent = 'المحلل المدمج نشط';
+        if (voiceAiHint) voiceAiHint.textContent = `سيتم إعادة محاولة الاتصال بعد ${Math.ceil((voiceInfo.cooldownRemainingMs || 0) / 1000)} ث.`;
       } else {
         voiceAiBadge.className = 'badge badge-p2';
         voiceAiBadge.textContent = 'المحلل الصوتي المدمج';
-        if (voiceAiHint) {
-          voiceAiHint.textContent = 'المساعد الصوتي المتقدم غير مفعّل حالياً على السيرفر — المحلل الصوتي المدمج يعمل بكفاءة للأوامر الأساسية.';
-        }
+        if (voiceAiHint) voiceAiHint.textContent = 'المساعد الصوتي المتقدم غير مفعّل — المحلل المدمج نشط.';
       }
     }
 
@@ -738,7 +881,7 @@ export function initRenderer(controller) {
     const diagFw = document.getElementById('diagFw');
     const diagLastTrip = document.getElementById('diagLastTrip');
     const d = state.diagnostics || {};
-    if (diagConn) diagConn.textContent = state.isOnline ? (state.connectionMode === 'ws' ? 'WSS Port 443 (/ws/device)' : 'EMQX MQTT TLS') : 'Offline';
+    if (diagConn) diagConn.textContent = state.isOnline ? (state.connectionMode === 'ws' ? 'WSS Port 443' : 'MQTT TLS') : 'Offline';
     if (diagIp) diagIp.textContent = d.ip || '--';
     if (diagRssi) diagRssi.textContent = d.rssi !== null && d.rssi !== undefined ? `${d.rssi} dBm` : '--';
     if (diagFw) diagFw.textContent = d.firmwareVersion || '--';

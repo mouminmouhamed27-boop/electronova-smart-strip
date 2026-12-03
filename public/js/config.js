@@ -13,6 +13,7 @@ export const DEFAULT_CONFIG = {
   voiceReply: true,     // Spoken reply (Gemini Live / Gemini Egyptian TTS)
   browserTtsFallback: false, // Keep off by default so robotic browser SpeechSynthesis does not replace Gemini audio
   voiceBeeps: false,    // Opt-in UI feedback beeps
+  customScenes: [],     // User-saved custom preset scenes
   mqtt: {
     host: 'geeae33e.ala.eu-central-1.emqxsl.com',
     port: 8084,

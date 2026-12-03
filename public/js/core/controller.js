@@ -57,12 +57,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   const timerIntervals = new Map();
 
   function inferCategory(level, explicitCategory) {
-    if (explicitCategory) return explicitCategory;
+    if (explicitCategory === 'cmd' || explicitCategory === 'alert' || explicitCategory === 'sys') return explicitCategory;
+    if (explicitCategory === 'info' || explicitCategory === 'error') return 'sys';
     if (level === 'bad' || level === 'alert') return 'alert';
-    if (level === 'error') return 'error';
-    if (level === 'warn') return 'alert';
     if (level === 'cmd') return 'cmd';
-    return 'info';
+    return 'sys';
   }
 
   function addLog(text, optsOrLevel = 'info', legacyTime = null) {
@@ -1388,7 +1387,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   }
 
   function setActivityFilter(filter) {
-    const valid = ['all', 'cmd', 'alert', 'error'];
+    const valid = ['all', 'cmd', 'alert', 'sys'];
     store.patch({ activityFilter: valid.includes(filter) ? filter : 'all' });
   }
 
@@ -1399,6 +1398,58 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       activityDrawerOpen: next,
       unreadLogs: next ? 0 : prev.unreadLogs
     }));
+  }
+
+  async function applyScene(sceneId) {
+    const st = store.getState();
+    const scene = (st.scenes || []).find((s) => s.id === sceneId);
+    if (!scene) return false;
+
+    if (!isDeviceReady(st)) {
+      addLog(`مرفوض (مشهد ${scene.name}): الجهاز غير متصل`, { level: 'info', category: 'sys', source: 'web' });
+      return false;
+    }
+
+    const entries = Object.entries(scene.states || {});
+    let okCount = 0;
+    for (const [idStr, targetState] of entries) {
+      const id = Number(idStr);
+      const curr = st.outlets.find((o) => o.id === id);
+      if (curr && Boolean(curr.state) === Boolean(targetState)) {
+        okCount++;
+        continue;
+      }
+      const res = await setOutlet(id, Boolean(targetState));
+      if (res.ok) okCount++;
+    }
+    if (okCount > 0) {
+      addLog(`تفعيل مشهد: ${scene.name}`, { level: 'ok', category: 'cmd', source: 'web' });
+    }
+    return okCount > 0;
+  }
+
+  function addCustomScene({ name, states }) {
+    const cleanName = String(name || '').trim().slice(0, 28);
+    if (!cleanName) return false;
+    const onNums = [1, 2, 3, 4].filter((id) => states[id]);
+    const desc = onNums.length > 0 ? `يشغّل المخرج ${onNums.join(' و')}` : 'يفصل جميع المخارج';
+    const newScene = {
+      id: `custom_${Date.now()}`,
+      name: cleanName,
+      desc,
+      icon: 'fa-sliders',
+      builtIn: false,
+      states
+    };
+    const nextCustom = [...(config.customScenes || []), newScene];
+    config = { ...config, customScenes: nextCustom };
+    saveConfig(config);
+    store.setState((prev) => ({
+      ...prev,
+      scenes: [...prev.scenes.filter((s) => s.builtIn), ...nextCustom]
+    }));
+    onToast?.(`تم حفظ المشهد "${cleanName}"`, 'ok');
+    return true;
   }
 
   function refreshAnalytics() {
@@ -1431,10 +1482,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   function start() {
     applyTheme(config.theme);
     const initLang = config.voiceLang || 'ar-EG';
+    if (Array.isArray(config.customScenes) && config.customScenes.length > 0) {
+      store.setState((prev) => ({
+        ...prev,
+        scenes: [...prev.scenes.filter((s) => s.builtIn), ...config.customScenes]
+      }));
+    }
     patchAssistantBar({
       voiceReplyEnabled: config.voiceReply !== false,
       lang: initLang,
-      statusText: initLang.startsWith('en') ? 'Ready — speak or type' : 'جاهز — تكلّم أو اكتب'
+      statusText: initLang.startsWith('en') ? 'Ready' : 'جاهز'
     });
     connectTransport();
 
@@ -1493,6 +1550,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     clearLogs,
     setActivityFilter,
     setActivityDrawerOpen,
+    applyScene,
+    addCustomScene,
     refreshAnalytics,
     updateBillingConfig,
     setChartRange,

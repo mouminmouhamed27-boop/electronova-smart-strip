@@ -13,6 +13,8 @@ export function initSettingsAndModals(controller, { showToast }) {
   const deviceModal = document.getElementById('deviceModal');
   const resetModal = document.getElementById('resetEnergyModal');
   const confirmModal = document.getElementById('confirmActionModal');
+  const connGuideModal = document.getElementById('connGuideModal');
+  const sceneModal = document.getElementById('sceneModal');
 
   const openModal = (el) => {
     el?.classList.remove('hidden');
@@ -22,9 +24,9 @@ export function initSettingsAndModals(controller, { showToast }) {
     el?.classList.add('hidden');
     el?.setAttribute('aria-hidden', 'true');
   };
-  const closeAllModals = () => [authModal, accountModal, deviceModal, resetModal, confirmModal].forEach(closeModal);
+  const closeAllModals = () => [authModal, accountModal, deviceModal, resetModal, confirmModal, connGuideModal, sceneModal].forEach(closeModal);
 
-  [authModal, accountModal, deviceModal, resetModal, confirmModal].forEach((modal) => {
+  [authModal, accountModal, deviceModal, resetModal, confirmModal, connGuideModal, sceneModal].forEach((modal) => {
     modal?.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(modal);
     });
@@ -324,6 +326,44 @@ export function initSettingsAndModals(controller, { showToast }) {
       openAccountModal();
     } else {
       openAuthModal();
+    }
+  });
+  document.getElementById('btnRailAvatar')?.addEventListener('click', () => {
+    if (store.getState().user) {
+      openAccountModal();
+    } else {
+      openAuthModal();
+    }
+  });
+  document.getElementById('btnConnGuide')?.addEventListener('click', () => {
+    const devEl = document.getElementById('guideDevId');
+    const urlEl = document.getElementById('guideWsUrl');
+    const id = store.getState().deviceId || 'EN_SIM1';
+    if (devEl) devEl.textContent = id;
+    if (urlEl) {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      urlEl.textContent = `${proto}//${window.location.host}/ws/device?deviceId=${id}`;
+    }
+    openModal(connGuideModal);
+  });
+  document.getElementById('btnCloseConnGuide')?.addEventListener('click', () => closeModal(connGuideModal));
+  document.getElementById('btnDoneConnGuide')?.addEventListener('click', () => closeModal(connGuideModal));
+
+  document.getElementById('btnNewScene')?.addEventListener('click', () => openModal(sceneModal));
+  document.getElementById('btnCloseSceneModal')?.addEventListener('click', () => closeModal(sceneModal));
+  document.getElementById('btnCancelScene')?.addEventListener('click', () => closeModal(sceneModal));
+  document.getElementById('sceneForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('sceneNameInput')?.value.trim();
+    const states = {
+      1: Boolean(document.getElementById('sceneO1')?.checked),
+      2: Boolean(document.getElementById('sceneO2')?.checked),
+      3: Boolean(document.getElementById('sceneO3')?.checked),
+      4: Boolean(document.getElementById('sceneO4')?.checked)
+    };
+    if (controller.addCustomScene({ name, states })) {
+      document.getElementById('sceneNameInput').value = '';
+      closeModal(sceneModal);
     }
   });
   document.getElementById('btnAuthSettings')?.addEventListener('click', () => {

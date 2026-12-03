@@ -83,10 +83,14 @@ function createInitialState() {
     pendingUntil: {},  // { [outletId]: timestampMs }
     pendingState: {},  // { [outletId]: boolean }
     history: [],       // [{ timestamp, watts }] max 30
-    logs: [],          // [{ id, text, category, level, time, ts, userName, source, count }] max 100
+    logs: [],          // [{ id, text, subtext, category, level, time, ts, userName, source, count }] max 100
     unreadLogs: 0,
-    activityFilter: 'all', // 'all' | 'cmd' | 'alert' | 'error'
+    activityFilter: 'all', // 'all' | 'cmd' | 'alert' | 'sys'
     activityDrawerOpen: false,
+    scenes: [
+      { id: 'lab', name: 'وضع المعمل', desc: 'يشغّل المخرجين 2 و3 ويفصل 4', icon: 'fa-flask', builtIn: true, states: { 2: true, 3: true, 4: false } },
+      { id: 'away', name: 'وضع الخروج', desc: 'يفصل كل المخارج عدا P1', icon: 'fa-right-from-bracket', builtIn: true, states: { 1: true, 2: false, 3: false, 4: false } }
+    ],
     assistantBar: {
       busy: false,
       listening: false,
@@ -95,7 +99,7 @@ function createInitialState() {
       voiceReplyEnabled: true,
       lang: 'ar-EG',
       interactionId: null,
-      statusText: 'جاهز — تكلّم أو اكتب',
+      statusText: 'جاهز',
       statusMode: 'idle' // 'idle' | 'working' | 'listening' | 'speaking' | 'ok' | 'bad'
     }
   };
