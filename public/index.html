@@ -4,7 +4,38 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#071014" id="metaThemeColor">
+  <meta name="color-scheme" content="dark light">
   <title>ElectroNova | لوحة تحكم المشترك الذكي</title>
+
+  <!-- Apply saved theme synchronously before CSS/paint to prevent Light/Dark FOUC -->
+  <script>
+    (function () {
+      var d = document.documentElement;
+      try {
+        var t = localStorage.getItem('theme');
+        if (t !== 'light' && t !== 'dark') {
+          var rawCfg = localStorage.getItem('electronova_ui_config_v1');
+          if (rawCfg) {
+            var parsed = JSON.parse(rawCfg);
+            if (parsed && (parsed.theme === 'light' || parsed.theme === 'dark')) {
+              t = parsed.theme;
+            }
+          }
+        }
+        if (t !== 'light' && t !== 'dark') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        d.setAttribute('data-theme', t);
+        d.style.colorScheme = t;
+        var m = document.getElementById('metaThemeColor') || document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = t === 'light' ? '#f4f7fa' : '#071014';
+      } catch (e) {}
+      d.classList.add('no-theme-anim');
+      window.addEventListener('load', function () {
+        requestAnimationFrame(function () { d.classList.remove('no-theme-anim'); });
+      });
+    })();
+  </script>
 
   <!-- Fonts: Cairo (UI) & Space Grotesk (Tabular Numerals) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,9 +46,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261203">
-  <link rel="stylesheet" href="/css/base.css?v=20261203">
-  <link rel="stylesheet" href="/css/components.css?v=20261203">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261203b">
+  <link rel="stylesheet" href="/css/base.css?v=20261203b">
+  <link rel="stylesheet" href="/css/components.css?v=20261203b">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -78,30 +109,30 @@
           <div class="topbar-status">
             <!-- Combined Cloud + ESP32 Status Capsule -->
             <div class="conn-capsule" role="status" aria-live="polite">
-              <button id="cloudChip" type="button" class="conn-seg warn" title="اضغط لإعادة الاتصال بالسحابة">
+              <button id="cloudChip" type="button" class="conn-seg warn mobile-hide" title="اضغط لإعادة الاتصال بالسحابة">
                 <span class="dot"></span>
-                <span id="cloudStatusText">السحابة: اتصال...</span>
+                <span id="cloudStatusText">السحابة: جاري الاتصال...</span>
               </button>
               <button id="espChip" type="button" class="conn-seg warn" title="اضغط لمزامنة الحالة من ESP32">
                 <span class="dot"></span>
-                <span id="espStatusText">الجهاز: انتظار</span>
+                <span id="espStatusText">الجهاز: غير متصل</span>
               </button>
             </div>
 
             <!-- Device ID & Mode Switch -->
-            <button id="btnDeviceSwitch" type="button" class="chip" title="تبديل معرف الجهاز (Device ID)" aria-label="تبديل معرف الجهاز">
+            <button id="btnDeviceSwitch" type="button" class="chip mobile-hide" title="تبديل معرف الجهاز (Device ID)" aria-label="تبديل معرف الجهاز">
               <span id="activeDeviceId" class="num">EN_SIM1</span>
               <span id="activeTransportBadge" class="badge badge-p1 num" style="font-size:.6rem;padding:1px 6px">BACKEND</span>
             </button>
 
             <!-- Digital NTP Clock -->
-            <div class="chip clock-chip" title="ساعة المشترك (بتوقيت القاهرة - NTP)">
+            <div class="chip clock-chip mobile-hide" title="ساعة المشترك (بتوقيت القاهرة - NTP)">
               <span id="espClock" class="num clock-digits">--:--:--</span>
               <span id="ntpBadge" class="num clock-ntp">NTP</span>
             </div>
 
             <!-- Theme Switcher -->
-            <button id="btnThemeTopbar" type="button" class="chip chip-icon" title="تبديل المظهر (داكن / فاتح)" aria-label="تبديل المظهر">
+            <button id="btnThemeTopbar" type="button" class="chip chip-icon mobile-hide" title="تبديل المظهر (داكن / فاتح)" aria-label="تبديل المظهر">
               <i id="iconThemeTopbar" class="fa-solid fa-sun"></i>
             </button>
 
@@ -115,8 +146,9 @@
             <button id="btnAuthTopbar" type="button" class="chip profile-chip" aria-label="الحساب وتسجيل الدخول">
               <span id="authAvatarTopbar" class="avatar-dot">
                 <i id="authIconTopbar" class="fa-solid fa-user-lock" style="font-size:.62rem"></i>
+                <span id="authInitialTopbar" class="hidden">م</span>
               </span>
-              <span id="authLabelTopbar">دخول</span>
+              <span id="authLabelTopbar" class="mobile-hide">دخول</span>
             </button>
           </div>
         </div>
@@ -160,7 +192,7 @@
                 <div id="barTemp" class="seg-meter-fill"></div>
               </div>
               <div class="t-foot">
-                <span id="tempFootNote">غير متاح (في انتظار الحساس)</span>
+                <span id="tempFootNote">غير متاح</span>
               </div>
             </article>
 
@@ -181,7 +213,7 @@
                 <div id="barAmps" class="seg-meter-fill"></div>
               </div>
               <div class="t-foot">
-                <span id="ampsFootNote">غير متاح (في انتظار الحساس)</span>
+                <span id="ampsFootNote">غير متاح</span>
               </div>
             </article>
 
@@ -189,7 +221,6 @@
             <article class="t-cell" title="القدرة محسوبة تقديرياً: التيار المقاس × 220V مفترض (معامل قدرة 1)">
               <div class="t-head">
                 <span class="t-label"><i class="fa-solid fa-wave-square"></i> القدرة التقديرية</span>
-                <span class="t-sub-code">تقديرية</span>
               </div>
               <div class="t-val-row">
                 <bdi dir="ltr" class="t-val-bdi">
@@ -199,15 +230,15 @@
               </div>
               <svg id="powerMiniSpark" class="mini-spark" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true"></svg>
               <div class="t-foot">
-                <span id="kpiVolts">جهد مفترض <bdi dir="ltr" class="num">220 V</bdi> (<bdi dir="ltr" class="num">PF=1</bdi>)</span>
+                <span id="kpiVolts">محسوبة من التيار عند <bdi dir="ltr" class="num">220 V</bdi> (مفترض)</span>
               </div>
             </article>
 
             <!-- Cell 4: Energy Today -->
             <article class="t-cell">
               <div class="t-head">
-                <span class="t-label"><i class="fa-solid fa-chart-column"></i> الطاقة اليوم</span>
-                <a href="#energy" style="font-size:.72rem;font-weight:700">التفاصيل &lt;</a>
+                <span class="t-label"><i class="fa-solid fa-chart-column"></i> الطاقة</span>
+                <a href="#energy" class="link-chevron"><span>التفاصيل</span><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
               </div>
               <div class="t-val-row">
                 <bdi dir="ltr" class="t-val-bdi">
@@ -305,9 +336,9 @@
                 <h3 class="section-title" style="font-size:.82rem;color:var(--dim)">حالة النظام</h3>
                 <div class="health-status-row">
                   <span id="sysHealthMainDot" class="dot" style="background:var(--warn)"></span>
-                  <span id="sysHealthMainText" style="color:var(--warn)">الجهاز غير متصل</span>
+                  <span id="sysHealthMainText" style="color:var(--warn)">الجهاز: غير متصل</span>
                 </div>
-                <p id="sysHealthSub" class="health-desc">في انتظار الاتصال — وصّل المشترك</p>
+                <p id="sysHealthSub" class="health-desc">غير متصل — وصّل المشترك</p>
 
                 <div class="kv-table">
                   <div class="kv-row">
@@ -323,7 +354,7 @@
                   </div>
                   <div class="kv-row">
                     <span class="kv-key">آخر قراءة</span>
-                    <span id="sysHealthLastSeen" class="kv-val">لم يتصل بعد</span>
+                    <span id="sysHealthLastSeen" class="kv-val">غير متاح</span>
                   </div>
                   <div class="kv-row">
                     <span class="kv-key">قوة الإشارة</span>
@@ -352,7 +383,7 @@
               <section class="card" aria-label="التنبيهات والنشاط">
                 <div class="section-header">
                   <h3 class="section-title">التنبيهات والنشاط</h3>
-                  <button id="btnOpenLogsFromHealth" type="button" style="color:var(--accent);font-size:.73rem;font-weight:700">عرض كل النشاط &lt;</button>
+                  <button id="btnOpenLogsFromHealth" type="button" class="link-chevron"><span>عرض كل النشاط</span><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
                 </div>
 
                 <div id="homeSafetyNotice" class="alert-banner-inline warn">
@@ -667,9 +698,9 @@
       </main>
     </div>
 
-    <!-- ── Compact Corner Voice Pill (Desktop Bottom-Left / Opens cleanly on Mobile) ── -->
+    <!-- ── Collapsible Corner Voice Circle (Desktop bottom-left compact circle; opens on click / mobile mic) ── -->
     <aside id="voiceDock" class="voice-dock" aria-label="المساعد الصوتي الذكي">
-      <button id="btnVoiceMic" type="button" class="voice-mic-btn" title="بدء/إيقاف المحادثة الصوتية" aria-label="بدء أو إيقاف المحادثة الصوتية">
+      <button id="btnVoiceMic" type="button" class="voice-mic-btn" title="المساعد الصوتي والكتابي" aria-label="فتح أو بدء المحادثة الذكية">
         <i id="iconVoiceMic" class="fa-solid fa-microphone"></i>
       </button>
       <form id="assistantCommandForm" class="assistant-form">
@@ -684,6 +715,9 @@
       </button>
       <button id="btnVoiceSpeakToggle" type="button" class="dock-mini-btn ok" title="تشغيل أو كتم الرد الصوتي" aria-label="تبديل الرد الصوتي">
         <i id="iconVoiceSpeak" class="fa-solid fa-volume-high"></i>
+      </button>
+      <button id="btnCloseVoiceDock" type="button" class="dock-mini-btn dock-close-btn" title="تصغير المساعد" aria-label="تصغير المساعد">
+        <i class="fa-solid fa-xmark"></i>
       </button>
     </aside>
   </div>
@@ -876,6 +910,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261203"></script>
+  <script type="module" src="/js/main.js?v=20261203b"></script>
 </body>
 </html>

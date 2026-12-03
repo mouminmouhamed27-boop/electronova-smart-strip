@@ -13,14 +13,67 @@ export function initVoiceDock(controller) {
   const mobileMicBtn = document.getElementById('btnMobileCenterMic');
   const speakBtn = document.getElementById('btnVoiceSpeakToggle');
   const langBtn = document.getElementById('btnVoiceLangToggle');
+  const closeBtn = document.getElementById('btnCloseVoiceDock');
+
+  const isDesktop = () => window.matchMedia && window.matchMedia('(min-width: 960px)').matches;
+
+  const setExpanded = (open) => {
+    if (!dock) return;
+    if (isDesktop()) {
+      dock.classList.toggle('expanded', Boolean(open));
+    } else {
+      dock.classList.toggle('mobile-open', Boolean(open));
+    }
+  };
+
+  const canAutoCollapse = (state) => {
+    const bar = state?.assistantBar || {};
+    const hasText = Boolean((input?.value || '').trim());
+    return !bar.listening && !bar.speaking && !bar.busy && !hasText;
+  };
 
   micBtn?.addEventListener('click', () => {
+    if (isDesktop() && dock && !dock.classList.contains('expanded')) {
+      setExpanded(true);
+    }
     controller.toggleMic();
   });
 
   mobileMicBtn?.addEventListener('click', () => {
-    dock?.classList.toggle('mobile-open');
+    setExpanded(true);
     controller.toggleMic();
+  });
+
+  closeBtn?.addEventListener('click', () => {
+    setExpanded(false);
+    input?.blur();
+  });
+
+  input?.addEventListener('focus', () => {
+    setExpanded(true);
+  });
+
+  input?.addEventListener('input', () => {
+    if ((input.value || '').trim()) {
+      setExpanded(true);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dock && (dock.classList.contains('expanded') || dock.classList.contains('mobile-open'))) {
+      if (canAutoCollapse(store.getState())) {
+        setExpanded(false);
+        input?.blur();
+      }
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!isDesktop() || !dock || !dock.classList.contains('expanded')) return;
+    if (dock.contains(e.target)) return;
+    if (canAutoCollapse(store.getState())) {
+      setExpanded(false);
+    }
   });
 
   speakBtn?.addEventListener('click', () => {
@@ -42,12 +95,16 @@ export function initVoiceDock(controller) {
   });
 
   store.subscribe((state) => {
+    const bar = state.assistantBar || {};
     const submitBtn = document.getElementById('btnAssistantSend');
     if (submitBtn) {
-      submitBtn.disabled = Boolean(state.assistantBar?.busy);
+      submitBtn.disabled = Boolean(bar.busy);
     }
     if (mobileMicBtn) {
-      mobileMicBtn.classList.toggle('live', Boolean(state.assistantBar?.listening));
+      mobileMicBtn.classList.toggle('live', Boolean(bar.listening));
+    }
+    if (isDesktop() && (bar.listening || bar.speaking || bar.busy)) {
+      setExpanded(true);
     }
   });
 }

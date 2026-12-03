@@ -127,6 +127,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const clean = theme === 'light' ? 'light' : 'dark';
     config.theme = clean;
     saveConfig(config);
+    document.documentElement.style.colorScheme = clean;
     store.patch({ theme: clean });
   }
 

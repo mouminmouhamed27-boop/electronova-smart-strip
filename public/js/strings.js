@@ -10,9 +10,9 @@ export const OUTLET_META = [
 ];
 
 export const STRINGS = {
-  espOnline: 'ESP32: متصل',
-  espOffline: 'ESP32: غير متصل',
-  espWaiting: 'ESP32: بانتظار التوصيل',
+  espOnline: 'الجهاز: متصل',
+  espOffline: 'الجهاز: غير متصل',
+  espWaiting: 'الجهاز: غير متصل',
   cloudConnected: 'السحابة: متصل',
   cloudConnecting: 'السحابة: جاري الاتصال...',
   cloudDisconnected: 'السحابة: غير متصل',

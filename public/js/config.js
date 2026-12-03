@@ -3,6 +3,7 @@
  */
 
 const STORAGE_KEY = 'electronova_ui_config_v1';
+const THEME_KEY = 'theme';
 
 export const DEFAULT_CONFIG = {
   theme: 'dark',
@@ -32,6 +33,8 @@ export const DEFAULT_CONFIG = {
 
 function detectPreferredTheme() {
   try {
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
       return 'light';
     }
@@ -48,10 +51,16 @@ export function loadConfig() {
     saved = {};
   }
 
+  let explicitTheme = null;
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    if (t === 'light' || t === 'dark') explicitTheme = t;
+  } catch (_) {}
+
   const merged = {
     ...DEFAULT_CONFIG,
-    theme: saved.theme || detectPreferredTheme(),
     ...saved,
+    theme: explicitTheme || saved.theme || detectPreferredTheme(),
     mqtt: { ...DEFAULT_CONFIG.mqtt, ...(saved.mqtt || {}), password: '' },
     ws: { ...DEFAULT_CONFIG.ws, ...(saved.ws || {}), token: '' }
   };
@@ -79,6 +88,9 @@ export function loadConfig() {
 
 export function saveConfig(cfg) {
   try {
+    if (cfg?.theme === 'light' || cfg?.theme === 'dark') {
+      localStorage.setItem(THEME_KEY, cfg.theme);
+    }
     // Security: never persist MQTT passwords or WS tokens in browser localStorage
     const sanitized = {
       ...cfg,

@@ -1,9 +1,9 @@
 /* ElectroNova Design System Tokens — "Quiet Instrument" */
 :root,
-[data-theme="dark"] {
+:root[data-theme="dark"] {
   color-scheme: dark;
   --bg-top: #071014;
-  --bg-bottom: #081217;
+  --bg-bottom: #091318;
   --bg-gradient: linear-gradient(180deg, #071014 0%, #091318 100%);
 
   --surface: #0c171c;
@@ -18,7 +18,7 @@
 
   --text: #eaf1f5;
   --dim: #8a9ea9;
-  --mute: #556873;
+  --mute: #5d717c;
 
   /* Single restrained signal hue for normal operation */
   --accent: #2dd4bf;
@@ -62,47 +62,48 @@
   --sp-8: 32px;
 
   --rail-w: 68px;
-  --nav-mobile-h: 64px;
-  --topbar-h: 58px;
+  --nav-mobile-h: 66px;
+  --topbar-h: 54px;
   --voice-dock-h: 52px;
 }
 
-[data-theme="light"] {
+:root[data-theme="light"] {
   color-scheme: light;
-  --bg-top: #f2f5f7;
-  --bg-bottom: #e9eff3;
-  --bg-gradient: linear-gradient(180deg, #f2f5f7 0%, #e9eff3 100%);
+  --bg-top: #f4f7fa;
+  --bg-bottom: #eaf0f5;
+  --bg-gradient: linear-gradient(180deg, #f4f7fa 0%, #eaf0f5 100%);
 
   --surface: #ffffff;
   --surface-strong: #ffffff;
-  --surface-elevated: #f8fafb;
-  --surface-subtle: #f1f5f7;
-  --surface-hover: #e7eef2;
+  --surface-elevated: #f8fafc;
+  --surface-subtle: #eff4f8;
+  --surface-hover: #e4ecf2;
 
-  --border: rgba(15, 23, 42, 0.1);
-  --border-strong: rgba(15, 23, 42, 0.17);
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.2);
   --hairline: rgba(15, 23, 42, 0.08);
 
-  --text: #0f1c24;
-  --dim: #4c616e;
-  --mute: #6b7f8c;
+  --text: #0f172a;
+  --dim: #334155;
+  --mute: #526277;
 
-  --accent: #0d9488;
-  --accent-bg: rgba(13, 148, 136, 0.1);
-  --accent-border: rgba(13, 148, 136, 0.34);
+  /* High-contrast deep teal & amber for crisp daylight readability (WCAG AA+) */
+  --accent: #0f766e;
+  --accent-bg: rgba(15, 118, 110, 0.11);
+  --accent-border: rgba(15, 118, 110, 0.36);
 
-  --accent-2: #0d9488;
-  --accent-2-bg: rgba(13, 148, 136, 0.1);
-  --accent-2-border: rgba(13, 148, 136, 0.34);
+  --accent-2: #0f766e;
+  --accent-2-bg: rgba(15, 118, 110, 0.11);
+  --accent-2-border: rgba(15, 118, 110, 0.36);
 
-  --warn: #d97706;
-  --warn-bg: rgba(217, 119, 6, 0.1);
-  --warn-border: rgba(217, 119, 6, 0.34);
+  --warn: #b45309;
+  --warn-bg: rgba(180, 83, 9, 0.10);
+  --warn-border: rgba(180, 83, 9, 0.34);
 
-  --danger: #dc2626;
-  --danger-bg: rgba(220, 38, 38, 0.1);
-  --danger-border: rgba(220, 38, 38, 0.34);
+  --danger: #b91c1c;
+  --danger-bg: rgba(185, 28, 28, 0.10);
+  --danger-border: rgba(185, 28, 28, 0.34);
 
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.12);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-float: 0 12px 32px rgba(15, 23, 42, 0.14);
 }

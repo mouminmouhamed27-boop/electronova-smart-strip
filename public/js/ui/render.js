@@ -201,14 +201,14 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
       sub.textContent = `آخر قراءة ${state.lastHeartbeatMs ? formatRelativeTime(state.lastHeartbeatMs) : 'الآن'}`;
     } else {
       dot.style.background = 'var(--warn)';
-      txt.textContent = 'الجهاز غير متصل';
+      txt.textContent = 'الجهاز: غير متصل';
       txt.style.color = 'var(--warn)';
       if (state.lastHeartbeatMs > 0) {
-        sub.textContent = `لم تصل قراءة ${formatRelativeTime(state.lastHeartbeatMs)} — وصّل المشترك`;
+        sub.textContent = `آخر قراءة ${formatRelativeTime(state.lastHeartbeatMs)} — وصّل المشترك`;
       } else if (isSim) {
         sub.textContent = 'المحاكي غير متصل — شغّل Wokwi أو وصّل المشترك';
       } else {
-        sub.textContent = 'في انتظار الاتصال — وصّل المشترك';
+        sub.textContent = 'غير متصل — وصّل المشترك';
       }
     }
   }
@@ -233,7 +233,7 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
   if (lastSeenEl) {
     lastSeenEl.textContent = state.isOnline
       ? 'متصل الآن'
-      : (state.lastHeartbeatMs > 0 ? formatRelativeTime(state.lastHeartbeatMs) : 'لم يتصل بعد');
+      : (state.lastHeartbeatMs > 0 ? formatRelativeTime(state.lastHeartbeatMs) : 'غير متاح');
   }
   if (rssiEl) {
     rssiEl.textContent = d.rssi !== null && d.rssi !== undefined ? `${d.rssi} dBm` : '--';
@@ -572,24 +572,23 @@ export function initRenderer(controller) {
         ? (hasFault ? 'conn-seg bad' : 'conn-seg ok')
         : (hasFault ? 'conn-seg bad' : 'conn-seg warn');
       espText.textContent = state.isOnline
-        ? 'الجهاز متصل'
-        : state.lastHeartbeatMs === 0
-          ? 'الجهاز بانتظار التوصيل'
-          : 'الجهاز غير متصل';
+        ? 'الجهاز: متصل'
+        : 'الجهاز: غير متصل';
     }
 
     const cloudChip = document.getElementById('cloudChip');
     const cloudText = document.getElementById('cloudStatusText');
     if (cloudChip && cloudText) {
       const clsMap = { connected: 'conn-seg ok', connecting: 'conn-seg warn', disconnected: 'conn-seg bad' };
-      const txtMap = { connected: 'السحابة متصلة', connecting: 'جاري الاتصال...', disconnected: 'السحابة منقطعة' };
+      const txtMap = { connected: 'السحابة: متصلة', connecting: 'السحابة: جاري الاتصال...', disconnected: 'السحابة: غير متصل' };
       cloudChip.className = clsMap[state.cloudStatus] || 'conn-seg';
       cloudText.textContent = txtMap[state.cloudStatus] || state.cloudStatus;
     }
 
-    // 3. Auth UI Sync
+    // 3. Auth UI Sync (Keep topbar compact: avatar initial only when signed in; full name lives in Account modal)
     const authLabel = document.getElementById('authLabelTopbar');
     const authIcon = document.getElementById('authIconTopbar');
+    const authInitial = document.getElementById('authInitialTopbar');
     const btnAuthTopbar = document.getElementById('btnAuthTopbar');
     const railAvatar = document.getElementById('btnRailAvatar');
     const accName = document.getElementById('settingsAccountName');
@@ -597,17 +596,39 @@ export function initRenderer(controller) {
     const btnAuthSettings = document.getElementById('btnAuthSettings');
     if (state.user) {
       const initial = String(state.user.name || 'م').trim().charAt(0);
-      if (authLabel) authLabel.textContent = state.user.name;
-      if (authIcon) authIcon.className = 'fa-solid fa-user-check';
-      if (btnAuthTopbar) btnAuthTopbar.title = `بيانات الحساب (${state.user.name})`;
+      if (authLabel) {
+        authLabel.textContent = '';
+        authLabel.classList.add('hidden');
+      }
+      if (authIcon) authIcon.classList.add('hidden');
+      if (authInitial) {
+        authInitial.textContent = initial;
+        authInitial.classList.remove('hidden');
+      }
+      if (btnAuthTopbar) {
+        btnAuthTopbar.classList.add('avatar-only');
+        btnAuthTopbar.title = `بيانات الحساب (${state.user.name})`;
+        btnAuthTopbar.setAttribute('aria-label', `بيانات الحساب (${state.user.name})`);
+      }
       if (railAvatar) railAvatar.textContent = initial;
       if (accName) accName.textContent = state.user.name;
       if (accEmail) accEmail.textContent = state.user.email;
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل خروج';
     } else {
-      if (authLabel) authLabel.textContent = 'دخول';
-      if (authIcon) authIcon.className = 'fa-solid fa-user-lock';
-      if (btnAuthTopbar) btnAuthTopbar.title = 'تسجيل الدخول أو إنشاء حساب';
+      if (authLabel) {
+        authLabel.textContent = 'دخول';
+        authLabel.classList.remove('hidden');
+      }
+      if (authIcon) {
+        authIcon.className = 'fa-solid fa-user-lock';
+        authIcon.classList.remove('hidden');
+      }
+      if (authInitial) authInitial.classList.add('hidden');
+      if (btnAuthTopbar) {
+        btnAuthTopbar.classList.remove('avatar-only');
+        btnAuthTopbar.title = 'تسجيل الدخول أو إنشاء حساب';
+        btnAuthTopbar.setAttribute('aria-label', 'الحساب وتسجيل الدخول');
+      }
       if (railAvatar) railAvatar.textContent = 'د';
       if (accName) accName.textContent = 'زائر (غير مسجل)';
       if (accEmail) accEmail.textContent = state.transportType === 'backend' ? 'سجل دخولك للتحكم عبر الـ Backend' : `تعمل بوضع ${state.transportType}`;
@@ -663,7 +684,7 @@ export function initRenderer(controller) {
         kpiTemp.textContent = '--.-';
         kpiTemp.classList.add('muted');
         kpiTemp.style.color = '';
-        if (tempFoot) tempFoot.textContent = 'غير متاح (الجهاز غير متصل)';
+        if (tempFoot) tempFoot.textContent = 'غير متاح';
       } else if (!isOnline && hasPrior) {
         kpiTemp.textContent = sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1);
         kpiTemp.classList.add('muted');
@@ -692,7 +713,7 @@ export function initRenderer(controller) {
         kpiAmps.textContent = '--';
         kpiAmps.classList.add('muted');
         kpiAmps.style.color = '';
-        if (ampsFoot) ampsFoot.textContent = 'غير متاح (الجهاز غير متصل)';
+        if (ampsFoot) ampsFoot.textContent = 'غير متاح';
       } else if (!isOnline && hasPrior) {
         kpiAmps.textContent = amps > 0 ? amps.toFixed(2) : '--';
         kpiAmps.classList.add('muted');
@@ -726,9 +747,7 @@ export function initRenderer(controller) {
       }
     }
     if (voltsEl) {
-      voltsEl.innerHTML = isOnline
-        ? 'جهد مفترض <bdi dir="ltr" class="num">220 V</bdi> (<bdi dir="ltr" class="num">PF=1</bdi>)'
-        : (hasPrior ? `آخر قراءة ${staleAgo} • جهد مفترض <bdi dir="ltr" class="num">220 V</bdi>` : 'غير متاح (جهد مفترض <bdi dir="ltr" class="num">220 V</bdi>)');
+      voltsEl.innerHTML = 'محسوبة من التيار عند <bdi dir="ltr" class="num">220 V</bdi> (مفترض)';
       voltsEl.style.color = '';
     }
     renderMiniSparkline(state.history, isOnline || (hasPrior && state.history.length > 1));
