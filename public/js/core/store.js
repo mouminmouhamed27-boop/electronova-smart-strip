@@ -74,6 +74,7 @@ function createInitialState() {
       isCurrentSensorFault: false,
       overcurrentTrips: 0,
       lastTripReason: null,
+      activeTrip: null,
       isContinuousWarning: false,
       isVoltageFault: false,
       alert: 'OK'

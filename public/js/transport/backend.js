@@ -87,6 +87,8 @@ export function createBackendTransport(_config, handlers) {
           const msg = JSON.parse(evt.data);
           if (msg.type === 'init' || msg.type === 'telemetry_update') {
             handlers.onMessage?.({ kind: 'telemetry', data: msg.data, retained: msg.type === 'init' });
+          } else if (msg.type === 'protection_trip') {
+            handlers.onMessage?.({ kind: 'protection_trip', data: msg.data, deviceState: msg.deviceState });
           }
         } catch (_) {}
       };
@@ -183,6 +185,7 @@ export function createBackendTransport(_config, handlers) {
     switchDevice: (deviceId) => api('/telemetry/device', 'POST', { deviceId }),
     updateTariff: (payload) => api('/telemetry/tariff', 'POST', payload),
     unlockSafety: () => api('/safety/unlock', 'POST'),
+    acknowledgeSafety: () => api('/safety/acknowledge', 'POST'),
     sequentialRestore: (delayMs = 3000) => api('/safety/sequential-restore', 'POST', { delayMs }),
     updateOutletMeta: (id, meta) => api(`/outlets/${id}`, 'PATCH', meta),
     sendVoiceCommand: (transcript, language = 'ar') => api('/voice/command', 'POST', { transcript, language }),

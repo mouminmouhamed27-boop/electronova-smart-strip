@@ -309,6 +309,16 @@
   font-weight: 700;
 }
 
+.btn-banner-ack {
+  background: #fff;
+  border-color: #fff;
+  color: #b91c1c;
+}
+
+.btn-banner-ack:hover {
+  filter: brightness(0.95);
+}
+
 .btn-locked {
   background: var(--danger-bg);
   border-color: var(--danger-border);
@@ -572,6 +582,105 @@
   font-size: 0.78rem;
   color: var(--mute);
   font-family: var(--font-ui);
+}
+
+.o-watts.tripped {
+  font-size: 0.78rem;
+  color: var(--danger);
+  font-weight: 800;
+  font-family: var(--font-ui);
+}
+
+.o-cell.tripped {
+  background: linear-gradient(180deg, var(--danger-bg) 0%, transparent 100%);
+  border-radius: var(--radius-sm);
+  padding-inline: 10px;
+}
+
+.o-trip-reason {
+  font-size: 0.67rem;
+  color: var(--danger);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.o-trip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.btn-reenable {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-reenable:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.outlet-card.card-tripped {
+  border-color: var(--danger-border);
+  background: linear-gradient(180deg, var(--danger-bg) 0%, var(--surface) 45%);
+}
+
+.outlet-trip-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.prot-table-wrap {
+  margin-top: 14px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 12px;
+  overflow-x: auto;
+}
+
+.prot-levels-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.73rem;
+}
+
+.prot-levels-table th {
+  text-align: start;
+  color: var(--mute);
+  font-weight: 700;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.prot-levels-table td {
+  padding: 7px 8px;
+  color: var(--dim);
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: middle;
+}
+
+.prot-levels-table tr:last-child td {
+  border-bottom: none;
 }
 
 .o-amps {

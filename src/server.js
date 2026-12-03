@@ -45,7 +45,8 @@ wss.on('connection', (ws) => {
         ...storage.getDeviceState(),
         connectionMode: mqttService.getConnectionMode(),
         assistants: { ...smartnestBridge.getStatus(), directEnabled: true },
-        voice: voiceService.getStatus()
+        voice: voiceService.getStatus(),
+        recentSafetyLogs: storage.getPublicSafetyEvents(25)
       }
     }));
   } catch (_) {}
@@ -88,7 +89,7 @@ const wsHeartbeat = setInterval(() => {
 
 wss.on('close', () => clearInterval(wsHeartbeat));
 
-// Broadcast live telemetry updates to all Web + Mobile WebSocket clients
+// Broadcast live telemetry & protection events to all Web + Mobile WebSocket clients
 mqttService.on('telemetry', (deviceState) => {
   const payload = JSON.stringify({
     type: 'telemetry_update',
@@ -96,7 +97,29 @@ mqttService.on('telemetry', (deviceState) => {
       ...deviceState,
       connectionMode: mqttService.getConnectionMode(),
       assistants: { ...smartnestBridge.getStatus(), directEnabled: true },
-      voice: voiceService.getStatus()
+      voice: voiceService.getStatus(),
+      recentSafetyLogs: storage.getPublicSafetyEvents(25)
+    }
+  });
+
+  wss.clients.forEach((client) => {
+    if (client.readyState === 1) {
+      try {
+        client.send(payload);
+      } catch (_) {}
+    }
+  });
+});
+
+mqttService.on('protection_trip', (trip) => {
+  const dev = storage.getDeviceState();
+  const payload = JSON.stringify({
+    type: 'protection_trip',
+    data: trip,
+    deviceState: {
+      ...dev,
+      connectionMode: mqttService.getConnectionMode(),
+      recentSafetyLogs: storage.getPublicSafetyEvents(25)
     }
   });
 
@@ -122,13 +145,15 @@ deviceGateway.init({
       smartnestBridge.syncFullState({ force: true });
       mqttService.emit('telemetry', storage.getDeviceState());
     }
-    // Push server-synced schedules & thresholds immediately on boot/reconnect
+    // Push server-synced schedules & priorities immediately on boot/reconnect
     const dev = storage.getDeviceState();
     try {
       ws.send(JSON.stringify({
         type: 'config',
         tariffEgp: dev.tariffEgp,
-        schedules: dev.schedules
+        schedules: dev.schedules,
+        priorities: (dev.outlets || []).map((o) => o.priority || o.id),
+        protectedFlags: (dev.outlets || []).map((o) => Boolean(o.isProtected))
       }));
       ws.send(JSON.stringify({ type: 'sync' }));
     } catch (_) {}
@@ -150,11 +175,7 @@ deviceGateway.init({
     mqttService.handleDeviceTelemetry(payload, { retained: false, connectionMode: mode || 'ws' });
   },
   onDeviceEvent: (deviceId, msg) => {
-    storage.logEvent({
-      source: 'esp32_ws',
-      action: msg.action || 'device_event',
-      details: msg.details || msg
-    });
+    mqttService.handleDeviceEvent(deviceId, msg);
   }
 });
 

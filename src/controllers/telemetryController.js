@@ -30,7 +30,8 @@ exports.getLive = (req, res) => {
       topics: mqtt.topics,
       safety: dev.safety,
       outlets: dev.outlets,
-      schedules: dev.schedules
+      schedules: dev.schedules,
+      recentSafetyLogs: storage.getPublicSafetyEvents(25)
     }
   });
 };

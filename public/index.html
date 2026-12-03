@@ -46,9 +46,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261203b">
-  <link rel="stylesheet" href="/css/base.css?v=20261203b">
-  <link rel="stylesheet" href="/css/components.css?v=20261203b">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261203c">
+  <link rel="stylesheet" href="/css/base.css?v=20261203c">
+  <link rel="stylesheet" href="/css/components.css?v=20261203c">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -154,15 +154,16 @@
         </div>
       </header>
 
-      <!-- Sticky Emergency Safety Banner (only visible during active trip/lock) -->
-      <div id="alertBanner" class="alert-banner hidden" role="alert" aria-live="polite" aria-hidden="true">
+      <!-- Sticky Emergency Safety Banner (only visible during active trip/lock or >12.8A early warning) -->
+      <div id="alertBanner" class="alert-banner hidden" role="alert" aria-live="assertive" aria-hidden="true">
         <div class="section-title">
           <i id="alertBannerIcon" class="fa-solid fa-triangle-exclamation"></i>
           <span id="alertBannerMsg">تحذير أمان</span>
         </div>
         <div id="alertBannerActions" class="alert-actions">
-          <button id="btnSafetyUnlock" type="button" class="btn-banner">فك القفل يدوياً</button>
-          <button id="btnSequentialRestore" type="button" class="btn-banner">تشغيل متسلسل (3ث)</button>
+          <button id="btnAckTrip" type="button" class="btn-banner btn-banner-ack hidden">تم الاطلاع</button>
+          <button id="btnSafetyUnlock" type="button" class="btn-banner hidden">فك القفل يدوياً</button>
+          <button id="btnSequentialRestore" type="button" class="btn-banner hidden">تشغيل متسلسل (3ث)</button>
         </div>
       </div>
 
@@ -278,12 +279,15 @@
                 <div id="quickTiles" class="outlets-strip"></div>
               </section>
 
-              <!-- Load Protection Scale + Priority Shedding Timeline -->
+              <!-- Load Protection Scale + Priority Shedding Timeline + 3-Level Table -->
               <section class="card" aria-label="حماية الأحمال والأولويات">
                 <div class="section-header">
                   <div>
-                    <h3 class="section-title">حماية الأحمال</h3>
-                    <p class="section-sub">عند تجاوز الحد يُفصل <bdi dir="ltr" class="num">P4</bdi> ثم <bdi dir="ltr" class="num">P3</bdi> ثم <bdi dir="ltr" class="num">P2</bdi>، ويبقى <bdi dir="ltr" class="num">P1</bdi> محمياً</p>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                      <h3 class="section-title">حماية الأحمال</h3>
+                      <span id="loadWarnBadge" class="badge badge-p3 hidden">اقتراب من الحد</span>
+                    </div>
+                    <p class="section-sub">تخفيف تلقائي للأولويات <bdi dir="ltr" class="num">P4 ← P3 ← P2</bdi> مع بقاء <bdi dir="ltr" class="num">P1</bdi> محمياً حتى حد <bdi dir="ltr" class="num">16 A</bdi></p>
                   </div>
                   <span id="loadRemainingCap" class="section-sub" style="font-weight:700">السعة المتبقية <bdi dir="ltr" class="num">--</bdi></span>
                 </div>
@@ -303,6 +307,35 @@
                 </div>
 
                 <div id="sysLoadProtectionList" class="shed-ladder"></div>
+
+                <div class="prot-table-wrap">
+                  <table class="prot-levels-table" aria-label="مستويات الحماية الثلاثة">
+                    <thead>
+                      <tr>
+                        <th>المستوى</th>
+                        <th>الشرط</th>
+                        <th>الفعل التلقائي</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><span class="badge badge-p2 num">1</span></td>
+                        <td>مخرج واحد <bdi dir="ltr" class="num">&gt; 7 A</bdi></td>
+                        <td>يفصل المخرج المخالف فقط ويثبّت «فُصل للحماية»</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge-p3 num">2</span></td>
+                        <td>الإجمالي <bdi dir="ltr" class="num">&gt; 12.8 A</bdi> مستمر</td>
+                        <td>تحذير «اقتراب من الحد» ثم فصل <bdi dir="ltr" class="num">P4 ← P3 ← P2</bdi> ويبقى <bdi dir="ltr" class="num">P1</bdi> محمياً</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge-p4 num">3</span></td>
+                        <td>الإجمالي <bdi dir="ltr" class="num">&gt; 16 A</bdi></td>
+                        <td>يفصل كل المخارج فوراً (حتى <bdi dir="ltr" class="num">P1</bdi>) مع قفل وتأكيد</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </section>
 
               <!-- Estimated Power Graticule Chart -->
@@ -367,6 +400,10 @@
                   <div class="kv-row">
                     <span class="kv-key">مدة التشغيل</span>
                     <span id="sysHealthUptime" class="kv-val num">--</span>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-key">آخر فصل أمان</span>
+                    <span id="sysHealthLastTrip" class="kv-val" style="text-align:end;max-width:62%;white-space:normal">لا يوجد</span>
                   </div>
                 </div>
 
@@ -910,6 +947,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261203b"></script>
+  <script type="module" src="/js/main.js?v=20261203c"></script>
 </body>
 </html>

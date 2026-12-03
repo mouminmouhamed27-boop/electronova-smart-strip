@@ -213,6 +213,23 @@ class MqttService extends EventEmitter {
     return updatedDevice;
   }
 
+  handleDeviceEvent(deviceId, msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (deviceId && deviceId !== this.deviceId) return;
+    const evType = String(msg.type || msg.event || msg.action || '').trim();
+    if (evType === 'protection_trip') {
+      safetyService.handleDeviceProtectionTrip(msg, this);
+      smartnestBridge.syncFullState({ force: true });
+      return;
+    }
+    storage.logEvent({
+      source: 'esp32_ws',
+      action: msg.action || evType || 'device_event',
+      details: msg.details || msg
+    });
+    this.emit('telemetry', storage.getDeviceState());
+  }
+
   handleIncomingMessage(topic, messageStr, { retained = false } = {}) {
     try {
       if (topic === this.topics.lwt) {
@@ -309,7 +326,15 @@ class MqttService extends EventEmitter {
   // --- Device Safety Protected Actions (Single Source of Truth) ---
   setOutletState(outletId, state, source = 'api_backend', userName = null) {
     const dev = this.requireDeviceConnected();
-    if (state) this._assertSafeToTurnOn(dev);
+    if (state) {
+      this._assertSafeToTurnOn(dev);
+      const isTripped = Boolean(dev.diagnostics?.outletLastTrips?.[outletId]?.tripped);
+      if (isTripped && (dev.safety.totalAmps || 0) >= 12.8) {
+        throw this._createSafetyError(
+          `🚫 تم الرفض: لا يمكن إعادة تشغيل مخرج ${outletId} المفصول للحماية بينما الحمل الكلي مرتفع (${Number(dev.safety.totalAmps).toFixed(1)}A >= 12.8A).`
+        );
+      }
+    }
 
     const ok = this.publishCommand({ type: 'outlet', id: outletId, state: Boolean(state) });
     if (!ok) {
@@ -318,6 +343,9 @@ class MqttService extends EventEmitter {
       throw err;
     }
     storage.updateOutletState(outletId, state);
+    if (state) {
+      storage.clearOutletTrip(outletId);
+    }
     storage.logEvent({
       source,
       userName,
@@ -340,6 +368,9 @@ class MqttService extends EventEmitter {
       throw err;
     }
     storage.updateAllOutlets(state);
+    if (state) {
+      storage.clearAllOutletTrips();
+    }
     storage.logEvent({
       source,
       userName,

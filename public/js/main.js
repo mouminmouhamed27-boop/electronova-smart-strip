@@ -12,6 +12,7 @@ import { initSettingsAndModals } from './ui/settings.js';
 import { initRenderer, triggerShake } from './ui/render.js';
 
 let authOpener = null;
+let confirmOpener = null;
 
 const controller = createController({
   createTransport,
@@ -30,12 +31,14 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   } catch (_) {}
 
-  initOutletCards(controller);
+  const requestConfirm = (opts) => confirmOpener?.(opts);
+  initOutletCards(controller, { openConfirmModal: requestConfirm });
   const modals = initSettingsAndModals(controller, { showToast });
   authOpener = modals.openAuthModal;
+  confirmOpener = modals.openConfirmModal;
 
   initVoiceDock(controller);
-  initRenderer(controller);
+  initRenderer(controller, { openConfirmModal: requestConfirm });
   initRouter((route) => {
     if (route === 'energy') {
       controller.refreshAnalytics();

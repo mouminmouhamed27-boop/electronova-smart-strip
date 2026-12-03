@@ -102,7 +102,7 @@ class DeviceGateway {
           return;
         }
 
-        if (msg.type === 'event') {
+        if (msg.type === 'event' || msg.type === 'protection_trip') {
           this.onDeviceEvent?.(deviceId, msg);
           if (msg.telemetry && typeof msg.telemetry === 'object') {
             this.onTelemetry?.(deviceId, msg.telemetry, 'ws');

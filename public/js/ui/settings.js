@@ -70,6 +70,10 @@ export function initSettingsAndModals(controller, { showToast }) {
     });
   });
 
+  document.getElementById('btnAckTrip')?.addEventListener('click', () => {
+    controller.acknowledgeTrip();
+  });
+
   function openAccountModal() {
     const st = store.getState();
     const u = st.user;
@@ -374,5 +378,5 @@ export function initSettingsAndModals(controller, { showToast }) {
     }
   });
 
-  return { openAuthModal };
+  return { openAuthModal, openConfirmModal };
 }

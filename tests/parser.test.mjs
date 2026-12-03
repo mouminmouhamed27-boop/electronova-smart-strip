@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseCommand } from '../public/js/voice/parser.js';
-import { evaluateCommandSafety } from '../public/js/core/safety.js';
+import { evaluateCommandSafety, isContinuousWarning, getOutletTripInfo } from '../public/js/core/safety.js';
 import { parseTelemetry, buildCommand } from '../public/js/core/protocol.js';
 import { createInitialState } from '../public/js/core/store.js';
 
@@ -101,4 +101,30 @@ test('Protocol telemetry normalization & Unified command builders', () => {
   // Retained message does NOT mark ESP32 online
   const afterRetained = parseTelemetry({ temp: 29, outlets: [false, false, false, false] }, createInitialState(), { retained: true });
   assert.equal(afterRetained.isOnline, false);
+});
+
+test('Frontend protection trip state, continuous warning (>=12.8A), and latched outlet helpers', () => {
+  assert.equal(isContinuousWarning({ totalAmps: 12.7 }), false);
+  assert.equal(isContinuousWarning({ totalAmps: 12.8 }), true);
+
+  const init = createInitialState();
+  const afterRawTrip = parseTelemetry({
+    src: 'prot',
+    temp: 31,
+    amps: 1.5,
+    outlets: [true, false, false, false],
+    outletAmps: [1.5, 0, 0, 0],
+    outletTripped: [false, true, false, false],
+    lastTripReason: 'OUTLET_OVERCURRENT',
+    lastTrip: { level: 'outlet_overcurrent', outlet: 2, current: 7.8, limit: 7.0, action: 'outlet_off', ts: 1796276950 },
+    alert: 'OUTLET_OVERCURRENT'
+  }, init);
+
+  assert.equal(afterRawTrip.safety.isOverloadBlocked, false); // single outlet trip does NOT lock healthy outlet 1!
+  assert.equal(afterRawTrip.safety.activeTrip.level, 'outlet_overcurrent');
+  assert.equal(afterRawTrip.safety.activeTrip.acknowledged, false);
+
+  const trip2 = getOutletTripInfo({ ...init, ...afterRawTrip }, 2);
+  assert.equal(trip2.tripped, true);
+  assert.equal(getOutletTripInfo({ ...init, ...afterRawTrip }, 1), null);
 });

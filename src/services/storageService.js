@@ -63,6 +63,7 @@ const defaultData = {
       isCurrentSensorFault: false,
       overcurrentTrips: 0,
       lastTripReason: null,
+      activeTrip: null,
       isContinuousWarning: false,
       isVoltageFault: false,
       alert: 'OK'
@@ -265,8 +266,13 @@ class StorageService {
       dev.diagnostics.bootSelfTest = Boolean(payload.bootSelfTest);
     }
     if (payload.lastTripReason !== undefined) {
-      dev.diagnostics.lastTripReason = payload.lastTripReason || null;
-      dev.safety.lastTripReason = dev.diagnostics.lastTripReason;
+      if (payload.lastTripReason === null && !dev.safety.activeTrip) {
+        dev.diagnostics.lastTripReason = null;
+        dev.safety.lastTripReason = null;
+      } else if (payload.lastTripReason && (!dev.safety.activeTrip || !dev.safety.activeTrip.reasonText)) {
+        dev.diagnostics.lastTripReason = payload.lastTripReason;
+        dev.safety.lastTripReason = payload.lastTripReason;
+      }
     }
 
     // 1. Temperature (Unified: temp | Legacy: t, temp_c)
@@ -322,6 +328,26 @@ class StorageService {
           dev.outlets[idx].currentAmps = activeAmps;
           dev.outlets[idx].currentWatts = Math.round(activeAmps * lineVolts);
           sumOutletAmps += activeAmps;
+        }
+      });
+    }
+
+    if (Array.isArray(payload.outletTripped)) {
+      dev.diagnostics.outletLastTrips = dev.diagnostics.outletLastTrips || {};
+      dev.outlets.forEach((o, idx) => {
+        const isTripped = Boolean(payload.outletTripped[idx]);
+        const existing = dev.diagnostics.outletLastTrips[o.id];
+        if (isTripped && !o.state) {
+          if (!existing || !existing.tripped) {
+            dev.diagnostics.outletLastTrips[o.id] = {
+              ...(existing || {}),
+              tripped: true,
+              reason: payload.lastTripReason || existing?.reason || 'فُصل للحماية',
+              at: new Date(nowMs).toISOString()
+            };
+          }
+        } else if (!isTripped && o.state && existing?.tripped) {
+          existing.tripped = false;
         }
       });
     }
@@ -384,7 +410,7 @@ class StorageService {
     // 5. Hardware Safety & Fault Flags
     const alertVal = String(payload.alert || payload.al || 'OK').trim() || 'OK';
     const isOverheatAlert = alertVal === 'OVERHEAT' || alertVal === 'OVERHEAT_SHUTDOWN';
-    const isOverloadAlert = alertVal === 'OVERLOAD' || alertVal.startsWith('LOAD_SHEDDING') || alertVal === 'OUTLET_OVERCURRENT';
+    const isStripOverloadAlert = alertVal === 'OVERLOAD';
     const isLatchedAlert = alertVal === 'OVERCURRENT_LATCHED' || Boolean(payload.overcurrentLatched);
     const isTempFault = Boolean(payload.tempSensorFault);
     const isCurrFault = Boolean(payload.currentSensorFault);
@@ -413,7 +439,12 @@ class StorageService {
       dev.safety.alert = alertVal;
     }
 
-    dev.safety.isOverloadBlocked = isOverloadAlert || isLatchedAlert || dev.safety.totalAmps > 16.0;
+    const hasUnackedStripOverload = Boolean(
+      dev.safety.activeTrip &&
+      !dev.safety.activeTrip.acknowledged &&
+      dev.safety.activeTrip.level === 'strip_overload'
+    );
+    dev.safety.isOverloadBlocked = isStripOverloadAlert || isLatchedAlert || hasUnackedStripOverload || dev.safety.totalAmps > 16.0;
     dev.safety.isContinuousWarning = dev.safety.totalAmps >= 12.8;
     dev.safety.isVoltageFault = lineVolts < 190.0 || lineVolts > 250.0;
 
@@ -445,6 +476,65 @@ class StorageService {
 
     this.saveData();
     return dev;
+  }
+
+  acknowledgeActiveTrip(userName = null) {
+    const dev = this.data.device;
+    if (dev.safety.activeTrip) {
+      dev.safety.activeTrip = {
+        ...dev.safety.activeTrip,
+        acknowledged: true,
+        acknowledgedAt: new Date().toISOString(),
+        acknowledgedBy: userName || null
+      };
+    }
+    if (!dev.safety.isOverheatLocked && !dev.safety.isSensorFault && !dev.safety.isOvercurrentLatched) {
+      if ((dev.safety.totalAmps || 0) <= 16.0) {
+        dev.safety.isOverloadBlocked = false;
+      }
+      if (['OVERLOAD', 'OUTLET_OVERCURRENT', 'LOAD_SHEDDING'].includes(dev.safety.alert)) {
+        dev.safety.alert = 'OK';
+      }
+    }
+    this.saveData();
+    return dev.safety.activeTrip;
+  }
+
+  clearOutletTrip(outletId) {
+    const map = this.data.device.diagnostics?.outletLastTrips;
+    if (map && map[outletId]) {
+      map[outletId].tripped = false;
+      this.saveData();
+    }
+  }
+
+  clearAllOutletTrips() {
+    const map = this.data.device.diagnostics?.outletLastTrips;
+    if (map && typeof map === 'object') {
+      Object.values(map).forEach((entry) => {
+        if (entry && typeof entry === 'object') entry.tripped = false;
+      });
+      this.saveData();
+    }
+  }
+
+  getPublicSafetyEvents(limit = 25) {
+    const SAFETY_SOURCES = new Set(['safety_engine', 'esp32_ws', 'esp32_lwt', 'manual_unlock', 'heartbeat_watchdog']);
+    const SAFETY_ACTIONS = new Set([
+      'protection_trip', 'outlet_overcurrent_trip', 'load_shedding', 'overheat_shutdown',
+      'overheat_lock_released', 'sensor_fault_shutdown', 'safety_unlocked', 'trip_acknowledged',
+      'online', 'offline'
+    ]);
+    return (this.data.eventLogs || [])
+      .filter((e) => SAFETY_SOURCES.has(e.source) || SAFETY_ACTIONS.has(e.action))
+      .slice(0, limit)
+      .map((e) => ({
+        id: e.id,
+        timestamp: e.timestamp,
+        source: e.source,
+        action: e.action,
+        details: e.details
+      }));
   }
 
   setBillingConfig({ tariffEgp, billingMode } = {}) {

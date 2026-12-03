@@ -42,6 +42,22 @@ export function isOverloadLocked(safety = {}) {
   return Boolean(safety.isOverloadBlocked || isOvercurrentLatched(safety) || amps > SAFETY_THRESHOLDS.maxRatedAmps);
 }
 
+export function isContinuousWarning(safety = {}) {
+  const amps = Number(safety.totalAmps || 0);
+  return Boolean(safety.isContinuousWarning || amps >= SAFETY_THRESHOLDS.safeContinuousAmps);
+}
+
+export function getOutletTripInfo(state = {}, outletId) {
+  const outlet = Array.isArray(state.outlets) ? state.outlets.find((o) => o.id === outletId) : null;
+  if (outlet && outlet.state) return null;
+  const info = state.diagnostics?.outletLastTrips?.[outletId];
+  return info && info.tripped ? info : null;
+}
+
+export function isOutletTripped(state = {}, outletId) {
+  return Boolean(getOutletTripInfo(state, outletId));
+}
+
 export function getSafetyLockReason(safety = {}) {
   if (isSensorFaultLocked(safety)) return 'عطل في حساس الحرارة أو التيار (SENSOR_FAULT)';
   if (isOverheatLocked(safety)) return 'حماية الحرارة مفعّلة (>= 65°C)';

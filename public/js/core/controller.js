@@ -5,7 +5,7 @@
 
 import { store, createInitialState } from './store.js';
 import { parseTelemetry, buildCommand } from './protocol.js';
-import { evaluateCommandSafety, isDeviceReady } from './safety.js';
+import { evaluateCommandSafety, isDeviceReady, isContinuousWarning } from './safety.js';
 import { parseCommand } from '../voice/parser.js';
 import { createVoiceEngine, isSpeechSupported } from '../voice/engine.js';
 import { createVoiceRouter } from '../voice/router.js';
@@ -49,6 +49,29 @@ const SOURCE_LABELS = {
   system: 'النظام'
 };
 
+const ACK_TRIP_KEY = 'electronova_acked_trip_id';
+
+function getLocalAckTripId() {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(ACK_TRIP_KEY) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setLocalAckTripId(id) {
+  try {
+    if (typeof localStorage !== 'undefined' && id) {
+      localStorage.setItem(ACK_TRIP_KEY, String(id));
+    }
+  } catch (_) {}
+}
+
+function isTripAcked(trip) {
+  if (!trip) return true;
+  return Boolean(trip.acknowledged || (trip.id && getLocalAckTripId() === trip.id));
+}
+
 export function createController({ createTransport, onToast, onShake, onAuthRequired }) {
   let config = loadConfig();
   let transport = null;
@@ -82,9 +105,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           ? (store.getState().user?.name || null)
           : null);
     const countAsUnread = opts.countAsUnread !== false;
+    const serverId = opts.serverId || null;
 
     const entry = {
       id: `log_${ts}_${Math.random().toString(36).slice(2, 6)}`,
+      serverId,
       text: String(text),
       category,
       level,
@@ -96,9 +121,13 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     };
 
     store.setState((prev) => {
+      if (serverId && prev.logs.some((l) => l.serverId === serverId)) {
+        return prev;
+      }
       const nextLogs = [...prev.logs];
       const last = nextLogs[nextLogs.length - 1];
       if (
+        !serverId &&
         last &&
         last.text === entry.text &&
         last.category === entry.category &&
@@ -149,10 +178,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       reset_energy: ['تصفير عداد الطاقة', 'cmd', 'cmd'],
       device_switched: [`تحويل الجهاز إلى ${d.deviceId || ''}`, 'info', 'info'],
       outlet_meta_updated: [`تحديث اسم/حماية مخرج ${d.outletId || ''}`, 'info', 'cmd'],
+      protection_trip: [d.reasonText || `فصل حماية كهربائية (${d.level || ''})`, 'alert', 'alert'],
+      trip_acknowledged: ['تم الاطلاع على إنذار الحماية', 'ok', 'alert'],
       overheat_shutdown: [`إيقاف طوارئ للحرارة (${d.temperature || ''}°C)`, 'alert', 'alert'],
       overheat_lock_released: [`تبريد وفك قفل الحرارة (${d.temperature || ''}°C)`, 'ok', 'alert'],
       sensor_fault_shutdown: ['فصل طوارئ: عطل حساس الحرارة/التيار', 'alert', 'alert'],
-      outlet_overcurrent_trip: [`فصل مخرج ${d.outletId || ''} (> 10A): ${d.amps || ''}A`, 'alert', 'alert'],
+      outlet_overcurrent_trip: [`فصل مخرج ${d.outletId || ''} (> ${d.limit || 7} A): ${d.amps || ''} A`, 'alert', 'alert'],
       load_shedding: [`تخفيف حمل تلقائي: فصل مخرج ${d.outletId || ''}`, 'alert', 'alert'],
       safety_unlocked: ['فك قفل الأمان يدوياً', 'ok', 'alert'],
       sequential_restore_complete: ['اكتمال التشغيل المتسلسل للمخارج', 'ok', 'cmd'],
@@ -174,6 +205,32 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       }).format(new Date(iso));
     } catch (_) {
       return cairoTimeNow();
+    }
+  }
+
+  function hydrateServerEvents(events = [], { countTripUnread = false, activeTrip = null } = {}) {
+    if (!Array.isArray(events) || events.length === 0) return;
+    const recent = [...events].slice(0, 35).reverse();
+    recent.forEach((evt) => {
+      const [txt, lvl, cat] = formatServerLog(evt);
+      const sid = evt.details?.id || evt.id;
+      addLog(txt, {
+        level: lvl,
+        category: cat,
+        time: formatHistoryTime(evt.timestamp),
+        ts: evt.timestamp ? Date.parse(evt.timestamp) : Date.now(),
+        source: evt.source || 'api_backend',
+        userName: evt.userName || null,
+        serverId: sid,
+        countAsUnread: false
+      });
+    });
+
+    if (countTripUnread && activeTrip && !isTripAcked(activeTrip)) {
+      store.setState((prev) => ({
+        ...prev,
+        unreadLogs: (!prev.activityDrawerOpen && (prev.unreadLogs || 0) === 0) ? 1 : prev.unreadLogs
+      }));
     }
   }
 
@@ -236,18 +293,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         transport.fetchAnalytics().catch(() => null)
       ]);
       if (logsRes && Array.isArray(logsRes.logs) && logsRes.logs.length > 0) {
-        const recent = logsRes.logs.slice(0, 35).reverse();
-        recent.forEach((evt) => {
-          const [txt, lvl, cat] = formatServerLog(evt);
-          addLog(txt, {
-            level: lvl,
-            category: cat,
-            time: formatHistoryTime(evt.timestamp),
-            ts: evt.timestamp ? Date.parse(evt.timestamp) : Date.now(),
-            source: evt.source || 'api_backend',
-            userName: evt.userName || null,
-            countAsUnread: false
-          });
+        hydrateServerEvents(logsRes.logs, {
+          countTripUnread: true,
+          activeTrip: store.getState().safety?.activeTrip
         });
       }
       if (analyticsRes?.data) {
@@ -261,14 +309,22 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const parsed = parseTelemetry(raw, prev, { retained });
     if (!parsed) return;
 
+    const { recentSafetyLogs, ...parsedState } = parsed;
+    if (parsedState.safety?.activeTrip && isTripAcked(parsedState.safety.activeTrip)) {
+      parsedState.safety.activeTrip = { ...parsedState.safety.activeTrip, acknowledged: true };
+    }
+
+    const prevTripId = prev.safety?.activeTrip?.id || null;
+    const nextTrip = parsedState.safety?.activeTrip || null;
+
     const wasOverheat = prev.safety.isOverheatLocked;
-    const isOverheat = parsed.safety.isOverheatLocked;
+    const isOverheat = parsedState.safety.isOverheatLocked;
     const wasOverload = prev.safety.isOverloadBlocked;
-    const isOverload = parsed.safety.isOverloadBlocked;
+    const isOverload = parsedState.safety.isOverloadBlocked;
     const wasSensorFault = prev.safety.isSensorFault;
-    const isSensorFault = parsed.safety.isSensorFault;
+    const isSensorFault = parsedState.safety.isSensorFault;
     const wasLatched = prev.safety.isOvercurrentLatched;
-    const isLatched = parsed.safety.isOvercurrentLatched;
+    const isLatched = parsedState.safety.isOvercurrentLatched;
 
     const shouldSkipHistory = retained && prev.history.length > 0;
     const nextHistory = shouldSkipHistory
@@ -277,46 +333,65 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           ...prev.history.slice(-499),
           {
             ts: Date.now(),
-            label: parsed.espTime && parsed.espTime !== '--:--:--' ? parsed.espTime : cairoTimeNow(),
-            watts: parsed.safety.totalWatts,
-            amps: parsed.safety.totalAmps
+            label: parsedState.espTime && parsedState.espTime !== '--:--:--' ? parsedState.espTime : cairoTimeNow(),
+            watts: parsedState.safety.totalWatts,
+            amps: parsedState.safety.totalAmps
           }
         ];
 
     store.setState((curr) => ({
       ...curr,
-      ...parsed,
+      ...parsedState,
       history: nextHistory
     }));
 
-    if (isSyncPending && !retained && parsed.isOnline) {
+    if (Array.isArray(recentSafetyLogs) && recentSafetyLogs.length > 0) {
+      hydrateServerEvents(recentSafetyLogs, { countTripUnread: true, activeTrip: nextTrip });
+    }
+
+    if (nextTrip && nextTrip.id !== prevTripId && !isTripAcked(nextTrip)) {
+      addLog(nextTrip.reasonText || 'فصل حماية كهربائية', {
+        level: 'alert',
+        category: 'alert',
+        source: 'safety_engine',
+        serverId: nextTrip.id,
+        time: nextTrip.timeStr,
+        ts: nextTrip.ts,
+        countAsUnread: true
+      });
+      if (!retained) {
+        playSafetyAlertBeep(Boolean(config.voiceBeeps));
+      }
+    }
+
+    if (isSyncPending && !retained && parsedState.isOnline) {
       isSyncPending = false;
       clearTimeout(pendingSyncTimer);
       onToast?.('تمت المزامنة بنجاح', 'ok', 4000);
     }
 
-    if (!wasSensorFault && isSensorFault) {
+    if (!wasSensorFault && isSensorFault && (!nextTrip || nextTrip.level !== 'sensor_fault')) {
       addLog(STRINGS.sensorFaultBanner, { level: 'alert', category: 'alert', source: 'safety_engine' });
       playSafetyAlertBeep(Boolean(config.voiceBeeps));
     }
-    if (!wasLatched && isLatched) {
+    if (!wasLatched && isLatched && (!nextTrip || nextTrip.level !== 'overcurrent_latched')) {
       addLog(STRINGS.latchedBanner, { level: 'alert', category: 'alert', source: 'safety_engine' });
       playSafetyAlertBeep(Boolean(config.voiceBeeps));
     }
-    if (!wasOverheat && isOverheat) {
+    if (!wasOverheat && isOverheat && (!nextTrip || nextTrip.level !== 'overheat')) {
       addLog(STRINGS.overheatBanner, { level: 'alert', category: 'alert', source: 'safety_engine' });
       playSafetyAlertBeep(Boolean(config.voiceBeeps));
     } else if (wasOverheat && !isOverheat) {
       addLog('انخفضت الحرارة (< 60°C) وتم فك قفل الأمان', { level: 'ok', category: 'alert', source: 'safety_engine' });
     }
 
-    if (!wasOverload && isOverload && !isLatched) {
-      addLog(STRINGS.overloadBanner(parsed.safety.alert), { level: 'alert', category: 'alert', source: 'safety_engine' });
+    if (!wasOverload && isOverload && !isLatched && !nextTrip) {
+      addLog(STRINGS.overloadBanner(parsedState.safety.alert), { level: 'alert', category: 'alert', source: 'safety_engine' });
       playSafetyAlertBeep(Boolean(config.voiceBeeps));
     }
   }
 
-  function handleTransportMessage({ kind, data, text, retained }) {
+  function handleTransportMessage({ kind, data, deviceState, text, retained }) {
     if (kind === 'lwt') {
       const statusText = String(text || '').trim().toLowerCase();
       if (statusText === 'offline') {
@@ -325,6 +400,34 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       } else if (statusText === 'online' && !retained) {
         store.patch({ isOnline: true, lastHeartbeatMs: Date.now() });
         addLog('المشترك متصل أونلاين (LWT Online)', { level: 'ok', category: 'info', source: 'esp32_lwt' });
+      }
+      return;
+    }
+
+    if (kind === 'protection_trip' && data) {
+      if (deviceState) {
+        handleTelemetryPayload(deviceState, false);
+      }
+      const trip = isTripAcked(data) ? { ...data, acknowledged: true } : data;
+      store.setState((curr) => ({
+        ...curr,
+        safety: {
+          ...curr.safety,
+          activeTrip: trip,
+          lastTripReason: trip.reasonText || curr.safety.lastTripReason
+        }
+      }));
+      addLog(trip.reasonText || 'فصل حماية كهربائية', {
+        level: 'alert',
+        category: 'alert',
+        source: 'safety_engine',
+        serverId: trip.id,
+        time: trip.timeStr,
+        ts: trip.ts,
+        countAsUnread: true
+      });
+      if (!isTripAcked(trip)) {
+        playSafetyAlertBeep(Boolean(config.voiceBeeps));
       }
       return;
     }
@@ -705,6 +808,57 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     } catch (err) {
       addLog(`تعذر فك القفل: ${err.message}`, { level: 'error', category: 'error', source: 'web' });
     }
+  }
+
+  async function acknowledgeTrip() {
+    const trip = store.getState().safety?.activeTrip;
+    if (trip?.id) setLocalAckTripId(trip.id);
+    if (trip) {
+      store.setState((prev) => ({
+        ...prev,
+        unreadLogs: 0,
+        safety: {
+          ...prev.safety,
+          isOverloadBlocked: !prev.safety.isOvercurrentLatched && (prev.safety.totalAmps || 0) <= 16 ? false : prev.safety.isOverloadBlocked,
+          activeTrip: prev.safety.activeTrip ? { ...prev.safety.activeTrip, acknowledged: true } : null
+        }
+      }));
+    }
+    if (transport?.isBackend && transport.getToken()) {
+      try {
+        await transport.acknowledgeSafety();
+      } catch (_) {}
+    }
+    onToast?.('تم تسجيل اطلاعك على تنبيه الحماية', 'ok', 3000);
+  }
+
+  async function reenableTrippedOutlet(id) {
+    const st = store.getState();
+    const amps = Number(st.safety?.totalAmps || 0);
+    if (!isDeviceReady(st)) {
+      onShake?.(`outlet-${id}`);
+      onToast?.('المشترك غير متصل — وصّل ESP32 أولاً', 'warn');
+      return { ok: false, offline: true };
+    }
+    if (isContinuousWarning(st.safety) || amps >= 12.8) {
+      const msg = `تعذر إعادة تشغيل مخرج ${id}: الحمل الإجمالي لا يزال مرتفعاً (${amps.toFixed(1)} A ≥ 12.8 A).`;
+      onShake?.(`outlet-${id}`);
+      onToast?.(msg, 'bad', 5000);
+      addLog(msg, { level: 'alert', category: 'alert', source: 'safety_engine' });
+      return { ok: false, blocked: true, reason: msg };
+    }
+    const res = await setOutlet(id, true, { shakeTarget: `outlet-${id}` });
+    if (res?.ok) {
+      store.setState((prev) => {
+        const trips = { ...(prev.diagnostics?.outletLastTrips || {}) };
+        if (trips[id]) trips[id] = { ...trips[id], tripped: false };
+        return {
+          ...prev,
+          diagnostics: { ...(prev.diagnostics || {}), outletLastTrips: trips }
+        };
+      });
+    }
+    return res;
   }
 
   async function sequentialRestore() {
@@ -1576,6 +1730,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     requestSync,
     switchDevice,
     unlockSafety,
+    acknowledgeTrip,
+    reenableTrippedOutlet,
     sequentialRestore,
     executeSmartCommand,
     toggleMic,

@@ -32,6 +32,12 @@ exports.updateOutletMeta = (req, res) => {
     action: 'outlet_meta_updated',
     details: { outletId, name: updated.name, priority: updated.priority, isProtected: updated.isProtected }
   });
+  const allOutlets = storage.getDeviceState().outlets || [];
+  mqtt.publishCommand({
+    type: 'config',
+    priorities: allOutlets.map((o) => o.priority || o.id),
+    protectedFlags: allOutlets.map((o) => Boolean(o.isProtected))
+  });
   mqtt.emit('telemetry', storage.getDeviceState());
 
   return res.json({

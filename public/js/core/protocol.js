@@ -45,6 +45,7 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
   let currFaultFlag = false;
   let overcurrentTrips = prevSafety.overcurrentTrips ?? 0;
   let lastTripReason = prevSafety.lastTripReason ?? null;
+  let activeTrip = prevSafety.activeTrip ?? null;
   let continuousFlag = false;
   let voltageFlag = false;
   const tariffEgp = finiteOr(raw.tariffEgp, prevState.tariffEgp || 1.25);
@@ -62,9 +63,10 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
     tempFaultFlag = Boolean(raw.safety.isTempSensorFault);
     currFaultFlag = Boolean(raw.safety.isCurrentSensorFault);
     sensorFaultFlag = Boolean(raw.safety.isSensorFault) || tempFaultFlag || currFaultFlag || alert === 'SENSOR_FAULT';
-    overloadFlag = Boolean(raw.safety.isOverloadBlocked) || latchedFlag || alert === 'OVERLOAD' || alert.startsWith('LOAD_SHEDDING') || totalAmps > 16.0;
+    overloadFlag = Boolean(raw.safety.isOverloadBlocked) || latchedFlag || alert === 'OVERLOAD' || totalAmps > 16.0;
     overcurrentTrips = finiteOr(raw.safety.overcurrentTrips, overcurrentTrips);
-    lastTripReason = raw.safety.lastTripReason ?? lastTripReason;
+    lastTripReason = raw.safety.lastTripReason !== undefined ? raw.safety.lastTripReason : lastTripReason;
+    if (raw.safety.activeTrip !== undefined) activeTrip = raw.safety.activeTrip;
     continuousFlag = Boolean(raw.safety.isContinuousWarning) || totalAmps >= 12.8;
     voltageFlag = Boolean(raw.safety.isVoltageFault) || volts < 190.0 || volts > 250.0;
   } else {
@@ -82,9 +84,23 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
     tempFaultFlag = Boolean(raw.tempSensorFault);
     currFaultFlag = Boolean(raw.currentSensorFault);
     sensorFaultFlag = alert === 'SENSOR_FAULT' || Boolean(raw.sensorFault) || tempFaultFlag || currFaultFlag;
-    overloadFlag = alert === 'OVERLOAD' || alert.startsWith('LOAD_SHEDDING') || latchedFlag || totalAmps > 16.0;
+    overloadFlag = alert === 'OVERLOAD' || latchedFlag || totalAmps > 16.0;
     overcurrentTrips = finiteOr(raw.overcurrentTrips, overcurrentTrips);
     if (raw.lastTripReason !== undefined) lastTripReason = raw.lastTripReason;
+    if (raw.lastTrip && raw.lastTrip.level) {
+      const ltTs = Number(raw.lastTrip.ts || Date.now());
+      const ltMs = ltTs < 1e12 ? ltTs * 1000 : ltTs;
+      activeTrip = {
+        id: `raw_${raw.lastTrip.level}_${raw.lastTrip.outlet || 'all'}_${ltTs}`,
+        level: raw.lastTrip.level,
+        outletId: raw.lastTrip.outlet ? Number(raw.lastTrip.outlet) : null,
+        current: raw.lastTrip.current ?? null,
+        limit: raw.lastTrip.limit ?? null,
+        action: raw.lastTrip.action || (raw.lastTrip.outlet ? 'outlet_off' : 'all_off'),
+        ts: ltMs,
+        acknowledged: activeTrip?.ts === ltMs ? Boolean(activeTrip.acknowledged) : false
+      };
+    }
     continuousFlag = totalAmps >= 12.8;
     voltageFlag = volts < 190.0 || volts > 250.0;
   }
@@ -187,6 +203,38 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
     nextLastHeartbeatMs = nowMs;
   }
 
+  const mergedDiagnostics = raw.diagnostics
+    ? { ...(prevState.diagnostics || {}), ...raw.diagnostics }
+    : {
+        ...(prevState.diagnostics || {}),
+        ...(raw.ip !== undefined ? { ip: raw.ip } : {}),
+        ...(raw.rssi !== undefined ? { rssi: finiteOr(raw.rssi, null) } : {}),
+        ...(raw.firmwareVersion ? { firmwareVersion: raw.firmwareVersion } : {}),
+        ...(raw.uptimeSec !== undefined || raw.uptime !== undefined
+          ? { uptimeSec: Math.round(finiteOr(raw.uptimeSec ?? raw.uptime, prevState.diagnostics?.uptimeSec || 0)) }
+          : {}),
+        ...(lastTripReason ? { lastTripReason } : {}),
+        overcurrentTrips
+      };
+
+  if (!isBackendShape && Array.isArray(raw.outletTripped)) {
+    const map = { ...(mergedDiagnostics.outletLastTrips || {}) };
+    outlets.forEach((o, idx) => {
+      const isTripped = Boolean(raw.outletTripped[idx]);
+      if (isTripped && !o.state) {
+        map[o.id] = {
+          ...(map[o.id] || {}),
+          tripped: true,
+          reason: map[o.id]?.reason || lastTripReason || 'فُصل للحماية',
+          at: new Date(nowMs).toISOString()
+        };
+      } else if (!isTripped && o.state && map[o.id]?.tripped) {
+        map[o.id] = { ...map[o.id], tripped: false };
+      }
+    });
+    mergedDiagnostics.outletLastTrips = map;
+  }
+
   return {
     deviceId: raw.id || prevState.deviceId,
     isOnline: nextOnline,
@@ -197,19 +245,8 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
     tariffEgp,
     billingMode: raw.billingMode || prevState.billingMode || 'egypt_tiers',
     notifications: raw.notifications || prevState.notifications,
-    diagnostics: raw.diagnostics
-      ? { ...(prevState.diagnostics || {}), ...raw.diagnostics }
-      : {
-          ...(prevState.diagnostics || {}),
-          ...(raw.ip !== undefined ? { ip: raw.ip } : {}),
-          ...(raw.rssi !== undefined ? { rssi: finiteOr(raw.rssi, null) } : {}),
-          ...(raw.firmwareVersion ? { firmwareVersion: raw.firmwareVersion } : {}),
-          ...(raw.uptimeSec !== undefined || raw.uptime !== undefined
-            ? { uptimeSec: Math.round(finiteOr(raw.uptimeSec ?? raw.uptime, prevState.diagnostics?.uptimeSec || 0)) }
-            : {}),
-          ...(lastTripReason ? { lastTripReason } : {}),
-          overcurrentTrips
-        },
+    recentSafetyLogs: Array.isArray(raw.recentSafetyLogs) ? raw.recentSafetyLogs : undefined,
+    diagnostics: mergedDiagnostics,
     assistants: raw.assistants ? { ...(prevState.assistants || {}), ...raw.assistants } : prevState.assistants,
     voiceStatus: raw.voice ? { ...(prevState.voiceStatus || {}), ...raw.voice } : prevState.voiceStatus,
     safety: {
@@ -227,6 +264,7 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
       isCurrentSensorFault: currFaultFlag,
       overcurrentTrips,
       lastTripReason,
+      activeTrip,
       isContinuousWarning: continuousFlag,
       isVoltageFault: voltageFlag,
       alert

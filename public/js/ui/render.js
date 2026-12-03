@@ -9,7 +9,9 @@ import {
   isOverloadLocked,
   isSensorFaultLocked,
   isOvercurrentLatched,
-  isDeviceReady
+  isContinuousWarning,
+  isDeviceReady,
+  getOutletTripInfo
 } from '../core/safety.js';
 import { renderPowerChart } from './chart.js';
 import { patchOutletCards } from './outletCards.js';
@@ -84,7 +86,7 @@ function renderMiniSparkline(history = [], hasData = false) {
   svg.appendChild(poly);
 }
 
-function initQuickOutletsStrip(controller) {
+function initQuickOutletsStrip(controller, openConfirmModal) {
   const wrap = document.getElementById('quickTiles');
   if (!wrap) return;
   wrap.innerHTML = [1, 2, 3, 4].map((id) => `
@@ -102,16 +104,46 @@ function initQuickOutletsStrip(controller) {
         <span id="quickTileWatts${id}" class="o-watts num offline">غير متصل</span>
         <span id="quickTileAmps${id}" class="o-amps num"></span>
       </div>
+      <div id="quickTileTripBox${id}" class="o-trip-actions hidden">
+        <span id="quickTileTripReason${id}" class="o-trip-reason"></span>
+        <button id="btnQuickReenable${id}" type="button" class="btn-reenable">إعادة التشغيل</button>
+      </div>
       <div class="o-track"><div id="quickTileBar${id}" class="o-track-fill"></div></div>
     </div>
   `).join('');
 
   [1, 2, 3, 4].forEach((id) => {
     const sw = document.getElementById(`quickTileSwitch${id}`);
+    const reenableBtn = document.getElementById(`btnQuickReenable${id}`);
+
+    const confirmReenable = () => {
+      const st = store.getState();
+      const o = st.outlets.find((item) => item.id === id);
+      const name = o?.name || `مخرج ${id}`;
+      const trip = getOutletTripInfo(st, id);
+      if (openConfirmModal) {
+        openConfirmModal({
+          heading: `تأكيد إعادة تشغيل ${name}`,
+          message: `تم فصل هذا المخرج للحماية: ${trip?.fullReason || trip?.reason || 'زيادة حمل'}. تأكد من خفض الحمل وفحص الجهاز المتصل أولاً.`,
+          confirmText: 'نعم، أعد التشغيل',
+          onConfirm: () => controller.reenableTrippedOutlet(id)
+        });
+      } else {
+        controller.reenableTrippedOutlet(id);
+      }
+    };
+
     sw?.addEventListener('click', () => {
-      const o = store.getState().outlets.find((item) => item.id === id);
+      const st = store.getState();
+      const o = st.outlets.find((item) => item.id === id);
+      if (!o?.state && getOutletTripInfo(st, id)) {
+        confirmReenable();
+        return;
+      }
       controller.setOutlet(id, !(o?.state), { shakeTarget: `quick-${id}` });
     });
+
+    reenableBtn?.addEventListener('click', confirmReenable);
   });
 }
 
@@ -119,8 +151,13 @@ function renderLoadProtectionLadder(state, ready) {
   const ladder = document.getElementById('sysLoadProtectionList');
   const scaleFill = document.getElementById('loadScaleFill');
   const remEl = document.getElementById('loadRemainingCap');
+  const warnBadge = document.getElementById('loadWarnBadge');
   const amps = Number(state.safety?.totalAmps || 0);
   const pct = state.isOnline ? Math.min(100, Math.max(0, (amps / 16) * 100)) : 0;
+
+  if (warnBadge) {
+    warnBadge.classList.toggle('hidden', !(ready && isContinuousWarning(state.safety)));
+  }
 
   if (scaleFill) {
     scaleFill.style.width = `${pct}%`;
@@ -250,9 +287,17 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
     uptimeEl.textContent = state.isOnline ? formatDurationAr(upSec) : '--';
   }
 
+  const lastTripEl = document.getElementById('sysHealthLastTrip');
+  if (lastTripEl) {
+    const ltText = state.safety?.lastTripReason || d.lastTripReason || '';
+    lastTripEl.textContent = ltText || 'لا يوجد';
+    lastTripEl.style.color = ltText ? 'var(--danger)' : 'var(--mute)';
+  }
+
   // Inline Alerts Status inside Alerts & Activity card
   const notice = document.getElementById('homeSafetyNotice');
   if (notice) {
+    const activeTrip = state.safety?.activeTrip;
     notice.classList.remove('warn', 'ok', 'danger');
     if (safetyFlags.sensorFault) {
       notice.classList.add('danger');
@@ -263,6 +308,18 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
     } else if (safetyFlags.latched || safetyFlags.overload) {
       notice.classList.add('danger');
       notice.innerHTML = '<i class="fa-solid fa-bolt"></i><span>تجاوز الحد الأقصى للتيار (16 A)</span>';
+    } else if (activeTrip && !activeTrip.acknowledged) {
+      notice.classList.add('danger');
+      const icon = document.createElement('i');
+      icon.className = 'fa-solid fa-shield-halved';
+      const span = document.createElement('span');
+      span.textContent = activeTrip.shortReason || activeTrip.reasonText || 'فصل حماية كهربائية';
+      notice.innerHTML = '';
+      notice.appendChild(icon);
+      notice.appendChild(span);
+    } else if (ready && isContinuousWarning(state.safety)) {
+      notice.classList.add('warn');
+      notice.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span>اقتراب من الحد المستمر (${Number(state.safety?.totalAmps || 0).toFixed(1)} A &ge; 12.8 A)</span>`;
     } else if (!ready) {
       notice.classList.add('warn');
       notice.innerHTML = '<i class="fa-solid fa-power-off"></i><span>الأوامر معطّلة حتى يتصل الجهاز</span>';
@@ -489,8 +546,8 @@ export function triggerShake(targetKey) {
   el.classList.add('shake-lock');
 }
 
-export function initRenderer(controller) {
-  initQuickOutletsStrip(controller);
+export function initRenderer(controller, { openConfirmModal } = {}) {
+  initQuickOutletsStrip(controller, openConfirmModal);
 
   document.getElementById('espChip')?.addEventListener('click', () => controller.requestSync());
   document.getElementById('btnRetrySyncBanner')?.addEventListener('click', () => controller.requestSync());
@@ -635,27 +692,46 @@ export function initRenderer(controller) {
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل دخول';
     }
 
-    // 4. Emergency Safety Banner
+    // 4. Emergency Safety Banner (Persistent unacknowledged trip banner + >12.8A early warning)
     const banner = document.getElementById('alertBanner');
     const bannerMsg = document.getElementById('alertBannerMsg');
     const bannerIcon = document.getElementById('alertBannerIcon');
     const bannerActions = document.getElementById('alertBannerActions');
+    const btnAckTrip = document.getElementById('btnAckTrip');
+    const btnSafetyUnlock = document.getElementById('btnSafetyUnlock');
+    const btnSeqRestore = document.getElementById('btnSequentialRestore');
+    const ready = isDeviceReady(state);
+    const activeTrip = state.safety?.activeTrip || null;
+    const hasUnackedTrip = Boolean(activeTrip && !activeTrip.acknowledged);
+    const continuousWarn = ready && isContinuousWarning(state.safety);
+
     if (banner && bannerMsg) {
       banner.classList.remove('hidden', 'banner-warn');
       let bannerVisible = true;
+      let isAmberWarn = false;
+
       if (sensorFault) {
         if (bannerIcon) bannerIcon.className = 'fa-solid fa-plug-circle-exclamation';
-        bannerMsg.textContent = STRINGS.sensorFaultBanner;
+        bannerMsg.textContent = (hasUnackedTrip && activeTrip.reasonText) ? activeTrip.reasonText : STRINGS.sensorFaultBanner;
       } else if (overheat) {
         if (bannerIcon) bannerIcon.className = 'fa-solid fa-temperature-high';
-        bannerMsg.textContent = STRINGS.overheatBanner;
+        bannerMsg.textContent = (hasUnackedTrip && activeTrip.reasonText) ? activeTrip.reasonText : STRINGS.overheatBanner;
       } else if (latched) {
         if (bannerIcon) bannerIcon.className = 'fa-solid fa-lock';
-        bannerMsg.textContent = STRINGS.latchedBanner;
+        bannerMsg.textContent = (hasUnackedTrip && activeTrip.reasonText) ? activeTrip.reasonText : STRINGS.latchedBanner;
+      } else if (hasUnackedTrip) {
+        if (bannerIcon) bannerIcon.className = 'fa-solid fa-shield-halved';
+        bannerMsg.textContent = activeTrip.reasonText || STRINGS.overloadBanner(state.safety.alert);
       } else if (overload) {
         if (bannerIcon) bannerIcon.className = 'fa-solid fa-bolt';
         bannerMsg.textContent = STRINGS.overloadBanner(state.safety.alert);
-      } else if (state.safety.isVoltageFault) {
+      } else if (continuousWarn) {
+        isAmberWarn = true;
+        banner.classList.add('banner-warn');
+        if (bannerIcon) bannerIcon.className = 'fa-solid fa-triangle-exclamation';
+        bannerMsg.textContent = STRINGS.continuousWarnBanner(Number(state.safety?.totalAmps || 0));
+      } else if (ready && state.safety.isVoltageFault) {
+        isAmberWarn = true;
         banner.classList.add('banner-warn');
         if (bannerIcon) bannerIcon.className = 'fa-solid fa-wave-square';
         bannerMsg.textContent = STRINGS.voltageBanner(Number(state.safety.volts || 0));
@@ -663,12 +739,19 @@ export function initRenderer(controller) {
         banner.classList.add('hidden');
         bannerVisible = false;
       }
+
       banner.setAttribute('aria-hidden', String(!bannerVisible));
-      if (bannerActions) bannerActions.classList.toggle('hidden', state.transportType !== 'backend');
+      const isBackend = state.transportType === 'backend';
+      const showUnlock = isBackend && (sensorFault || overheat || latched || overload);
+      const showAck = hasUnackedTrip && !isAmberWarn;
+      const showSeq = isBackend && hasUnackedTrip && !showUnlock && ready;
+      if (btnAckTrip) btnAckTrip.classList.toggle('hidden', !showAck);
+      if (btnSafetyUnlock) btnSafetyUnlock.classList.toggle('hidden', !showUnlock);
+      if (btnSeqRestore) btnSeqRestore.classList.toggle('hidden', !showSeq);
+      if (bannerActions) bannerActions.classList.toggle('hidden', !(showAck || showUnlock || showSeq));
     }
 
     // 5. Row 1 Continuous Telemetry Strip (Never show deceptive 0.00 when offline/unknown!)
-    const ready = isDeviceReady(state);
     const isOnline = Boolean(state.isOnline);
     const hasPrior = Number(state.lastHeartbeatMs || 0) > 0;
     const staleAgo = hasPrior ? formatRelativeTime(state.lastHeartbeatMs) : '';
@@ -821,7 +904,14 @@ export function initRenderer(controller) {
       const wattsEl = document.getElementById(`quickTileWatts${o.id}`);
       const ampsEl = document.getElementById(`quickTileAmps${o.id}`);
       const barEl = document.getElementById(`quickTileBar${o.id}`);
+      const tripBox = document.getElementById(`quickTileTripBox${o.id}`);
+      const tripReasonEl = document.getElementById(`quickTileTripReason${o.id}`);
+      const reenableBtn = document.getElementById(`btnQuickReenable${o.id}`);
       if (!tile || !sw) return;
+
+      const tripInfo = getOutletTripInfo(state, o.id);
+      const isTripped = Boolean(tripInfo && !o.state);
+      tile.classList.toggle('tripped', isTripped);
 
       if (title) title.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
       const pNum = o.priority || o.id;
@@ -834,9 +924,34 @@ export function initRenderer(controller) {
       sw.disabled = isBlocked;
       sw.setAttribute('aria-checked', ready && o.state ? 'true' : 'false');
       sw.classList.toggle('switch-offline', !ready);
-      sw.title = !ready ? 'غير متصل' : (o.state ? `فصل مخرج ${o.id}` : `تشغيل مخرج ${o.id}`);
+      sw.classList.toggle('switch-locked', isTripped || isBlocked);
+      sw.title = !ready
+        ? 'غير متصل'
+        : isTripped
+          ? 'فُصل للحماية — اضغط إعادة التشغيل للتأكيد'
+          : (o.state ? `فصل مخرج ${o.id}` : `تشغيل مخرج ${o.id}`);
 
-      if (!ready) {
+      if (tripBox) {
+        if (isTripped) {
+          tripBox.classList.remove('hidden');
+          if (tripReasonEl) tripReasonEl.textContent = tripInfo.reason || 'فصل حماية';
+          if (reenableBtn) reenableBtn.disabled = !ready;
+        } else {
+          tripBox.classList.add('hidden');
+        }
+      }
+
+      if (isTripped) {
+        if (wattsEl) {
+          wattsEl.textContent = STRINGS.trippedOutletLabel;
+          wattsEl.className = 'o-watts tripped';
+        }
+        if (ampsEl) ampsEl.textContent = '';
+        if (barEl) {
+          barEl.style.width = '100%';
+          barEl.style.background = 'var(--danger)';
+        }
+      } else if (!ready) {
         if (wattsEl) {
           wattsEl.textContent = 'غير متصل';
           wattsEl.className = 'o-watts offline';

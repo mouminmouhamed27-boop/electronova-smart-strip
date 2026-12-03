@@ -9,7 +9,8 @@ import {
   isOverloadLocked,
   isSensorFaultLocked,
   isOvercurrentLatched,
-  isDeviceReady
+  isDeviceReady,
+  getOutletTripInfo
 } from '../core/safety.js';
 
 const editLockUntil = {}; // { [outletId]: timestampMs }
@@ -24,7 +25,7 @@ function formatSec(sec) {
   return `${m}:${s}`;
 }
 
-export function initOutletCards(controller) {
+export function initOutletCards(controller, { openConfirmModal } = {}) {
   const container = document.getElementById('outletsContainer');
   if (!container) return;
 
@@ -62,6 +63,14 @@ export function initOutletCards(controller) {
         <span id="stateLabelOutlet${m.id}" style="font-size:.82rem;font-weight:800;color:var(--dim)">مغلق (OFF)</span>
         <button id="switchOutlet${m.id}" class="switch" role="switch" aria-checked="false" aria-label="تشغيل أو فصل ${m.name}">
           <span class="switch-track"><span class="switch-thumb"></span></span>
+        </button>
+      </div>
+
+      <div id="tripBannerOutlet${m.id}" class="outlet-trip-box hidden">
+        <span id="tripReasonOutlet${m.id}"></span>
+        <button id="btnReenableOutlet${m.id}" type="button" class="btn-reenable">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>إعادة التشغيل</span>
         </button>
       </div>
 
@@ -129,10 +138,37 @@ export function initOutletCards(controller) {
   OUTLET_META.forEach((m) => {
     const id = m.id;
     const sw = document.getElementById(`switchOutlet${id}`);
+    const reenableBtn = document.getElementById(`btnReenableOutlet${id}`);
+
+    const handleReenableClick = () => {
+      const st = store.getState();
+      const outlet = st.outlets.find((o) => o.id === id);
+      const name = outlet?.name || m.name;
+      const trip = getOutletTripInfo(st, id);
+      if (openConfirmModal) {
+        openConfirmModal({
+          heading: `تأكيد إعادة تشغيل ${name}`,
+          message: `تم فصل هذا المخرج للحماية: ${trip?.fullReason || trip?.reason || 'زيادة حمل'}. تأكد من خفض الحمل وفحص الجهاز المتصل أولاً.`,
+          confirmText: 'نعم، أعد التشغيل',
+          onConfirm: () => controller.reenableTrippedOutlet(id)
+        });
+      } else {
+        controller.reenableTrippedOutlet(id);
+      }
+    };
+
     sw?.addEventListener('click', () => {
+      const st = store.getState();
+      const trip = getOutletTripInfo(st, id);
       const isChecked = sw.getAttribute('aria-checked') === 'true';
+      if (!isChecked && trip) {
+        handleReenableClick();
+        return;
+      }
       controller.setOutlet(id, !isChecked, { shakeTarget: `outlet-${id}` });
     });
+
+    reenableBtn?.addEventListener('click', handleReenableClick);
 
     ['schEn', 'schOn', 'schOff', 'metaName', 'metaProt'].forEach((prefix) => {
       const el = document.getElementById(`${prefix}${id}`);
@@ -186,11 +222,15 @@ export function patchOutletCards(state) {
     const kwhEl = document.getElementById(`kwhOutlet${o.id}`);
     const stateLabel = document.getElementById(`stateLabelOutlet${o.id}`);
     const sw = document.getElementById(`switchOutlet${o.id}`);
+    const tripBanner = document.getElementById(`tripBannerOutlet${o.id}`);
+    const tripReasonEl = document.getElementById(`tripReasonOutlet${o.id}`);
+    const reenableBtn = document.getElementById(`btnReenableOutlet${o.id}`);
     if (!card || !sw) return;
 
     const isOnline = Boolean(state.isOnline);
     const hasPrior = Number(state.lastHeartbeatMs || 0) > 0;
     const showKwh = isOnline || (hasPrior && Number(o.totalKwh || 0) > 0);
+    const tripInfo = getOutletTripInfo(state, o.id);
     if (desc && o.name) desc.textContent = o.name;
     if (protBadge) protBadge.classList.toggle('hidden', !o.isProtected);
     ampsEl.textContent = isOnline ? `${Number(o.currentAmps || 0).toFixed(2)} A` : '-- A';
@@ -208,19 +248,38 @@ export function patchOutletCards(state) {
     const schBtn = document.getElementById(`btnSaveSch${o.id}`);
     if (timerBtn) timerBtn.disabled = !ready;
     if (schBtn) schBtn.disabled = !ready;
+    if (reenableBtn) reenableBtn.disabled = !ready;
 
-    card.classList.remove('card-on', 'card-locked', 'card-warn', 'card-offline', 'card-pending');
+    card.classList.remove('card-on', 'card-locked', 'card-warn', 'card-offline', 'card-pending', 'card-tripped');
     sw.classList.remove('switch-locked', 'switch-offline', 'switch-pending');
 
+    if (tripBanner) {
+      if (tripInfo && !o.state) {
+        tripBanner.classList.remove('hidden');
+        if (tripReasonEl) tripReasonEl.textContent = tripInfo.reason || 'فصل تلقائي للحماية';
+      } else {
+        tripBanner.classList.add('hidden');
+      }
+    }
+
     if (!ready) {
-      card.classList.add('card-offline');
-      card.title = 'غير متصل — وصّل ESP32 للتشغيل';
-      sw.classList.add('switch-offline');
-      sw.title = 'غير متصل';
-      dot.style.background = 'var(--mute)';
-      stateLabel.textContent = '🔒 غير متصل';
-      stateLabel.title = 'غير متصل';
-      stateLabel.style.color = 'var(--mute)';
+      if (tripInfo && !o.state) {
+        card.classList.add('card-tripped');
+        card.title = `${tripInfo.reason} (غير متصل حالياً)`;
+        sw.classList.add('switch-offline');
+        dot.style.background = 'var(--danger)';
+        stateLabel.textContent = STRINGS.trippedOutletLabel;
+        stateLabel.style.color = 'var(--danger)';
+      } else {
+        card.classList.add('card-offline');
+        card.title = 'غير متصل — وصّل ESP32 للتشغيل';
+        sw.classList.add('switch-offline');
+        sw.title = 'غير متصل';
+        dot.style.background = 'var(--mute)';
+        stateLabel.textContent = '🔒 غير متصل';
+        stateLabel.title = 'غير متصل';
+        stateLabel.style.color = 'var(--mute)';
+      }
     } else if (isPending) {
       card.title = '';
       sw.title = 'جاري التنفيذ...';
@@ -236,6 +295,14 @@ export function patchOutletCards(state) {
       dot.style.background = 'var(--accent-2)';
       stateLabel.textContent = STRINGS.onLabel;
       stateLabel.style.color = 'var(--accent-2)';
+    } else if (tripInfo) {
+      card.title = tripInfo.fullReason || tripInfo.reason;
+      sw.title = 'فُصل للحماية — اضغط إعادة التشغيل للتأكيد';
+      card.classList.add('card-tripped');
+      sw.classList.add('switch-locked');
+      dot.style.background = 'var(--danger)';
+      stateLabel.textContent = STRINGS.trippedOutletLabel;
+      stateLabel.style.color = 'var(--danger)';
     } else if (sensorFault) {
       card.title = '';
       sw.title = 'محظور بسبب عطل الحساس';

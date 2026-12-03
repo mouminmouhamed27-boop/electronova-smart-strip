@@ -43,6 +43,9 @@ const state = {
   temp: 29.5,
   volts: 220,
   outlets: [false, false, false, false],
+  outletPriorities: [1, 2, 3, 4],
+  outletProtected: [true, false, false, false],
+  outletTripped: [false, false, false, false],
   loadAmps: [0.8, 1.4, 0.5, 2.2], // simulated load when each outlet turns ON
   kwh: [0, 0, 0, 0],
   sensorFault: false,
@@ -50,6 +53,8 @@ const state = {
   overcurrentLatched: false,
   overcurrentTrips: 0,
   lastTripReason: null,
+  lastTrip: null,
+  shedStreak: 0,
   src: 'boot'
 };
 
@@ -66,42 +71,89 @@ function getOutletAmps(idx) {
   return state.outlets[idx] ? Number(state.loadAmps[idx].toFixed(2)) : 0;
 }
 
+function emitProtectionTrip(level, outletNum, current, limit, action) {
+  const trip = {
+    type: 'protection_trip',
+    level,
+    outlet: outletNum || null,
+    current: Number(Number(current || 0).toFixed(2)),
+    limit: Number(Number(limit || 0).toFixed(1)),
+    action,
+    ts: Math.floor(Date.now() / 1000)
+  };
+  state.lastTrip = trip;
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(trip));
+  }
+}
+
 function evaluateSafety(source = 'hb') {
   state.src = source;
   if (state.sensorFault) {
+    const wasAnyOn = state.outlets.some(Boolean);
     state.outlets = [false, false, false, false];
+    state.outletTripped = [true, true, true, true];
     state.lastTripReason = 'SENSOR_FAULT';
+    if (wasAnyOn) emitProtectionTrip('sensor_fault', null, 0, 0, 'all_off');
     return;
   }
   if (state.temp >= 65.0 && !state.thermalCut) {
     state.thermalCut = true;
     state.outlets = [false, false, false, false];
+    state.outletTripped = [true, true, true, true];
     state.lastTripReason = 'OVERHEAT';
     console.log(`\n🚨 [SAFETY] Thermal shutdown triggered (${state.temp}°C >= 65°C)`);
+    emitProtectionTrip('overheat', null, state.temp, 65.0, 'all_off');
   } else if (state.thermalCut && state.temp < 58.0) {
     state.thermalCut = false;
     console.log(`\n✅ [SAFETY] Temperature cooled (${state.temp}°C < 58°C), lock released`);
   }
 
   for (let i = 0; i < 4; i++) {
-    if (state.outlets[i] && state.loadAmps[i] > 10.0) {
+    if (state.outlets[i] && state.loadAmps[i] > 7.0) {
+      const limit = state.loadAmps[i] > 10.0 ? 10.0 : 7.0;
+      const measured = state.loadAmps[i];
       state.outlets[i] = false;
+      state.outletTripped[i] = true;
       state.lastTripReason = 'OUTLET_OVERCURRENT';
-      console.log(`\n⚡ [SAFETY] Outlet ${i + 1} exceeded 10A (${state.loadAmps[i]}A) -> turned OFF`);
+      console.log(`\n⚡ [SAFETY] Outlet ${i + 1} exceeded ${limit}A (${measured}A) -> turned OFF`);
+      emitProtectionTrip('outlet_overcurrent', i + 1, measured, limit, 'outlet_off');
     }
   }
 
-  const totalAmps = state.outlets.reduce((sum, _, idx) => sum + getOutletAmps(idx), 0);
+  let totalAmps = state.outlets.reduce((sum, _, idx) => sum + getOutletAmps(idx), 0);
   if (totalAmps > 16.0 && !state.overcurrentLatched) {
+    const captured = totalAmps;
     state.overcurrentTrips += 1;
     state.outlets = [false, false, false, false];
+    state.outletTripped = [true, true, true, true];
     if (state.overcurrentTrips >= 3) {
       state.overcurrentLatched = true;
       state.lastTripReason = 'OVERCURRENT_LATCHED';
     } else {
       state.lastTripReason = 'OVERLOAD';
     }
-    console.log(`\n⚡ [SAFETY] Total overload (${totalAmps.toFixed(2)}A > 16A) trip ${state.overcurrentTrips}/3`);
+    console.log(`\n⚡ [SAFETY] Total overload (${captured.toFixed(2)}A > 16A) trip ${state.overcurrentTrips}/3`);
+    emitProtectionTrip('strip_overload', null, captured, 16.0, 'all_off');
+  } else if (totalAmps > 12.8 && totalAmps <= 16.0) {
+    state.shedStreak += 1;
+    if (state.shedStreak >= 2) {
+      const candidates = [0, 1, 2, 3]
+        .filter((i) => state.outlets[i] && !state.outletProtected[i] && state.outletPriorities[i] > 1)
+        .sort((a, b) => state.outletPriorities[b] - state.outletPriorities[a]);
+      if (candidates.length > 0) {
+        const idx = candidates[0];
+        const captured = totalAmps;
+        state.outlets[idx] = false;
+        state.outletTripped[idx] = true;
+        state.shedStreak = 0;
+        state.lastTripReason = 'OVERLOAD_SHED';
+        console.log(`\n⚡ [SAFETY] Level 2 priority shed: Outlet ${idx + 1} (P${state.outletPriorities[idx]}, ${captured.toFixed(2)}A > 12.8A)`);
+        emitProtectionTrip('priority_shed', idx + 1, captured, 12.8, 'shed_outlet');
+      }
+    }
+  } else {
+    state.shedStreak = 0;
   }
 }
 
@@ -129,7 +181,7 @@ function buildTelemetry() {
     kwh: totalKwh,
     rssi: -46,
     ip: '127.0.0.1-sim',
-    firmwareVersion: '3.1.0-unified-sim',
+    firmwareVersion: '3.2.0-unified-sim',
     bootSelfTest: !state.sensorFault,
     sensorFault: state.sensorFault,
     tempSensorFault: state.sensorFault,
@@ -138,6 +190,8 @@ function buildTelemetry() {
     overcurrentLatched: state.overcurrentLatched,
     overcurrentTrips: state.overcurrentTrips,
     lastTripReason: state.lastTripReason,
+    lastTrip: state.lastTrip,
+    outletTripped: [...state.outletTripped],
     alert,
     outlets: [...state.outlets],
     outletAmps,
@@ -160,7 +214,9 @@ function setOutlet(idx, nextState, source = 'cmd') {
     pushTelemetry('prot');
     return;
   }
-  state.outlets[idx] = Boolean(nextState);
+  const willBeOn = Boolean(nextState);
+  state.outlets[idx] = willBeOn;
+  if (willBeOn) state.outletTripped[idx] = false;
   console.log(`\n🔌 [SIM] Outlet ${idx + 1} -> ${state.outlets[idx] ? 'ON' : 'OFF'} (${source})`);
   pushTelemetry(source);
 }
@@ -176,8 +232,20 @@ function handleCommand(msg) {
       return;
     }
     state.outlets = [next, next, next, next];
+    if (next) state.outletTripped = [false, false, false, false];
     console.log(`\n🔌 [SIM] ALL outlets -> ${next ? 'ON' : 'OFF'} (cmd)`);
     pushTelemetry('cmd');
+  } else if (msg.type === 'config') {
+    if (Array.isArray(msg.priorities)) {
+      msg.priorities.forEach((p, idx) => {
+        if (idx < 4 && p >= 1 && p <= 4) state.outletPriorities[idx] = p;
+      });
+    }
+    if (Array.isArray(msg.protectedFlags)) {
+      msg.protectedFlags.forEach((f, idx) => {
+        if (idx < 4) state.outletProtected[idx] = Boolean(f);
+      });
+    }
   } else if (msg.type === 'sync') {
     pushTelemetry('sync');
   } else if (msg.type === 'timer' && msg.id >= 1 && msg.id <= 4) {
@@ -193,7 +261,10 @@ function handleCommand(msg) {
       state.overcurrentLatched = false;
       state.thermalCut = false;
       state.overcurrentTrips = 0;
+      state.outletTripped = [false, false, false, false];
+      state.shedStreak = 0;
       state.lastTripReason = null;
+      state.lastTrip = null;
       console.log('\n🔓 [SIM] Safety unlock applied by server');
       pushTelemetry('cmd');
     }

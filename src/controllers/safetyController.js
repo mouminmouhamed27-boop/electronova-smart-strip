@@ -43,9 +43,18 @@ exports.unlockSafety = (req, res, next) => {
     dev.safety.isOvercurrentLatched = false;
     dev.safety.overcurrentTrips = 0;
     dev.diagnostics.overcurrentTrips = 0;
-    if (dev.safety.totalAmps < safetyService.LOAD_SHED_THRESHOLD) {
+    if (dev.safety.totalAmps < safetyService.MAX_RATED_AMPS) {
       dev.safety.isOverloadBlocked = false;
     }
+    if (dev.safety.activeTrip) {
+      dev.safety.activeTrip = {
+        ...dev.safety.activeTrip,
+        acknowledged: true,
+        acknowledgedAt: new Date().toISOString(),
+        acknowledgedBy: req.user?.name || null
+      };
+    }
+    storage.clearAllOutletTrips();
     dev.safety.alert = 'OK';
     storage.saveData();
 
@@ -62,6 +71,27 @@ exports.unlockSafety = (req, res, next) => {
     return res.json({
       success: true,
       message: 'Safety & latch locks reset successfully.',
+      safety: dev.safety
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.acknowledgeTrip = (req, res, next) => {
+  try {
+    const acked = storage.acknowledgeActiveTrip(req.user?.name || null);
+    const dev = storage.getDeviceState();
+    storage.logEvent({
+      source: 'manual_unlock',
+      userName: req.user?.name || null,
+      action: 'trip_acknowledged',
+      details: acked?.reasonText || 'User acknowledged protection alert'
+    });
+    mqttService.emit('telemetry', dev);
+    return res.json({
+      success: true,
+      activeTrip: acked,
       safety: dev.safety
     });
   } catch (err) {
