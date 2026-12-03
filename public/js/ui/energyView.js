@@ -18,9 +18,13 @@ export function renderEnergyView(state) {
   const billingMode = state.analytics?.billingMode || state.billingMode || 'egypt_tiers';
   const totalKwh = Number(state.safety.totalKwh || 0);
   const totalCost = Number(state.analytics?.totalCostEgp ?? state.safety.costEgp ?? totalKwh * tariff);
+  const isOnline = Boolean(state.isOnline);
+  const hasPrior = Number(state.lastHeartbeatMs || 0) > 0;
+  const hasEnergyData = isOnline || (hasPrior && totalKwh > 0);
 
-  kwhEl.textContent = totalKwh.toFixed(3);
-  costEl.textContent = totalCost.toFixed(2);
+  kwhEl.textContent = hasEnergyData ? totalKwh.toFixed(3) : '--';
+  kwhEl.classList.toggle('muted', !isOnline);
+  costEl.textContent = hasEnergyData ? totalCost.toFixed(2) : '--';
   tariffEl.textContent = billingMode === 'egypt_tiers' ? 'شرائح مصر' : `${tariff.toFixed(2)} EGP/kWh`;
 
   const slabBadge = document.getElementById('enSlabBadge');
@@ -61,10 +65,10 @@ export function renderEnergyView(state) {
     projCost = Number((projKwh * tariff).toFixed(2));
   }
 
-  peakEl.textContent = Math.round(peakWatts || 0);
-  avgEl.textContent = `${Math.round(avgWatts || 0)} W`;
-  projKwhEl.textContent = `${Number(projKwh || 0).toFixed(1)} kWh`;
-  projCostEl.textContent = Number(projCost || 0).toFixed(2);
+  peakEl.textContent = hasEnergyData || (state.history || []).length > 0 ? Math.round(peakWatts || 0) : '--';
+  avgEl.textContent = hasEnergyData || (state.history || []).length > 0 ? `${Math.round(avgWatts || 0)} W` : '-- W';
+  projKwhEl.textContent = hasEnergyData ? `${Number(projKwh || 0).toFixed(1)} kWh` : '-- kWh';
+  projCostEl.textContent = hasEnergyData ? Number(projCost || 0).toFixed(2) : '--';
 
   // Per-outlet breakdown bars
   const outletRows = state.analytics?.outlets || state.outlets;

@@ -21,6 +21,15 @@ const controller = createController({
 });
 
 window.addEventListener('DOMContentLoaded', () => {
+  // Ensure no stale legacy service worker caches outdated HTML/assets
+  try {
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistrations) {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        regs.forEach((r) => r.unregister().catch(() => {}));
+      }).catch(() => {});
+    }
+  } catch (_) {}
+
   initOutletCards(controller);
   const modals = initSettingsAndModals(controller, { showToast });
   authOpener = modals.openAuthModal;

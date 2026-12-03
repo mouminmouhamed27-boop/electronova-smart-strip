@@ -53,8 +53,20 @@ app.get('/health', (req, res) => {
 // Direct OAuth 2.0 Account Linking for Google Home & Amazon Alexa
 app.use('/oauth', oauthRoutes);
 
-// Serve Static Frontend Assets
-app.use(express.static(path.join(__dirname, '../public')));
+// Serve Static Frontend Assets (never cache HTML; always revalidate JS/CSS with ETag)
+app.use(express.static(path.join(__dirname, '../public'), {
+  etag: true,
+  lastModified: true,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    } else if (/\.(?:js|css|json)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+  }
+}));
 
 // Interactive Swagger / OpenAPI 3.0 Documentation UI & Raw Spec JSON
 app.get(['/openapi.json', '/api-docs/openapi.json'], (_req, res) => {
@@ -89,6 +101,9 @@ app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api') || req.path.startsWith('/api-docs') || req.path.startsWith('/oauth')) {
     return next();
   }
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });
 

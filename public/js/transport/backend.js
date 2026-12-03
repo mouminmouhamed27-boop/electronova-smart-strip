@@ -166,8 +166,7 @@ export function createBackendTransport(_config, handlers) {
           await api('/telemetry/energy/reset', 'POST');
           return true;
         case 'sync':
-          await api('/telemetry/sync', 'POST');
-          return true;
+          return api('/telemetry/sync', 'POST');
         default:
           return false;
       }

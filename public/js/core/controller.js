@@ -54,6 +54,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   let transport = null;
   let watchdogTimer = null;
   let clockTimer = null;
+  let pendingSyncTimer = null;
+  let isSyncPending = false;
   const timerIntervals = new Map();
 
   function inferCategory(level, explicitCategory) {
@@ -285,6 +287,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       ...parsed,
       history: nextHistory
     }));
+
+    if (isSyncPending && !retained && parsed.isOnline) {
+      isSyncPending = false;
+      clearTimeout(pendingSyncTimer);
+      onToast?.('تمت المزامنة بنجاح', 'ok', 4000);
+    }
 
     if (!wasSensorFault && isSensorFault) {
       addLog(STRINGS.sensorFaultBanner, { level: 'alert', category: 'alert', source: 'safety_engine' });
@@ -609,21 +617,51 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
   }
 
-  async function requestSync() {
+  async function requestSync({ silent = false } = {}) {
     if (!transport) return;
     if (transport.isBackend && !transport.getToken()) {
       try {
         const live = await transport.fetchLive();
         if (live?.device) handleTelemetryPayload(live.device, true);
-        onToast?.('تم تحديث القراءات من السيرفر', 'ok');
-      } catch (_) {}
+        if (!silent) {
+          if (live?.device?.isOnline) {
+            onToast?.('تمت المزامنة — الجهاز متصل', 'ok', 4000);
+          } else {
+            onToast?.('لم يرد الجهاز (غير متصل حالياً)', 'warn', 4000);
+          }
+        }
+      } catch (err) {
+        if (!silent) onToast?.(`تعذر الفحص: ${err.message}`, 'bad', 4000);
+      }
       return;
     }
+
+    clearTimeout(pendingSyncTimer);
+    if (!silent) {
+      isSyncPending = true;
+      onToast?.('جاري طلب مزامنة الحالة...', 'info', 3600);
+    }
+
     try {
-      await transport.publish(buildCommand({ type: 'sync' }));
-      onToast?.('تم طلب مزامنة الحالة', 'ok');
+      const res = await transport.publish(buildCommand({ type: 'sync' }));
+      if (res && typeof res === 'object' && res.mqttDispatched === false) {
+        isSyncPending = false;
+        clearTimeout(pendingSyncTimer);
+        if (!silent) onToast?.('لم يرد الجهاز (غير متصل حالياً)', 'warn', 4000);
+        return;
+      }
+      if (!silent) {
+        pendingSyncTimer = setTimeout(() => {
+          if (isSyncPending) {
+            isSyncPending = false;
+            onToast?.(store.getState().isOnline ? 'تمت المزامنة بنجاح' : 'لم يرد الجهاز', store.getState().isOnline ? 'ok' : 'warn', 4000);
+          }
+        }, 3200);
+      }
     } catch (err) {
-      onToast?.(`تعذر المزامنة: ${err.message}`, 'bad');
+      isSyncPending = false;
+      clearTimeout(pendingSyncTimer);
+      if (!silent) onToast?.(`تعذر المزامنة: ${err.message}`, 'bad', 4000);
     }
   }
 
@@ -1514,7 +1552,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && transport?.isConnected()) {
-        requestSync();
+        requestSync({ silent: true });
       }
     });
   }

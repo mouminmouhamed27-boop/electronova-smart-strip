@@ -370,8 +370,15 @@
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
+}
+
+.t-val-bdi {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .t-val {
@@ -1247,10 +1254,10 @@
   50% { transform: scale(1.06); }
 }
 
-/* ── Toasts (Max 1, bottom-center clear of corner pill & numbers) ── */
+/* ── Toasts (Max 1, top-center above everything, clear of load axis & numbers) ── */
 .toast-container {
   position: fixed;
-  bottom: calc(var(--nav-mobile-h) + 74px + env(safe-area-inset-bottom));
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
@@ -1258,12 +1265,13 @@
   flex-direction: column;
   align-items: center;
   pointer-events: none;
-  max-width: min(420px, calc(100vw - 24px));
+  max-width: min(440px, calc(100vw - 24px));
 }
 
-@media (min-width: 960px) {
+@media (max-width: 959px) {
   .toast-container {
-    bottom: 22px;
+    top: auto;
+    bottom: calc(var(--nav-mobile-h) + 74px + env(safe-area-inset-bottom));
   }
 }
 

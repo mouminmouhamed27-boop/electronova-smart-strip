@@ -127,9 +127,9 @@ function renderLoadProtectionLadder(state, ready) {
     scaleFill.style.background = amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)';
   }
   if (remEl) {
-    remEl.textContent = state.isOnline
-      ? `السعة المتبقية ${Math.max(0, 16 - amps).toFixed(2)} A`
-      : 'السعة المتبقية --';
+    remEl.innerHTML = state.isOnline
+      ? `السعة المتبقية <bdi dir="ltr" class="num">${Math.max(0, 16 - amps).toFixed(2)} A</bdi>`
+      : 'السعة المتبقية <bdi dir="ltr" class="num">--</bdi>';
   }
   if (!ladder) return;
 
@@ -161,14 +161,14 @@ function renderLoadProtectionLadder(state, ready) {
     nameSpan.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
 
     const metaSpan = document.createElement('span');
-    metaSpan.className = 'shed-meta num';
+    metaSpan.className = 'shed-meta';
     if (!ready) {
       metaSpan.textContent = '--';
     } else if (o.isProtected || pNum === 1) {
       metaSpan.textContent = 'محمي دائماً';
       metaSpan.style.color = 'var(--accent)';
     } else if (o.state) {
-      metaSpan.textContent = `يحرر ${Number(o.currentAmps || 0).toFixed(2)} A`;
+      metaSpan.innerHTML = `يحرر <bdi dir="ltr" class="num">${Number(o.currentAmps || 0).toFixed(2)} A</bdi>`;
     } else {
       metaSpan.textContent = trip?.reason ? trip.reason : 'مفصول بالفعل';
     }
@@ -182,8 +182,13 @@ function renderLoadProtectionLadder(state, ready) {
   });
 }
 
+function isSimulatedDevice(state) {
+  return state.transportType === 'mock' || /(?:^EN_SIM|SIM)/i.test(state.deviceId || '');
+}
+
 function renderSystemHealthAndFeed(state, ready, safetyFlags) {
   const d = state.diagnostics || {};
+  const isSim = isSimulatedDevice(state);
   const dot = document.getElementById('sysHealthMainDot');
   const txt = document.getElementById('sysHealthMainText');
   const sub = document.getElementById('sysHealthSub');
@@ -198,24 +203,32 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
       dot.style.background = 'var(--warn)';
       txt.textContent = 'الجهاز غير متصل';
       txt.style.color = 'var(--warn)';
-      sub.textContent = state.lastHeartbeatMs > 0
-        ? `لم تصل قراءة ${formatRelativeTime(state.lastHeartbeatMs)}. تأكد من توصيل المشترك بالواي فاي.`
-        : 'في انتظار اتصال ESP32 بالسحابة...';
+      if (state.lastHeartbeatMs > 0) {
+        sub.textContent = `لم تصل قراءة ${formatRelativeTime(state.lastHeartbeatMs)} — وصّل المشترك`;
+      } else if (isSim) {
+        sub.textContent = 'المحاكي غير متصل — شغّل Wokwi أو وصّل المشترك';
+      } else {
+        sub.textContent = 'في انتظار الاتصال — وصّل المشترك';
+      }
     }
   }
 
   const cloudEl = document.getElementById('sysHealthCloud');
   const espEl = document.getElementById('sysHealthEsp');
+  const simBadge = document.getElementById('sysHealthSimBadge');
   const lastSeenEl = document.getElementById('sysHealthLastSeen');
   const rssiEl = document.getElementById('sysHealthRssi');
   const fwEl = document.getElementById('sysHealthFw');
   const uptimeEl = document.getElementById('sysHealthUptime');
 
   if (cloudEl) {
-    cloudEl.textContent = state.transportType === 'mock' ? 'Mock Simulator' : state.transportType.toUpperCase();
+    cloudEl.textContent = state.transportType === 'mock' ? 'Mock' : state.transportType.toUpperCase();
   }
   if (espEl) {
     espEl.textContent = state.deviceId || 'EN_SIM1';
+  }
+  if (simBadge) {
+    simBadge.classList.toggle('hidden', !isSim);
   }
   if (lastSeenEl) {
     lastSeenEl.textContent = state.isOnline
@@ -530,10 +543,12 @@ export function initRenderer(controller) {
     if (topPageTitle) topPageTitle.textContent = PAGE_TITLES[state.route] || 'نظرة عامة';
 
     // 2. Topbar Capsules & Device Badge
+    const isSim = isSimulatedDevice(state);
     const transportBadge = document.getElementById('activeTransportBadge');
     if (transportBadge) {
-      transportBadge.textContent = state.transportType === 'mock' ? 'محاكاة' : state.transportType.toUpperCase();
-      transportBadge.className = state.transportType === 'mock' ? 'badge badge-p3 num' : 'badge badge-p1 num';
+      transportBadge.textContent = isSim ? 'محاكاة' : state.transportType.toUpperCase();
+      transportBadge.className = isSim ? 'badge badge-p3' : 'badge badge-p1 num';
+      transportBadge.title = isSim ? `وضع المحاكاة (${state.deviceId})` : state.transportType;
     }
 
     const clockEl = document.getElementById('espClock');
@@ -631,25 +646,34 @@ export function initRenderer(controller) {
       if (bannerActions) bannerActions.classList.toggle('hidden', state.transportType !== 'backend');
     }
 
-    // 5. Row 1 Continuous Telemetry Strip
+    // 5. Row 1 Continuous Telemetry Strip (Never show deceptive 0.00 when offline/unknown!)
     const ready = isDeviceReady(state);
-    const hasTempData = state.isOnline || state.lastHeartbeatMs > 0;
+    const isOnline = Boolean(state.isOnline);
+    const hasPrior = Number(state.lastHeartbeatMs || 0) > 0;
+    const staleAgo = hasPrior ? formatRelativeTime(state.lastHeartbeatMs) : '';
+
     const temp = Number(state.safety.temperatureC ?? 25);
-    const tempPct = hasTempData ? Math.min(100, Math.max(0, (temp / 65) * 100)) : 0;
-    const tempColor = !hasTempData ? 'var(--mute)' : (temp >= 65 ? 'var(--danger)' : temp >= 60 ? 'var(--warn)' : 'var(--accent)');
+    const tempPct = isOnline ? Math.min(100, Math.max(0, (temp / 65) * 100)) : 0;
+    const tempColor = !isOnline ? 'var(--mute)' : (temp >= 65 ? 'var(--danger)' : temp >= 60 ? 'var(--warn)' : 'var(--accent)');
     const kpiTemp = document.getElementById('kpiTemp');
     const barTemp = document.getElementById('barTemp');
     const tempFoot = document.getElementById('tempFootNote');
     if (kpiTemp) {
-      if (!hasTempData) {
+      if (!isOnline && !hasPrior) {
         kpiTemp.textContent = '--.-';
         kpiTemp.classList.add('muted');
-        if (tempFoot) tempFoot.textContent = 'في انتظار قراءة الحساس';
+        kpiTemp.style.color = '';
+        if (tempFoot) tempFoot.textContent = 'غير متاح (الجهاز غير متصل)';
+      } else if (!isOnline && hasPrior) {
+        kpiTemp.textContent = sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1);
+        kpiTemp.classList.add('muted');
+        kpiTemp.style.color = '';
+        if (tempFoot) tempFoot.textContent = `آخر قراءة ${staleAgo}`;
       } else {
         kpiTemp.textContent = sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1);
         kpiTemp.classList.remove('muted');
         kpiTemp.style.color = temp >= 65 ? 'var(--danger)' : '';
-        if (tempFoot) tempFoot.textContent = 'آمن حتى 60°، تحذير حتى 65°، إيقاف بعدها';
+        if (tempFoot) tempFoot.innerHTML = 'آمن حتى <bdi dir="ltr" class="num">60°</bdi>، تحذير <bdi dir="ltr" class="num">65°</bdi>، إيقاف بعدها';
       }
     }
     if (barTemp) {
@@ -658,22 +682,27 @@ export function initRenderer(controller) {
     }
 
     const amps = Number(state.safety.totalAmps || 0);
-    const ampsPct = hasTempData ? Math.min(100, Math.max(0, (amps / 16) * 100)) : 0;
-    const ampsColor = !hasTempData ? 'var(--mute)' : (amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)');
+    const ampsPct = isOnline ? Math.min(100, Math.max(0, (amps / 16) * 100)) : 0;
+    const ampsColor = !isOnline ? 'var(--mute)' : (amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)');
     const kpiAmps = document.getElementById('kpiAmps');
     const barAmps = document.getElementById('barAmps');
     const ampsFoot = document.getElementById('ampsFootNote');
     if (kpiAmps) {
-      if (!hasTempData) {
+      if (!isOnline && !hasPrior) {
         kpiAmps.textContent = '--';
         kpiAmps.classList.add('muted');
         kpiAmps.style.color = '';
-        if (ampsFoot) ampsFoot.textContent = 'في انتظار قراءة الحساس';
+        if (ampsFoot) ampsFoot.textContent = 'غير متاح (الجهاز غير متصل)';
+      } else if (!isOnline && hasPrior) {
+        kpiAmps.textContent = amps > 0 ? amps.toFixed(2) : '--';
+        kpiAmps.classList.add('muted');
+        kpiAmps.style.color = '';
+        if (ampsFoot) ampsFoot.textContent = `آخر قراءة ${staleAgo}`;
       } else {
         kpiAmps.textContent = sensorFault && state.safety.isCurrentSensorFault ? 'ERR' : amps.toFixed(2);
         kpiAmps.classList.remove('muted');
         kpiAmps.style.color = amps >= 16 ? 'var(--danger)' : '';
-        if (ampsFoot) ampsFoot.textContent = 'حد آمن مستمر 12.8 A، حماية عند 16 A';
+        if (ampsFoot) ampsFoot.innerHTML = 'حد آمن مستمر <bdi dir="ltr" class="num">12.8 A</bdi>، حماية <bdi dir="ltr" class="num">16 A</bdi>';
       }
     }
     if (barAmps) {
@@ -683,35 +712,53 @@ export function initRenderer(controller) {
 
     const kpiWatts = document.getElementById('kpiWatts');
     const voltsEl = document.getElementById('kpiVolts');
-    const volts = Number(state.safety.volts ?? 220);
+    const wattsNum = Math.round(state.safety.totalWatts || 0);
     if (kpiWatts) {
-      if (!hasTempData) {
+      if (!isOnline && !hasPrior) {
         kpiWatts.textContent = '--';
         kpiWatts.classList.add('muted');
-        if (voltsEl) {
-          voltsEl.textContent = 'في انتظار قراءة الحساس';
-          voltsEl.style.color = '';
-        }
+      } else if (!isOnline && hasPrior) {
+        kpiWatts.textContent = wattsNum > 0 ? String(wattsNum) : '--';
+        kpiWatts.classList.add('muted');
       } else {
-        kpiWatts.textContent = String(Math.round(state.safety.totalWatts || 0));
+        kpiWatts.textContent = String(wattsNum);
         kpiWatts.classList.remove('muted');
-        if (voltsEl) {
-          voltsEl.textContent = `جهد الشبكة ${volts.toFixed(1)} V AC`;
-          voltsEl.style.color = state.safety.isVoltageFault ? 'var(--danger)' : '';
-        }
       }
     }
-    renderMiniSparkline(state.history, hasTempData);
+    if (voltsEl) {
+      voltsEl.innerHTML = isOnline
+        ? 'جهد مفترض <bdi dir="ltr" class="num">220 V</bdi> (<bdi dir="ltr" class="num">PF=1</bdi>)'
+        : (hasPrior ? `آخر قراءة ${staleAgo} • جهد مفترض <bdi dir="ltr" class="num">220 V</bdi>` : 'غير متاح (جهد مفترض <bdi dir="ltr" class="num">220 V</bdi>)');
+      voltsEl.style.color = '';
+    }
+    renderMiniSparkline(state.history, isOnline || (hasPrior && state.history.length > 1));
 
     const kwh = Number(state.safety.totalKwh || 0);
+    const costVal = Number(state.safety.costEgp || 0);
     const tariff = Number(state.tariffEgp || 1.25);
     const avgW = state.analytics?.metrics?.averageWatts ?? state.safety.totalWatts ?? 0;
     const projEgp = state.analytics?.metrics?.projectedMonthlyCostEgp ?? (((avgW * 24 * 30) / 1000) * tariff);
-    document.getElementById('kpiKwh').textContent = kwh.toFixed(3);
-    document.getElementById('kpiCost').textContent = Number(state.safety.costEgp || 0).toFixed(2);
-    document.getElementById('kpiTariff').textContent = `التعريفة ${tariff.toFixed(2)} ج.م لكل kWh`;
+    const showEnergy = isOnline || (hasPrior && kwh > 0);
+
+    const kpiKwhEl = document.getElementById('kpiKwh');
+    const kpiCostEl = document.getElementById('kpiCost');
+    const kpiTariffEl = document.getElementById('kpiTariff');
     const projEl = document.getElementById('kpiProjCost');
-    if (projEl) projEl.textContent = `التوقع الشهري ${Number(projEgp || 0).toFixed(1)} ج.م`;
+    if (kpiKwhEl) {
+      kpiKwhEl.textContent = showEnergy ? kwh.toFixed(3) : '--';
+      kpiKwhEl.classList.toggle('muted', !isOnline);
+    }
+    if (kpiCostEl) {
+      kpiCostEl.textContent = showEnergy ? costVal.toFixed(2) : '--';
+    }
+    if (kpiTariffEl) {
+      kpiTariffEl.innerHTML = `التعريفة <bdi dir="ltr" class="num">${tariff.toFixed(2)}</bdi> ج.م لكل <bdi dir="ltr" class="num">kWh</bdi>`;
+    }
+    if (projEl) {
+      projEl.innerHTML = showEnergy
+        ? `التوقع الشهري <bdi dir="ltr" class="num">${Number(projEgp || 0).toFixed(1)}</bdi> ج.م`
+        : 'التوقع الشهري <bdi dir="ltr" class="num">--</bdi>';
+    }
 
     // 6. Master ON / OFF & Quick Outlets Strip
     const btnMasterOn = document.getElementById('btnMasterOn');
@@ -784,7 +831,7 @@ export function initRenderer(controller) {
           wattsEl.textContent = `${w} W`;
           wattsEl.className = 'o-watts num';
         }
-        if (ampsEl) ampsEl.textContent = `${a.toFixed(2)} من 7 A`;
+        if (ampsEl) ampsEl.textContent = `${a.toFixed(2)} / 7 A`;
         if (barEl) {
           barEl.style.width = `${Math.min(100, (a / 7) * 100)}%`;
           barEl.style.background = a >= 6.5 ? 'var(--danger)' : a >= 5 ? 'var(--warn)' : 'var(--accent)';

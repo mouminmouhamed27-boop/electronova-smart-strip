@@ -46,15 +46,15 @@ export function initOutletCards(controller) {
       <div class="outlet-metrics">
         <div>
           <div class="metric-lbl">تيار (ACS712)</div>
-          <div id="ampsOutlet${m.id}" class="metric-val num" style="color:var(--accent)">0.0 A</div>
+          <div id="ampsOutlet${m.id}" class="metric-val num" style="color:var(--accent)">-- A</div>
         </div>
         <div>
-          <div class="metric-lbl">قدرة</div>
-          <div id="wattsOutlet${m.id}" class="metric-val num" style="color:var(--accent-2)">0 W</div>
+          <div class="metric-lbl">قدرة تقديرية</div>
+          <div id="wattsOutlet${m.id}" class="metric-val num" style="color:var(--accent-2)">-- W</div>
         </div>
         <div>
           <div class="metric-lbl">طاقة</div>
-          <div id="kwhOutlet${m.id}" class="metric-val num" style="color:var(--warn)">0.000</div>
+          <div id="kwhOutlet${m.id}" class="metric-val num" style="color:var(--warn)">--</div>
         </div>
       </div>
 
@@ -188,12 +188,17 @@ export function patchOutletCards(state) {
     const sw = document.getElementById(`switchOutlet${o.id}`);
     if (!card || !sw) return;
 
+    const isOnline = Boolean(state.isOnline);
+    const hasPrior = Number(state.lastHeartbeatMs || 0) > 0;
+    const showKwh = isOnline || (hasPrior && Number(o.totalKwh || 0) > 0);
     if (desc && o.name) desc.textContent = o.name;
     if (protBadge) protBadge.classList.toggle('hidden', !o.isProtected);
-    ampsEl.textContent = `${Number(o.currentAmps || 0).toFixed(1)} A`;
-    ampsEl.style.color = o.currentAmps >= 9.0 ? 'var(--danger)' : o.currentAmps > 7.0 ? 'var(--warn)' : 'var(--accent)';
-    wattsEl.textContent = `${Math.round(o.currentWatts || 0)} W`;
-    kwhEl.textContent = Number(o.totalKwh || 0).toFixed(3);
+    ampsEl.textContent = isOnline ? `${Number(o.currentAmps || 0).toFixed(2)} A` : '-- A';
+    ampsEl.style.color = !isOnline ? 'var(--mute)' : (o.currentAmps >= 9.0 ? 'var(--danger)' : o.currentAmps > 7.0 ? 'var(--warn)' : 'var(--accent)');
+    wattsEl.textContent = isOnline ? `${Math.round(o.currentWatts || 0)} W` : '-- W';
+    wattsEl.style.color = !isOnline ? 'var(--mute)' : 'var(--accent)';
+    kwhEl.textContent = showKwh ? Number(o.totalKwh || 0).toFixed(3) : '--';
+    kwhEl.style.color = !isOnline ? 'var(--mute)' : 'var(--warn)';
     const isPending = (state.pendingUntil?.[o.id] || 0) > now;
     sw.setAttribute('aria-checked', ready && o.state ? 'true' : 'false');
     sw.setAttribute('aria-disabled', (!ready || isPending) ? 'true' : 'false');
