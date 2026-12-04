@@ -125,6 +125,16 @@ export function createLiveVoiceClient({
     const samples = base64Pcm24kToFloat32(base64Data);
     if (!samples.length) return;
 
+    const now = outputCtx.currentTime;
+    const isFreshTurn = activeSources.size === 0 || nextPlayTime <= now;
+    if (isFreshTurn) {
+      // Soft 3ms fade-in on fresh stream start to eliminate click/pop artifacts
+      const fadeSamples = Math.min(72, samples.length);
+      for (let i = 0; i < fadeSamples; i++) {
+        samples[i] *= i / fadeSamples;
+      }
+    }
+
     const buffer = outputCtx.createBuffer(1, samples.length, 24000);
     buffer.copyToChannel(samples, 0);
 
@@ -132,8 +142,9 @@ export function createLiveVoiceClient({
     src.buffer = buffer;
     src.connect(outputGain || outputCtx.destination);
 
-    const now = outputCtx.currentTime;
-    const startAt = Math.max(now + 0.01, nextPlayTime);
+    // 140ms turn-start jitter buffer keeps back-to-back PCM chunks gapless over Wi-Fi
+    const leadSec = isFreshTurn ? 0.14 : 0.005;
+    const startAt = Math.max(now + leadSec, nextPlayTime);
     src.start(startAt);
     nextPlayTime = startAt + buffer.duration;
 
@@ -168,11 +179,9 @@ export function createLiveVoiceClient({
     });
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    try {
-      inputCtx = new AudioCtx({ sampleRate: 16000 });
-    } catch (_) {
-      inputCtx = new AudioCtx();
-    }
+    // Use device native sampleRate so Windows/Chrome audio drivers avoid 16k/24k clock conflicts;
+    // downsampleFloat32ToInt16Base64 converts cleanly from inputCtx.sampleRate -> 16000Hz.
+    inputCtx = new AudioCtx();
     if (inputCtx.state === 'suspended') {
       await inputCtx.resume();
     }

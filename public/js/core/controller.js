@@ -1164,14 +1164,17 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           patchAssistantBar(next);
         },
         onTranscript(role, chunk) {
+          const rawChunk = String(chunk || '');
+          if (!rawChunk.trim() && !(role === 'model' && liveModelText)) return;
           if (role === 'user') {
+            if (rawChunk.trim().length < 2 && liveModelText) return;
             liveModelText = '';
-            liveUserText = `${liveUserText}${chunk}`.trim();
-            patchAssistantBar({ statusText: liveUserText, statusMode: 'listening' });
+            liveUserText = `${liveUserText}${rawChunk}`.trimStart();
+            patchAssistantBar({ statusText: liveUserText.trim(), statusMode: 'listening' });
           } else if (role === 'model') {
             liveUserText = '';
-            liveModelText = `${liveModelText}${chunk}`.trim();
-            patchAssistantBar({ statusText: liveModelText, statusMode: 'ok' });
+            liveModelText = `${liveModelText}${rawChunk}`.trimStart();
+            patchAssistantBar({ statusText: liveModelText.trim(), statusMode: 'ok' });
           }
         },
         async onToolCall({ name, args }) {
@@ -1219,6 +1222,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       try { preUnlockedOutputCtx?.close(); } catch (_) {}
       liveSession = null;
       patchAssistantBar({ listening: false, speaking: false });
+      if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
+        addLog(`التحويل لتسجيل الصوت لـ Gemini (${err.message})`, { level: 'info', category: 'info', source: 'gemini_live' });
+        await toggleAudioClipRecording();
+        return false;
+      }
       if (isSpeechSupported()) {
         const eng = ensureSpeechEngine();
         if (eng) {
@@ -1229,8 +1237,6 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           return false;
         }
       }
-      addLog(`التحويل لتسجيل الصوت (${err.message})`, { level: 'info', category: 'info', source: 'gemini_live' });
-      await toggleAudioClipRecording();
       return false;
     }
   }

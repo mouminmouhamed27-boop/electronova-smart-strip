@@ -389,7 +389,7 @@ class VoiceService {
     const rawMsg = String(err?.message || 'Gemini request failed');
     const safeMsg = rawMsg.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]').slice(0, 180);
 
-    if (err?.isTimeout || err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+    if (err?.isTimeout || err?.name === 'TimeoutError' || err?.name === 'AbortError' || /timed?\s*out|TimeoutError/i.test(safeMsg)) {
       return { reason: 'timeout', status, message: safeMsg, openCircuit: true };
     }
     if (status === 401 || status === 403 || /api[_\s-]?key|permission[_\s-]?denied|unauthenticated/i.test(safeMsg)) {
@@ -484,13 +484,14 @@ class VoiceService {
 
   _getCandidateModels() {
     const primary = config.gemini?.model || 'gemini-4-hydrogen';
-    const fallbacks = Array.isArray(config.gemini?.fallbackModels) ? config.gemini.fallbackModels : [];
-    return [...new Set([primary, ...fallbacks].filter(Boolean))];
+    const configuredFallbacks = Array.isArray(config.gemini?.fallbackModels) ? config.gemini.fallbackModels : [];
+    return [...new Set([primary, 'gemini-3.1-flash-lite', ...configuredFallbacks].filter(Boolean))];
   }
 
   async _runWithModelFallback(client, buildBodyFn, timeoutMs, label = 'Gemini Interactions') {
     const models = this._getCandidateModels();
-    const deadline = Date.now() + timeoutMs + 150;
+    const totalBudgetMs = timeoutMs >= 3000 ? Math.max(timeoutMs + 150, 10500) : timeoutMs + 150;
+    const deadline = Date.now() + totalBudgetMs;
     let lastErr = null;
 
     for (let i = 0; i < models.length; i += 1) {
@@ -499,7 +500,9 @@ class VoiceService {
       if (i > 0 && remaining < 500) break;
 
       const body = buildBodyFn(modelName);
-      const attemptTimeout = i === 0 ? timeoutMs : Math.max(500, remaining - 150);
+      const attemptTimeout = i === 0 && models.length > 1 && timeoutMs >= 3000
+        ? Math.min(timeoutMs, Math.max(4500, Math.floor(timeoutMs * 0.65)))
+        : (i === 0 ? timeoutMs : Math.max(500, remaining - 150));
 
       try {
         let interaction;
@@ -585,11 +588,12 @@ class VoiceService {
       return cached;
     }
 
-    const tryTtsVoice = async (voiceName) => {
+    const primaryTtsModel = config.gemini.ttsModel || 'gemini-3.8-flash-lite-tts';
+    const tryTtsVoice = async (voiceName, modelName = primaryTtsModel) => {
       const interaction = await this._callInteractionsCreate(
         client,
         {
-          model: config.gemini.ttsModel || 'gemini-3.8-flash-lite-tts',
+          model: modelName,
           input: [
             {
               type: 'user_input',
@@ -615,7 +619,7 @@ class VoiceService {
           }
         },
         timeoutMs,
-        'Gemini TTS'
+        `Gemini TTS (${modelName})`
       );
       return this._extractInteractionContent(interaction).audio;
     };
@@ -632,13 +636,19 @@ class VoiceService {
     };
 
     try {
-      return storeTtsCache(await tryTtsVoice(selectedVoice));
+      return storeTtsCache(await tryTtsVoice(selectedVoice, primaryTtsModel));
     } catch (err) {
       const info = this._classifyGeminiError(err);
       const fallbackVoice = resolvedLang === 'en' ? 'Puck' : 'Sulafat';
       if ((info.status === 400 || info.status === 404) && selectedVoice !== fallbackVoice) {
         try {
-          return storeTtsCache(await tryTtsVoice(fallbackVoice));
+          return storeTtsCache(await tryTtsVoice(fallbackVoice, primaryTtsModel));
+        } catch (_) {}
+      }
+      const fallbackTtsModel = primaryTtsModel === 'gemini-3.8-flash-lite-tts' ? 'gemini-3.8-flash-tts' : null;
+      if (fallbackTtsModel && info.reason !== 'auth_error') {
+        try {
+          return storeTtsCache(await tryTtsVoice(selectedVoice, fallbackTtsModel));
         } catch (fallbackErr) {
           const fbInfo = this._classifyGeminiError(fallbackErr);
           console.warn(`⚠️ [Gemini TTS] Fallback (${fbInfo.reason}): ${fbInfo.message}`);

@@ -102,7 +102,7 @@ module.exports = {
   gemini: {
     apiKey: (process.env.GEMINI_API_KEY || '').trim(),
     model: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
-    fallbackModels: (process.env.GEMINI_FALLBACK_MODELS || 'gemini-3.8-flash,gemini-4-hydrogen')
+    fallbackModels: (process.env.GEMINI_FALLBACK_MODELS || 'gemini-3.1-flash-lite,gemini-4-hydrogen,gemini-3.8-flash')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
@@ -111,7 +111,7 @@ module.exports = {
     voice: (process.env.GEMINI_VOICE || 'ar-eg-assistant-3').trim(),
     liveVoice: (process.env.GEMINI_LIVE_VOICE || 'Orus').trim(),
     thinkingLevel: (process.env.GEMINI_THINKING_LEVEL || 'low').trim(),
-    timeoutMs: Math.max(800, parseInt(process.env.GEMINI_TIMEOUT_MS || '7000', 10) || 7000),
+    timeoutMs: Math.max(800, parseInt(process.env.GEMINI_TIMEOUT_MS || '10000', 10) || 10000),
     ttsTimeoutMs: Math.max(800, parseInt(process.env.GEMINI_TTS_TIMEOUT_MS || '9000', 10) || 9000),
     cooldownMs: Math.max(3000, parseInt(process.env.GEMINI_COOLDOWN_MS || '15000', 10) || 15000)
   },
