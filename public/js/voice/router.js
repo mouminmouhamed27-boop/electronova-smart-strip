@@ -54,38 +54,37 @@ export function createVoiceRouter({ getMode, getOutlets, onTranscript, onExecute
       const topTranscript = (result[0]?.transcript || '').trim();
       if (!topTranscript) continue;
 
-      onTranscript?.(topTranscript, result.isFinal);
+      if (mode !== 'final' || result.isFinal) {
+        const allowFuzzy = Boolean(result.isFinal);
+        const parsed = extractActions(result, allowFuzzy);
+        if (parsed.actions.length > 0) {
+          if (!executedByResult.has(i)) {
+            executedByResult.set(i, new Set());
+          }
+          const resultSet = executedByResult.get(i);
+          const now = Date.now();
 
-      if (mode === 'final' && !result.isFinal) {
-        continue;
+          const freshActions = [];
+          for (const act of parsed.actions) {
+            const sig = formatSig(act);
+            if (resultSet.has(sig)) continue;
+            const prevTs = lastExecutedAt.get(sig) || 0;
+            if (now - prevTs < 500) continue;
+
+            resultSet.add(sig);
+            lastExecutedAt.set(sig, now);
+            freshActions.push(act);
+          }
+
+          if (freshActions.length > 0) {
+            pruneMaps();
+            onExecute?.(freshActions, parsed.heard || topTranscript);
+          }
+        }
       }
 
-      const allowFuzzy = Boolean(result.isFinal);
-      const parsed = extractActions(result, allowFuzzy);
-      if (parsed.actions.length === 0) continue;
-
-      if (!executedByResult.has(i)) {
-        executedByResult.set(i, new Set());
-      }
-      const resultSet = executedByResult.get(i);
-      const now = Date.now();
-
-      const freshActions = [];
-      for (const act of parsed.actions) {
-        const sig = formatSig(act);
-        if (resultSet.has(sig)) continue;
-        const prevTs = lastExecutedAt.get(sig) || 0;
-        if (now - prevTs < 500) continue;
-
-        resultSet.add(sig);
-        lastExecutedAt.set(sig, now);
-        freshActions.push(act);
-      }
-
-      if (freshActions.length > 0) {
-        pruneMaps();
-        onExecute?.(freshActions, parsed.heard || topTranscript);
-      }
+      const alreadyHandled = Boolean(executedByResult.get(i)?.size);
+      onTranscript?.(topTranscript, Boolean(result.isFinal), alreadyHandled);
     }
   };
 }

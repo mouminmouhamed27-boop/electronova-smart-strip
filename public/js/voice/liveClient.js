@@ -4,10 +4,27 @@
 
 const WORKLET_CODE = `
 class PcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this._buf = new Float32Array(2048);
+    this._offset = 0;
+  }
   process(inputs) {
     const ch = inputs?.[0]?.[0];
     if (ch && ch.length) {
-      this.port.postMessage(ch);
+      let i = 0;
+      while (i < ch.length) {
+        const space = this._buf.length - this._offset;
+        const n = Math.min(space, ch.length - i);
+        this._buf.set(ch.subarray(i, i + n), this._offset);
+        this._offset += n;
+        i += n;
+        if (this._offset >= this._buf.length) {
+          const out = this._buf.slice();
+          this.port.postMessage(out, [out.buffer]);
+          this._offset = 0;
+        }
+      }
     }
     return true;
   }
@@ -151,7 +168,11 @@ export function createLiveVoiceClient({
     });
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    inputCtx = new AudioCtx();
+    try {
+      inputCtx = new AudioCtx({ sampleRate: 16000 });
+    } catch (_) {
+      inputCtx = new AudioCtx();
+    }
     if (inputCtx.state === 'suspended') {
       await inputCtx.resume();
     }

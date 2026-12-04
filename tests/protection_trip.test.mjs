@@ -390,9 +390,9 @@ test('Timestamp Guard (<1.7e9), Analytics Sample Threshold, Security Fail-Closed
   await new Promise((r) => setTimeout(r, 30));
   assert.ok(disconnectInfo && String(disconnectInfo.reason || '').startsWith('ws_close_'), `Unexpected disconnectInfo: ${JSON.stringify(disconnectInfo)}`);
 
-  // ── 4. Security fail-closed: empty DEVICE_AUTH_TOKEN rejects /ws/device upgrade with 503 ──
+  // ── 4. Security: REQUIRE_DEVICE_AUTH rejects empty DEVICE_AUTH_TOKEN with 503; set token enforces 401 ──
   config.deviceGateway.authToken = '';
-  config.deviceGateway.allowUnauthenticated = false;
+  config.deviceGateway.requireAuthToken = true;
   await assert.rejects(
     () => new Promise((resolve, reject) => {
       const openWs = new WebSocket(`${wsBase}/ws/device?deviceId=EN_SIM1`);
@@ -410,22 +410,37 @@ test('Timestamp Guard (<1.7e9), Analytics Sample Threshold, Security Fail-Closed
     }),
     /HTTP_503/
   );
+  config.deviceGateway.requireAuthToken = false;
 
-  // ── 5. Production mode rejects unset or weak JWT_SECRET ──
-  assert.throws(
-    () => execFileSync(process.execPath, ['-e', "require('./src/config')"], {
+  // ── 5. Production JWT_SECRET: auto-generates strong persisted runtime key without crashing, rejects weak 'dev_secret_key_123' ──
+  const jwtFile = path.resolve(process.cwd(), 'data/.jwt_secret');
+  const hadJwtFile = fs.existsSync(jwtFile);
+  const prevJwtFile = hadJwtFile ? fs.readFileSync(jwtFile, 'utf8') : null;
+  try {
+    const autoSecret = execFileSync(process.execPath, ['-e', "console.log(require('./src/config').jwtSecret)"], {
       cwd: path.resolve(process.cwd()),
-      env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: '', ALLOW_EPHEMERAL_JWT: '' },
-      stdio: 'pipe'
-    }),
-    /JWT_SECRET/
-  );
-  assert.throws(
-    () => execFileSync(process.execPath, ['-e', "require('./src/config')"], {
-      cwd: path.resolve(process.cwd()),
-      env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'dev_secret_key_123', ALLOW_EPHEMERAL_JWT: '' },
-      stdio: 'pipe'
-    }),
-    /JWT_SECRET/
-  );
+      env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'dev_secret_key_123', STRICT_JWT_ENV: '' },
+      encoding: 'utf8'
+    }).trim();
+    assert.notEqual(autoSecret, 'dev_secret_key_123');
+    assert.ok(autoSecret.length >= 64, `Expected >= 64 hex chars, got ${autoSecret.length}`);
+
+    assert.throws(
+      () => execFileSync(process.execPath, ['-e', "require('./src/config')"], {
+        cwd: path.resolve(process.cwd()),
+        env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'dev_secret_key_123', STRICT_JWT_ENV: 'true' },
+        stdio: 'pipe'
+      }),
+      /JWT_SECRET/
+    );
+  } finally {
+    if (hadJwtFile && prevJwtFile !== null) fs.writeFileSync(jwtFile, prevJwtFile, 'utf8');
+    else if (!hadJwtFile && fs.existsSync(jwtFile)) fs.unlinkSync(jwtFile);
+  }
+
+  // ── 6. Voice greeting & command parsing stay responsive ──
+  const voiceService = require('../src/services/voiceService');
+  const greeting = voiceService.parseCommand('السلام عليكم إزيك');
+  assert.equal(greeting.matched, true);
+  assert.equal(greeting.statusOnly, true);
 });

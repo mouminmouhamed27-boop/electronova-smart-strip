@@ -930,6 +930,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       }
       return `المشترك ${st.isOnline ? 'متصل' : 'غير متصل'}. ${onIds.length ? `الشغال: ${onIds.join(' و ')}` : 'كل المخارج مطفية'}. الحرارة ${temp}°C والتيار ${amps}A.`;
     }
+    if (/(?:^|\s)(?:اهلا|أهلا|اهلين|أهلين|مرحبا|السلام عليكم|سلام عليكم|ازيك|إزيك|عامل ايه|صباح الخير|مساء الخير|شكرا|متشكر|hi|hello|hey|thanks|thank you)(?:\s|$)/.test(lower)) {
+      return isEn
+        ? 'Hello! I am ready. Ask me to turn outlets ON/OFF or check strip status.'
+        : 'أهلاً بيك! أنا جاهز، قولي أشغل أو أفصل أي مخرج أو اسألني عن الحرارة والاستهلاك.';
+    }
     return null;
   }
 
@@ -978,29 +983,21 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (voiceEngine) return voiceEngine;
     if (!isSpeechSupported()) return null;
 
-    let handledByRouterInTurn = false;
     const voiceRouter = createVoiceRouter({
       getMode: () => config.voiceMode || 'instant',
       getOutlets: () => store.getState().outlets,
-      onTranscript(txt, isFinal) {
+      onTranscript(txt, isFinal, alreadyHandled) {
         if (pausedForSpeech || isSpeaking()) return;
         if (!isFinal) {
-          handledByRouterInTurn = false;
           patchAssistantBar({ statusText: `🎙️ ${txt}`, statusMode: 'listening' });
           return;
         }
-        // On final transcript: if deterministic router didn't already fire, send to conversational AI / status analyzer
-        queueMicrotask(() => {
-          if (pausedForSpeech || isSpeaking()) return;
-          if (!handledByRouterInTurn) {
-            executeSmartCommand(txt, { conversational: true });
-          }
-          handledByRouterInTurn = false;
-        });
+        if (!alreadyHandled) {
+          executeSmartCommand(txt, { conversational: true });
+        }
       },
       async onExecute(actions, heard) {
         if (pausedForSpeech || isSpeaking()) return;
-        handledByRouterInTurn = true;
         const isEn = (store.getState().assistantBar?.lang || 'ar-EG').startsWith('en');
         let okCount = 0;
         let lastErr = '';
@@ -1222,6 +1219,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       try { preUnlockedOutputCtx?.close(); } catch (_) {}
       liveSession = null;
       patchAssistantBar({ listening: false, speaking: false });
+      if (isSpeechSupported()) {
+        const eng = ensureSpeechEngine();
+        if (eng) {
+          stopSpeaking();
+          wantListening = true;
+          eng.start();
+          addLog(`التحويل للاستماع السريع (${err.message})`, { level: 'info', category: 'info', source: 'voice' });
+          return false;
+        }
+      }
       addLog(`التحويل لتسجيل الصوت (${err.message})`, { level: 'info', category: 'info', source: 'gemini_live' });
       await toggleAudioClipRecording();
       return false;
@@ -1246,6 +1253,17 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       return;
     }
 
+    if (transport?.isBackend && !ensureAuthIfBackend()) {
+      const langShort = (store.getState().assistantBar?.lang || 'ar-EG').startsWith('en') ? 'en' : 'ar';
+      patchAssistantBar({
+        listening: false,
+        speaking: false,
+        statusText: langShort === 'en' ? 'Sign in first to use voice control' : 'سجّل الدخول أولاً لتشغيل الأوامر الصوتية',
+        statusMode: 'bad'
+      });
+      return;
+    }
+
     const voiceInfo = store.getState().voiceStatus || {};
     const canTryGeminiLive = Boolean(
       transport?.isBackend &&
@@ -1255,7 +1273,6 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     );
 
     if (canTryGeminiLive) {
-      if (!ensureAuthIfBackend()) return;
       stopSpeaking();
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       let preUnlockedCtx = null;

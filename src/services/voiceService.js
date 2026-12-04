@@ -78,6 +78,21 @@ class VoiceService {
     const asksTemp = /(?:حراره|درجه|سخونيه|سخن|دافي)/.test(cleanAr) || /\b(temp|temperature|heat|hot)\b/.test(cleanEn);
     const asksPower = /(?:امبير|تيار|واط|قدره|استهلاك|فولت|جهد|كهرباء|فاتوره|تكلفه|كيلو)/.test(cleanAr) || /\b(amp|amps|current|watt|watts|power|volt|voltage|kwh|energy|cost|bill)\b/.test(cleanEn);
     const asksStatus = /(?:حاله|اخبار|شغال|مفتوح|مقفل|متصل|ايه الي|اي الي|تقرير|وضع)/.test(cleanAr) || /\b(status|state|online|offline|report|which|working)\b/.test(cleanEn);
+    const isGreeting =
+      /^(?:اهلا|اهلين|مرحبا|السلام عليكم|سلام عليكم|ازيك|ازيكم|عامل ايه|صباح الخير|مساء الخير|شكرا|متشكر|تمام|هاي|الو)(?:\s.*)?$/.test(cleanAr) ||
+      /^(?:hi|hello|hey|good morning|good evening|thanks|thank you|how are you)(?:\s.*)?$/.test(cleanEn);
+
+    if (!hasActionVerb && !asksTemp && !asksPower && !asksStatus && isGreeting) {
+      return {
+        matched: true,
+        statusOnly: true,
+        type: 'status',
+        actions: [],
+        spoken: raw,
+        feedbackAr: 'أهلاً بيك! أنا جاهز، قولي أشغل أو أفصل أي مخرج أو اسألني عن الحرارة والاستهلاك.',
+        feedbackEn: 'Hello! I am ready. Ask me to control any outlet or check strip temperature and power.'
+      };
+    }
 
     if (hasActionVerb && !asksTemp && !asksPower && !/(?:ايه الي|اي الي|هل|كام|كم|status|which)/.test(`${cleanAr} ${cleanEn}`)) {
       return null;
@@ -506,7 +521,7 @@ class VoiceService {
         const info = this._classifyGeminiError(err);
         const canRetryNext =
           i < models.length - 1 &&
-          (info.status === 503 || info.status === 429 || info.status === 404 || info.reason === 'server_error' || info.reason === 'rate_limit') &&
+          (info.status === 503 || info.status === 429 || info.status === 404 || info.status === 400 || info.reason === 'server_error' || info.reason === 'rate_limit' || info.reason === 'api_error' || info.reason === 'timeout') &&
           deadline - Date.now() >= 500;
         if (canRetryNext) {
           console.warn(`⚠️ [${label}] ${modelName} failed (${info.reason}), switching to ${models[i + 1]}`);
@@ -570,7 +585,7 @@ class VoiceService {
       return cached;
     }
 
-    try {
+    const tryTtsVoice = async (voiceName) => {
       const interaction = await this._callInteractionsCreate(
         client,
         {
@@ -596,14 +611,16 @@ class VoiceService {
           ],
           response_format: { type: 'audio' },
           generation_config: {
-            speech_config: [{ voice: selectedVoice }]
+            speech_config: [{ voice: voiceName }]
           }
         },
         timeoutMs,
         'Gemini TTS'
       );
+      return this._extractInteractionContent(interaction).audio;
+    };
 
-      const { audio } = this._extractInteractionContent(interaction);
+    const storeTtsCache = (audio) => {
       if (audio?.data && cache) {
         if (cache.size >= 60) {
           const oldestKey = cache.keys().next().value;
@@ -612,8 +629,22 @@ class VoiceService {
         cache.set(cacheKey, audio);
       }
       return audio;
+    };
+
+    try {
+      return storeTtsCache(await tryTtsVoice(selectedVoice));
     } catch (err) {
       const info = this._classifyGeminiError(err);
+      const fallbackVoice = resolvedLang === 'en' ? 'Puck' : 'Sulafat';
+      if ((info.status === 400 || info.status === 404) && selectedVoice !== fallbackVoice) {
+        try {
+          return storeTtsCache(await tryTtsVoice(fallbackVoice));
+        } catch (fallbackErr) {
+          const fbInfo = this._classifyGeminiError(fallbackErr);
+          console.warn(`⚠️ [Gemini TTS] Fallback (${fbInfo.reason}): ${fbInfo.message}`);
+          return null;
+        }
+      }
       console.warn(`⚠️ [Gemini TTS] Fallback (${info.reason}): ${info.message}`);
       return null;
     }

@@ -6,13 +6,14 @@ const STORAGE_KEY = 'electronova_ui_config_v1';
 const THEME_KEY = 'theme';
 
 export const DEFAULT_CONFIG = {
+  configSchemaVersion: 2,
   theme: 'dark',
   transport: 'backend', // 'backend' | 'mock' | 'mqtt' | 'ws'
   deviceId: 'EN_SIM1',
   voiceLang: 'ar-EG',   // Arabic Egypt default as requested
   voiceMode: 'instant', // 'instant' | 'final'
   voiceReply: true,     // Spoken reply (Gemini Live / Gemini Egyptian TTS)
-  browserTtsFallback: false, // Keep off by default so robotic browser SpeechSynthesis does not replace Gemini audio
+  browserTtsFallback: true, // Always fall back to browser speech when Gemini TTS audio is unavailable
   voiceBeeps: false,    // Opt-in UI feedback beeps
   customScenes: [],     // User-saved custom preset scenes
   mqtt: {
@@ -60,6 +61,10 @@ export function loadConfig() {
   const merged = {
     ...DEFAULT_CONFIG,
     ...saved,
+    configSchemaVersion: DEFAULT_CONFIG.configSchemaVersion,
+    browserTtsFallback: Number(saved.configSchemaVersion || 1) < 2
+      ? true
+      : (saved.browserTtsFallback !== undefined ? Boolean(saved.browserTtsFallback) : true),
     theme: explicitTheme || saved.theme || detectPreferredTheme(),
     mqtt: { ...DEFAULT_CONFIG.mqtt, ...(saved.mqtt || {}), password: '' },
     ws: { ...DEFAULT_CONFIG.ws, ...(saved.ws || {}), token: '' }

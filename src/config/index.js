@@ -1,25 +1,50 @@
+const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 require('dotenv').config();
 
 const WEAK_JWT_SECRETS = new Set(['dev_secret_key_123', 'secret', 'changeme', '123456', 'password', 'jwt_secret']);
 const isProductionEnv = (process.env.NODE_ENV || 'development') === 'production';
+const JWT_SECRET_FILE = path.resolve(__dirname, '../../data/.jwt_secret');
 
 function resolveJwtSecret() {
   const raw = (process.env.JWT_SECRET || '').trim();
   if (raw && !WEAK_JWT_SECRETS.has(raw) && raw.length >= 24) {
     return raw;
   }
-  if (isProductionEnv) {
-    if (process.env.ALLOW_EPHEMERAL_JWT === 'true') {
-      console.warn('⚠️ [Security] JWT_SECRET is missing or weak; using ephemeral runtime key.');
-      return crypto.randomBytes(32).toString('hex');
-    }
-    throw new Error('SECURITY ERROR: Set a strong JWT_SECRET (>= 24 characters) in environment variables!');
-  }
-  if (raw && !WEAK_JWT_SECRETS.has(raw)) {
+  if (raw && !WEAK_JWT_SECRETS.has(raw) && !isProductionEnv) {
     return raw;
   }
-  return crypto.randomBytes(32).toString('hex');
+
+  // Persist a cryptographically strong runtime key locally so deployments without env JWT_SECRET
+  // neither crash at boot nor rotate keys away from existing sessions on every restart.
+  if (process.env.STRICT_JWT_ENV === 'true' && isProductionEnv) {
+    throw new Error('SECURITY ERROR: Set a strong JWT_SECRET (>= 24 characters) in environment variables!');
+  }
+
+  try {
+    if (fs.existsSync(JWT_SECRET_FILE)) {
+      const persisted = fs.readFileSync(JWT_SECRET_FILE, 'utf8').trim();
+      if (persisted.length >= 48 && !WEAK_JWT_SECRETS.has(persisted)) {
+        if (isProductionEnv) {
+          console.warn('⚠️ [Security] JWT_SECRET env var is missing or weak; using persisted runtime secret from data/.jwt_secret.');
+        }
+        return persisted;
+      }
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(path.dirname(JWT_SECRET_FILE), { recursive: true });
+    fs.writeFileSync(JWT_SECRET_FILE, `${generated}\n`, { mode: 0o600 });
+    if (isProductionEnv) {
+      console.warn('⚠️ [Security] JWT_SECRET env var is missing or weak; generated strong runtime secret at data/.jwt_secret.');
+    }
+    return generated;
+  } catch (_) {
+    if (isProductionEnv) {
+      console.warn('⚠️ [Security] JWT_SECRET env var is missing or weak; using ephemeral runtime secret.');
+    }
+    return crypto.randomBytes(32).toString('hex');
+  }
 }
 
 const defaultDeviceId = process.env.MQTT_DEVICE_ID || 'EN_SIM1';
@@ -61,7 +86,7 @@ module.exports = {
   },
   deviceGateway: {
     authToken: (process.env.DEVICE_AUTH_TOKEN || '').trim(),
-    allowUnauthenticated: process.env.ALLOW_OPEN_DEVICE_WS === 'true',
+    requireAuthToken: process.env.REQUIRE_DEVICE_AUTH === 'true',
     firmwareVersion: (process.env.OTA_FIRMWARE_VERSION || '3.2.0-unified').trim(),
     firmwareUrl: (process.env.OTA_FIRMWARE_URL || '').trim(),
     heartbeatTimeoutMs: Math.max(5000, parseInt(process.env.DEVICE_HEARTBEAT_TIMEOUT_MS || '25000', 10) || 25000)

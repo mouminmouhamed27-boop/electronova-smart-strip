@@ -72,7 +72,7 @@ class DeviceGateway {
       }
 
       const expectedToken = (config.deviceGateway.authToken || '').trim();
-      if (!expectedToken && !config.deviceGateway.allowUnauthenticated) {
+      if (!expectedToken && config.deviceGateway.requireAuthToken) {
         console.warn(`🔒 [DeviceGW] Rejected ESP32 (${deviceId}): DEVICE_AUTH_TOKEN is not configured.`);
         socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
         socket.destroy();
@@ -84,6 +84,11 @@ class DeviceGateway {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
         return;
+      }
+
+      if (!expectedToken && !this._warnedUnauthenticated) {
+        this._warnedUnauthenticated = true;
+        console.warn('⚠️ [DeviceGW] DEVICE_AUTH_TOKEN is unset; accepting device WS connections (set DEVICE_AUTH_TOKEN to enforce auth).');
       }
 
       req.deviceId = deviceId;
