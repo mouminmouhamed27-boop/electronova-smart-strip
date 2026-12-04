@@ -939,11 +939,55 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   }
 
   let tts429ToastShown = false;
+  let speechReqSeq = 0;
 
-  function speakReply(text, { audioBase64 = null, mimeType = null, ttsError = null, aiError = null } = {}) {
+  async function fetchTtsAudioForLocalReply(text, lang = 'ar-EG') {
+    if (typeof fetch !== 'function') return null;
+    if (typeof window !== 'undefined' && window.location?.protocol === 'file:') return null;
+    let tok = null;
+    try {
+      tok = localStorage.getItem('electronova_token') || null;
+    } catch (_) {}
+    if (!tok) return null;
+
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), 4500) : null;
+    try {
+      const res = await fetch('/api/voice/tts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tok}`
+        },
+        body: JSON.stringify({
+          text: String(text),
+          language: String(lang).startsWith('en') ? 'en' : 'ar'
+        }),
+        ...(ac ? { signal: ac.signal } : {})
+      });
+      if (res.status === 429) {
+        return { ttsError: '429 rate_limit' };
+      }
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data) return null;
+      return {
+        audioBase64: data.audioBase64 || null,
+        mimeType: data.mimeType || null,
+        ttsError: data.ttsError || null
+      };
+    } catch (_) {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function speakReply(text, { audioBase64 = null, mimeType = null, ttsError = null, aiError = null } = {}) {
     const bar = store.getState().assistantBar;
     if (!bar.voiceReplyEnabled || !text) return;
 
+    const seq = ++speechReqSeq;
     clearTimeout(speechResumeTimer);
     const shouldResumeMic = wantListening && voiceEngine;
     pausedForSpeech = true;
@@ -954,15 +998,34 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       } catch (_) {}
     }
 
-    const isRateLimited = /429|rate_limit/i.test(String(ttsError || ''));
     if (aiError) {
       console.warn('[Voice AI] Backend aiError:', aiError);
     }
+
+    const isNonBackend = !transport?.isBackend;
+    if (!audioBase64 && isNonBackend) {
+      const fetched = await fetchTtsAudioForLocalReply(text, bar.lang || 'ar-EG');
+      if (seq !== speechReqSeq) return;
+      if (!store.getState().assistantBar.voiceReplyEnabled) {
+        pausedForSpeech = false;
+        return;
+      }
+      if (fetched?.audioBase64) {
+        audioBase64 = fetched.audioBase64;
+        mimeType = fetched.mimeType || 'audio/wav';
+      }
+      if (fetched?.ttsError && !ttsError) {
+        ttsError = fetched.ttsError;
+      }
+    }
+
+    const isRateLimited = /429|rate_limit/i.test(String(ttsError || ''));
+    const allowBrowserTts = Boolean(config.browserTtsFallback) || isRateLimited || isNonBackend;
     if (!audioBase64 && isRateLimited && !tts429ToastShown) {
       tts429ToastShown = true;
       onToast?.('انتهت كوتا صوت Gemini اليومية — تم التحويل لصوت المتصفح مؤقتاً', 'warn');
     }
-    if (!audioBase64 && bar.voiceReplyEnabled && !config.browserTtsFallback && !isRateLimited) {
+    if (!audioBase64 && bar.voiceReplyEnabled && !allowBrowserTts) {
       console.warn('[Voice TTS] Missing audioBase64 for reply with browserTtsFallback=false:', text, ttsError ? `| ttsError: ${ttsError}` : '');
     }
 
@@ -971,7 +1034,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       mimeType,
       text,
       lang: bar.lang || 'ar-EG',
-      allowBrowserTts: Boolean(config.browserTtsFallback) || isRateLimited,
+      allowBrowserTts,
       onStart() {
         patchAssistantBar({ speaking: true, statusMode: 'working' });
       },
@@ -1378,6 +1441,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!clean && !hasAudio) return false;
 
     const barState = store.getState().assistantBar;
+    if (barState.voiceReplyEnabled) unlockAudioPlayback();
     const langShort = (barState.lang || 'ar-EG').startsWith('en') ? 'en' : 'ar';
     const detectedLang = langShort === 'en' && !/[\u0600-\u06FF]/.test(clean)
       ? 'en'
