@@ -56,19 +56,33 @@ export function renderEnergyView(state) {
   let avgWatts = metrics?.averageWatts;
   let projKwh = metrics?.projectedMonthlyKwh;
   let projCost = metrics?.projectedMonthlyCostEgp;
+  const hist = state.history || [];
+  const histSpanMin = hist.length > 1 && hist[0]?.ts && hist[hist.length - 1]?.ts
+    ? Math.max(0, Math.round((hist[hist.length - 1].ts - hist[0].ts) / 60000))
+    : 0;
+  const uptimeMin = Math.round(Number(state.diagnostics?.uptimeSec || 0) / 60);
+  const observationMinutes = metrics?.observationMinutes ?? Math.max(histSpanMin, uptimeMin);
+  const hasSufficientSample = metrics?.hasSufficientSample ?? (observationMinutes >= 60 || totalKwh >= 0.5);
 
   if (peakWatts === undefined) {
-    const pts = state.history.map((h) => h.watts || 0);
+    const pts = hist.map((h) => h.watts || 0);
     peakWatts = pts.length > 0 ? Math.max(...pts) : state.safety.totalWatts;
     avgWatts = pts.length > 0 ? Math.round(pts.reduce((s, v) => s + v, 0) / pts.length) : state.safety.totalWatts;
     projKwh = Number(((avgWatts * 24 * 30) / 1000).toFixed(2));
     projCost = Number((projKwh * tariff).toFixed(2));
   }
 
-  peakEl.textContent = hasEnergyData || (state.history || []).length > 0 ? Math.round(peakWatts || 0) : '--';
-  avgEl.textContent = hasEnergyData || (state.history || []).length > 0 ? `${Math.round(avgWatts || 0)} W` : '-- W';
-  projKwhEl.textContent = hasEnergyData ? `${Number(projKwh || 0).toFixed(1)} kWh` : '-- kWh';
-  projCostEl.textContent = hasEnergyData ? Number(projCost || 0).toFixed(2) : '--';
+  peakEl.textContent = hasEnergyData || hist.length > 0 ? Math.round(peakWatts || 0) : '--';
+  avgEl.textContent = hasEnergyData || hist.length > 0 ? `${Math.round(avgWatts || 0)} W` : '-- W';
+  if (hasEnergyData && Number(projCost || 0) > 0) {
+    projKwhEl.textContent = hasSufficientSample
+      ? `${Number(projKwh || 0).toFixed(1)} kWh`
+      : `لو استمر الحمل (${Number(projKwh || 0).toFixed(1)} kWh)`;
+    projCostEl.textContent = Number(projCost || 0).toFixed(2);
+  } else {
+    projKwhEl.textContent = hasEnergyData ? 'يتطلب وقت تشغيل أطول' : '-- kWh';
+    projCostEl.textContent = '--';
+  }
 
   // Per-outlet breakdown bars
   const outletRows = state.analytics?.outlets || state.outlets;

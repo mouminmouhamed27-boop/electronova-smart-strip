@@ -22,16 +22,31 @@ class DeviceGateway {
     this.onDisconnectDevice = onDisconnectDevice;
     this.onDeviceEvent = onDeviceEvent;
 
+    this.wss.removeAllListeners('connection');
     this.wss.on('connection', (ws, req) => this._handleConnection(ws, req));
 
     clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = setInterval(() => {
       for (const [devId, client] of this.sockets.entries()) {
         if (client.isAlive === false) {
-          console.warn(`⏱️ [DeviceGW] Heartbeat timeout for ESP32 (${devId}); terminating socket.`);
-          client.terminate();
-          this.sockets.delete(devId);
-          continue;
+          client.missedPongs = (client.missedPongs || 0) + 1;
+          if (client.missedPongs >= 2) {
+            const idleMs = client.lastMessageAt ? (Date.now() - client.lastMessageAt) : null;
+            console.warn(`⏱️ [DeviceGW] Heartbeat timeout for ESP32 (${devId}) after ${client.missedPongs} missed pongs (${idleMs ?? '?'}ms idle); terminating socket.`);
+            client.disconnectReason = 'heartbeat_timeout';
+            this.sockets.delete(devId);
+            try {
+              client.terminate();
+            } catch (_) {}
+            this.onDisconnectDevice?.(devId, {
+              reason: 'heartbeat_timeout',
+              missedPongs: client.missedPongs,
+              idleMs
+            });
+            continue;
+          }
+        } else {
+          client.missedPongs = 0;
         }
         client.isAlive = false;
         try {
@@ -56,7 +71,15 @@ class DeviceGateway {
         return;
       }
 
-      if (config.deviceGateway.authToken && token !== config.deviceGateway.authToken) {
+      const expectedToken = (config.deviceGateway.authToken || '').trim();
+      if (!expectedToken && !config.deviceGateway.allowUnauthenticated) {
+        console.warn(`🔒 [DeviceGW] Rejected ESP32 (${deviceId}): DEVICE_AUTH_TOKEN is not configured.`);
+        socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+
+      if (expectedToken && token !== expectedToken) {
         console.warn(`🔒 [DeviceGW] Rejected unauthorized ESP32 connection for ${deviceId}`);
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
@@ -76,10 +99,13 @@ class DeviceGateway {
     const deviceId = req.deviceId || config.mqtt.deviceId || 'EN_SIM1';
     ws.deviceId = deviceId;
     ws.isAlive = true;
+    ws.missedPongs = 0;
+    ws.lastMessageAt = Date.now();
 
     const existing = this.sockets.get(deviceId);
     if (existing && existing !== ws) {
       try {
+        existing.disconnectReason = 'superseded';
         existing.close(1000, 'Superseded by new ESP32 session');
       } catch (_) {}
     }
@@ -89,10 +115,14 @@ class DeviceGateway {
 
     ws.on('pong', () => {
       ws.isAlive = true;
+      ws.missedPongs = 0;
+      ws.lastMessageAt = Date.now();
     });
 
     ws.on('message', (raw) => {
       ws.isAlive = true;
+      ws.missedPongs = 0;
+      ws.lastMessageAt = Date.now();
       try {
         const msg = JSON.parse(raw.toString());
         if (!msg || typeof msg !== 'object') return;
@@ -117,11 +147,13 @@ class DeviceGateway {
       }
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code, reasonBuf) => {
+      const closeReasonText = reasonBuf ? reasonBuf.toString().trim() : '';
       if (this.sockets.get(deviceId) === ws) {
         this.sockets.delete(deviceId);
-        console.warn(`🔴 [DeviceGW] ESP32 (${deviceId}) disconnected.`);
-        this.onDisconnectDevice?.(deviceId);
+        const reason = ws.disconnectReason || (code ? `ws_close_${code}` : 'ws_disconnected');
+        console.warn(`🔴 [DeviceGW] ESP32 (${deviceId}) disconnected (${reason}${closeReasonText ? `: ${closeReasonText}` : ''}).`);
+        this.onDisconnectDevice?.(deviceId, { reason, code, closeReason: closeReasonText });
       }
     });
 
@@ -152,8 +184,12 @@ class DeviceGateway {
 
   stop() {
     clearInterval(this.heartbeatTimer);
+    this.wss.removeAllListeners('connection');
     for (const ws of this.sockets.values()) {
-      try { ws.close(); } catch (_) {}
+      try {
+        if (typeof ws.terminate === 'function') ws.terminate();
+        else ws.close();
+      } catch (_) {}
     }
     this.sockets.clear();
   }

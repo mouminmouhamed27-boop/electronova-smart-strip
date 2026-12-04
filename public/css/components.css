@@ -1295,15 +1295,21 @@
   .voice-dock {
     display: flex;
     right: auto;
-    left: 24px;
-    bottom: 18px;
-    width: 46px;
-    height: 46px;
-    padding: 3px;
+    left: 14px;
+    bottom: 14px;
+    width: 42px;
+    height: 42px;
+    padding: 2px;
     justify-content: center;
     border-radius: 50%;
     overflow: hidden;
     transition: width 0.2s ease, padding 0.2s ease, border-radius 0.2s ease;
+  }
+
+  .voice-dock:not(.expanded) .voice-mic-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 0.82rem;
   }
 
   .voice-dock:not(.expanded):hover {

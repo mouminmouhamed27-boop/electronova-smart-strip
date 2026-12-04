@@ -63,6 +63,15 @@ class AnalyticsService {
     }
 
     // Monthly projection based on average power: (avgWatts * 24h * 30 days) / 1000
+    const firstHistMs = history.length > 0 ? Date.parse(history[0]?.timestamp) : NaN;
+    const lastHistMs = history.length > 1 ? Date.parse(history[history.length - 1]?.timestamp) : NaN;
+    const historySpanMin = (Number.isFinite(firstHistMs) && Number.isFinite(lastHistMs) && lastHistMs > firstHistMs)
+      ? Math.round((lastHistMs - firstHistMs) / 60000)
+      : 0;
+    const uptimeMin = Math.round(Number(dev.diagnostics?.uptimeSec || 0) / 60);
+    const observationMinutes = Math.max(historySpanMin, uptimeMin);
+    const hasSufficientSample = observationMinutes >= 60 || totalKwh >= 0.5;
+
     const projectedMonthlyKwh = parseFloat(((avgWatts * 24 * 30) / 1000).toFixed(2));
     const projectedSlab = calculateEgyptTieredBillEgp(projectedMonthlyKwh);
     const projectedMonthlyCost = billingMode === 'egypt_tiers'
@@ -81,6 +90,8 @@ class AnalyticsService {
       metrics: {
         peakWattsRecorded: peakWatts,
         averageWatts: avgWatts,
+        observationMinutes,
+        hasSufficientSample,
         projectedMonthlyKwh,
         projectedMonthlyCostEgp: projectedMonthlyCost
       },

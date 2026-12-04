@@ -1,4 +1,26 @@
+const crypto = require('crypto');
 require('dotenv').config();
+
+const WEAK_JWT_SECRETS = new Set(['dev_secret_key_123', 'secret', 'changeme', '123456', 'password', 'jwt_secret']);
+const isProductionEnv = (process.env.NODE_ENV || 'development') === 'production';
+
+function resolveJwtSecret() {
+  const raw = (process.env.JWT_SECRET || '').trim();
+  if (raw && !WEAK_JWT_SECRETS.has(raw) && raw.length >= 24) {
+    return raw;
+  }
+  if (isProductionEnv) {
+    if (process.env.ALLOW_EPHEMERAL_JWT === 'true') {
+      console.warn('⚠️ [Security] JWT_SECRET is missing or weak; using ephemeral runtime key.');
+      return crypto.randomBytes(32).toString('hex');
+    }
+    throw new Error('SECURITY ERROR: Set a strong JWT_SECRET (>= 24 characters) in environment variables!');
+  }
+  if (raw && !WEAK_JWT_SECRETS.has(raw)) {
+    return raw;
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
 
 const defaultDeviceId = process.env.MQTT_DEVICE_ID || 'EN_SIM1';
 
@@ -30,7 +52,7 @@ module.exports = {
   port: process.env.PORT || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   timezone: process.env.TZ || process.env.APP_TIMEZONE || 'Africa/Cairo',
-  jwtSecret: process.env.JWT_SECRET || 'dev_secret_key_123',
+  jwtSecret: resolveJwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   keepAlive: {
     enabled: process.env.KEEPALIVE_ENABLED !== 'false',
@@ -39,7 +61,8 @@ module.exports = {
   },
   deviceGateway: {
     authToken: (process.env.DEVICE_AUTH_TOKEN || '').trim(),
-    firmwareVersion: (process.env.OTA_FIRMWARE_VERSION || '3.0.0').trim(),
+    allowUnauthenticated: process.env.ALLOW_OPEN_DEVICE_WS === 'true',
+    firmwareVersion: (process.env.OTA_FIRMWARE_VERSION || '3.2.0-unified').trim(),
     firmwareUrl: (process.env.OTA_FIRMWARE_URL || '').trim(),
     heartbeatTimeoutMs: Math.max(5000, parseInt(process.env.DEVICE_HEARTBEAT_TIMEOUT_MS || '25000', 10) || 25000)
   },

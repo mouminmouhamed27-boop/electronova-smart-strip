@@ -5,6 +5,17 @@
 
 const BYPASS_SOURCES = new Set(['btn', 'cmd', 'sync', 'boot', 'prot', 'timer', 'sch', 'ws']);
 
+const VALID_EPOCH_SEC = 1700000000;
+const VALID_EPOCH_MS = 1700000000000;
+
+function normalizeValidEpochMs(rawTs, fallbackMs = Date.now()) {
+  const n = Number(rawTs);
+  if (!Number.isFinite(n) || n <= 0) return fallbackMs;
+  if (n >= VALID_EPOCH_MS) return n;
+  if (n >= VALID_EPOCH_SEC && n < 100000000000) return n * 1000;
+  return fallbackMs;
+}
+
 function finiteOr(val, fallback) {
   if (val === null || val === undefined || val === '') return fallback;
   const num = Number(val);
@@ -88,10 +99,10 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
     overcurrentTrips = finiteOr(raw.overcurrentTrips, overcurrentTrips);
     if (raw.lastTripReason !== undefined) lastTripReason = raw.lastTripReason;
     if (raw.lastTrip && raw.lastTrip.level) {
-      const ltTs = Number(raw.lastTrip.ts || Date.now());
-      const ltMs = ltTs < 1e12 ? ltTs * 1000 : ltTs;
+      const ltMs = normalizeValidEpochMs(raw.lastTrip.ts, nowMs);
+      const rawLtNum = Number(raw.lastTrip.ts || 0);
       activeTrip = {
-        id: `raw_${raw.lastTrip.level}_${raw.lastTrip.outlet || 'all'}_${ltTs}`,
+        id: `raw_${raw.lastTrip.level}_${raw.lastTrip.outlet || 'all'}_${rawLtNum >= VALID_EPOCH_SEC ? rawLtNum : ltMs}`,
         level: raw.lastTrip.level,
         outletId: raw.lastTrip.outlet ? Number(raw.lastTrip.outlet) : null,
         current: raw.lastTrip.current ?? null,

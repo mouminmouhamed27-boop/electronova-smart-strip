@@ -106,6 +106,15 @@ class StorageService {
             ...defaultData.device.diagnostics,
             ...(parsed.device.diagnostics || {})
           };
+          if (parsed.device.diagnostics.outletLastTrips && typeof parsed.device.diagnostics.outletLastTrips === 'object') {
+            for (const entry of Object.values(parsed.device.diagnostics.outletLastTrips)) {
+              if (!entry || typeof entry !== 'object') continue;
+              const atMs = typeof entry.at === 'number' ? entry.at : Date.parse(entry.at || '');
+              if (entry.at && (!Number.isFinite(atMs) || atMs < 1700000000000)) {
+                entry.at = null;
+              }
+            }
+          }
           if (Array.isArray(parsed.device.outlets)) {
             parsed.device.outlets = parsed.device.outlets.map((o, idx) => ({
               ...defaultData.device.outlets[idx],
@@ -118,6 +127,13 @@ class StorageService {
               ...defaultData.device.safety,
               ...parsed.device.safety
             };
+            const tripTs = Number(parsed.device.safety.activeTrip?.ts || 0);
+            if (parsed.device.safety.activeTrip && (!Number.isFinite(tripTs) || tripTs < 1700000000000)) {
+              const fallbackMs = Date.parse(parsed.device.safety.activeTrip.timestamp) || Date.now();
+              const fixedMs = fallbackMs >= 1700000000000 ? fallbackMs : Date.now();
+              parsed.device.safety.activeTrip.ts = fixedMs;
+              parsed.device.safety.activeTrip.timestamp = new Date(fixedMs).toISOString();
+            }
           }
         }
         return parsed;

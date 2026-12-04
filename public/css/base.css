@@ -11,6 +11,7 @@ html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
   background: var(--bg-top);
+  overflow-x: clip;
 }
 
 .no-theme-anim,
@@ -26,7 +27,7 @@ body {
   color: var(--text);
   min-height: 100vh;
   min-width: 320px;
-  overflow-x: hidden;
+  overflow-x: clip;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
@@ -264,7 +265,7 @@ select:focus-visible {
 
 @media (min-width: 960px) {
   .app-stage {
-    padding-bottom: 92px;
+    padding-bottom: 120px;
   }
 }
 
@@ -427,13 +428,16 @@ select:focus-visible {
   min-width: 0;
 }
 
+@media (min-width: 960px) {
+  .home-col-secondary {
+    padding-bottom: 84px;
+  }
+}
+
 @media (min-width: 1120px) {
   .home-board-grid {
     grid-template-columns: minmax(0, 1.95fr) minmax(305px, 1fr);
     gap: 18px;
-  }
-  .home-col-secondary {
-    padding-bottom: 58px;
   }
 }
 

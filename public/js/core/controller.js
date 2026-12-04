@@ -189,20 +189,32 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       sequential_restore_complete: ['اكتمال التشغيل المتسلسل للمخارج', 'ok', 'cmd'],
       voice_command_blocked: [`رفض أمر مساعد صوتي: ${d.reason || ''}`, 'info', 'info'],
       online: ['ESP32 متصل أونلاين', 'ok', 'info'],
-      offline: ['ESP32 انقطع عن الاتصال', 'info', 'info']
+      offline: [
+        d.reason === 'heartbeat_timeout'
+          ? 'انقطع اتصال ESP32 (انتهاء مهلة النبض Timeout)'
+          : d.reason
+            ? `انقطع اتصال ESP32 (${d.reason})`
+            : 'ESP32 انقطع عن الاتصال',
+        'info',
+        'info'
+      ]
     };
     return map[evt.action] || [`${evt.action}`, 'info', 'info'];
   }
 
-  function formatHistoryTime(iso) {
+  function formatHistoryTime(isoOrMs) {
     try {
+      const d = typeof isoOrMs === 'number' ? new Date(isoOrMs) : new Date(isoOrMs);
+      if (!Number.isFinite(d.getTime()) || d.getTime() < 1700000000000) {
+        return cairoTimeNow();
+      }
       return new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Africa/Cairo',
         hourCycle: 'h23',
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit'
-      }).format(new Date(iso));
+      }).format(d);
     } catch (_) {
       return cairoTimeNow();
     }
@@ -350,13 +362,14 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
 
     if (nextTrip && nextTrip.id !== prevTripId && !isTripAcked(nextTrip)) {
+      const safeTs = Number(nextTrip.ts) >= 1700000000000 ? Number(nextTrip.ts) : Date.now();
       addLog(nextTrip.reasonText || 'فصل حماية كهربائية', {
         level: 'alert',
         category: 'alert',
         source: 'safety_engine',
         serverId: nextTrip.id,
-        time: nextTrip.timeStr,
-        ts: nextTrip.ts,
+        time: formatHistoryTime(safeTs),
+        ts: safeTs,
         countAsUnread: true
       });
       if (!retained) {
@@ -417,13 +430,14 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           lastTripReason: trip.reasonText || curr.safety.lastTripReason
         }
       }));
+      const safeTs = Number(trip.ts) >= 1700000000000 ? Number(trip.ts) : Date.now();
       addLog(trip.reasonText || 'فصل حماية كهربائية', {
         level: 'alert',
         category: 'alert',
         source: 'safety_engine',
         serverId: trip.id,
-        time: trip.timeStr,
-        ts: trip.ts,
+        time: formatHistoryTime(safeTs),
+        ts: safeTs,
         countAsUnread: true
       });
       if (!isTripAcked(trip)) {

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -280,4 +281,151 @@ test('Protection Trip Pipeline: Level 1 (>7A), Level 2 (>12.8A Shedding), Level 
 
   appWs1.close();
   espWs.close();
+});
+
+test('Timestamp Guard (<1.7e9), Analytics Sample Threshold, Security Fail-Closed & Disconnect Reason', async (t) => {
+  const analyticsService = require('../src/services/analyticsService');
+  const safetyService = require('../src/services/safetyService');
+  safetyService._recentTripKeys.clear();
+  storage.data.device.safety.activeTrip = null;
+
+  // ── 1. Reject pre-2023 / uptime timestamps (< 1.7e9) in protection_trip & persisted store.json ──
+  config.deviceGateway.authToken = 'test_prot_tok_2';
+  config.deviceGateway.allowUnauthenticated = false;
+  const server = http.createServer(app);
+  let disconnectInfo = null;
+
+  deviceGateway.init({
+    onConnectDevice: () => {
+      storage.setDeviceOnline('ws');
+    },
+    onDisconnectDevice: (_deviceId, info) => {
+      disconnectInfo = info;
+      storage.logEvent({ source: 'gateway', action: 'offline', details: { deviceId: 'EN_SIM1', ...info } });
+      storage.setDeviceOffline();
+    },
+    onTelemetry: (_devId, payload, mode) => {
+      mqttService.handleDeviceTelemetry(payload, { retained: false, connectionMode: mode || 'ws' });
+    },
+    onDeviceEvent: (devId, msg) => {
+      mqttService.handleDeviceEvent(devId, msg);
+    }
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const p = new URL(req.url, 'http://localhost').pathname;
+    if (p === '/ws/device') return deviceGateway.handleUpgrade(req, socket, head);
+    socket.destroy();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const wsBase = `ws://127.0.0.1:${port}`;
+
+  t.after(async () => {
+    deviceGateway.stop();
+    storage.setDeviceOffline();
+    if (initialStoreExists && initialStoreContent !== null) {
+      fs.writeFileSync(STORE_PATH, initialStoreContent, 'utf8');
+    } else if (!initialStoreExists && fs.existsSync(STORE_PATH)) {
+      fs.unlinkSync(STORE_PATH);
+    }
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const espWs = new WebSocket(`${wsBase}/ws/device?deviceId=EN_SIM1&token=test_prot_tok_2`);
+  await new Promise((resolve) => espWs.on('open', resolve));
+
+  // Send uptime seconds ts=43320 (Jan 1 1970 14:14 Cairo!) -> backend MUST substitute Date.now() >= 1.7e12
+  const tripSeen = new Promise((resolve) => {
+    const handler = (trip) => {
+      mqttService.off('protection_trip', handler);
+      resolve(trip);
+    };
+    mqttService.on('protection_trip', handler);
+  });
+  espWs.send(JSON.stringify({
+    type: 'protection_trip',
+    level: 'outlet_overcurrent',
+    outlet: 3,
+    current: 7.4,
+    limit: 7.0,
+    action: 'outlet_off',
+    ts: 43320
+  }));
+  const trip = await tripSeen;
+  assert.ok(Number(trip.ts) >= 1700000000000, `Expected trip.ts >= 1.7e12, got ${trip.ts}`);
+
+  // Test loadData() sanitizing pre-2023 persisted timestamps in store.json
+  storage.data.device.safety.activeTrip = {
+    id: 'legacy_trip',
+    level: 'strip_overload',
+    ts: 43320000,
+    timestamp: '1970-01-01T12:14:00.000Z'
+  };
+  storage.data.device.diagnostics.outletLastTrips = {
+    '1': { reason: 'OVERLOAD', amps: 17, at: '1970-01-01T12:14:00.000Z', tripped: true }
+  };
+  fs.writeFileSync(STORE_PATH, JSON.stringify(storage.data, null, 2));
+  const sanitized = storage.loadData();
+  assert.ok(sanitized.device.safety.activeTrip.ts >= 1700000000000);
+  assert.equal(sanitized.device.diagnostics.outletLastTrips['1'].at, null);
+
+  // ── 2. Analytics projection sample sufficiency guard (< 60 min vs >= 60 min) ──
+  storage.data.device.totalKwh = 0.008;
+  storage.data.device.telemetryHistory = [{ ts: Date.now() - 120000, totalWatts: 666 }];
+  storage.data.device.diagnostics.uptimeSec = 180;
+  const shortSummary = analyticsService.getSummary();
+  assert.equal(shortSummary.metrics.hasSufficientSample, false);
+  assert.ok(shortSummary.metrics.observationMinutes < 60);
+
+  storage.data.device.diagnostics.uptimeSec = 3700;
+  const longSummary = analyticsService.getSummary();
+  assert.equal(longSummary.metrics.hasSufficientSample, true);
+
+  // ── 3. Disconnect reason logging on close ──
+  const closedP = new Promise((resolve) => espWs.once('close', resolve));
+  espWs.close(1000, 'test_done');
+  await closedP;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(disconnectInfo && String(disconnectInfo.reason || '').startsWith('ws_close_'), `Unexpected disconnectInfo: ${JSON.stringify(disconnectInfo)}`);
+
+  // ── 4. Security fail-closed: empty DEVICE_AUTH_TOKEN rejects /ws/device upgrade with 503 ──
+  config.deviceGateway.authToken = '';
+  config.deviceGateway.allowUnauthenticated = false;
+  await assert.rejects(
+    () => new Promise((resolve, reject) => {
+      const openWs = new WebSocket(`${wsBase}/ws/device?deviceId=EN_SIM1`);
+      openWs.on('unexpected-response', (_req, res) => {
+        const code = res.statusCode;
+        res.resume();
+        try { openWs.terminate(); } catch (_) {}
+        reject(new Error(`HTTP_${code}`));
+      });
+      openWs.on('error', reject);
+      openWs.on('open', () => {
+        try { openWs.terminate(); } catch (_) {}
+        resolve('should_not_open');
+      });
+    }),
+    /HTTP_503/
+  );
+
+  // ── 5. Production mode rejects unset or weak JWT_SECRET ──
+  assert.throws(
+    () => execFileSync(process.execPath, ['-e', "require('./src/config')"], {
+      cwd: path.resolve(process.cwd()),
+      env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: '', ALLOW_EPHEMERAL_JWT: '' },
+      stdio: 'pipe'
+    }),
+    /JWT_SECRET/
+  );
+  assert.throws(
+    () => execFileSync(process.execPath, ['-e', "require('./src/config')"], {
+      cwd: path.resolve(process.cwd()),
+      env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'dev_secret_key_123', ALLOW_EPHEMERAL_JWT: '' },
+      stdio: 'pipe'
+    }),
+    /JWT_SECRET/
+  );
 });

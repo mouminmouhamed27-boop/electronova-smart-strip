@@ -1,6 +1,17 @@
 const storage = require('./storageService');
 const notificationService = require('./notificationService');
 
+const VALID_EPOCH_SEC = 1700000000;
+const VALID_EPOCH_MS = 1700000000000;
+
+function normalizeValidEpochMs(rawTs) {
+  const n = Number(rawTs);
+  if (!Number.isFinite(n) || n <= 0) return Date.now();
+  if (n >= VALID_EPOCH_MS) return n;
+  if (n >= VALID_EPOCH_SEC && n < 100000000000) return n * 1000;
+  return Date.now();
+}
+
 function formatCairoTime(dateObj = new Date()) {
   try {
     return new Intl.DateTimeFormat('en-GB', {
@@ -84,8 +95,7 @@ class SafetyService {
 
   _recordProtectionTrip(rawTrip, deviceRouter, { fromDevice = false } = {}) {
     const dev = storage.getDeviceState();
-    const rawTs = Number(rawTrip.ts);
-    const tsMs = Number.isFinite(rawTs) && rawTs > 0 ? (rawTs < 1e12 ? rawTs * 1000 : rawTs) : Date.now();
+    const tsMs = normalizeValidEpochMs(rawTrip.ts);
     const level = String(rawTrip.level || 'strip_overload');
     const outletId = rawTrip.outlet ? Number(rawTrip.outlet) : (rawTrip.outletId ? Number(rawTrip.outletId) : null);
     const current = rawTrip.current !== undefined && rawTrip.current !== null ? Number(rawTrip.current) : null;
@@ -317,12 +327,16 @@ class SafetyService {
 
     // Also ingest device-reported lastTrip object if present & not yet recorded
     if (payload?.lastTrip && payload.lastTrip.level) {
-      const ltTs = Number(payload.lastTrip.ts || 0);
-      const ltMs = ltTs > 0 ? (ltTs < 1e12 ? ltTs * 1000 : ltTs) : 0;
+      const ltMs = normalizeValidEpochMs(payload.lastTrip.ts);
       const existingTs = Number(dev.safety.activeTrip?.ts || 0);
-      if (ltMs > existingTs || !dev.safety.activeTrip) {
+      const sameLevelOutlet =
+        dev.safety.activeTrip &&
+        dev.safety.activeTrip.level === payload.lastTrip.level &&
+        (dev.safety.activeTrip.outletId || null) === (payload.lastTrip.outlet ? Number(payload.lastTrip.outlet) : null);
+      if (!dev.safety.activeTrip || (!sameLevelOutlet && ltMs > existingTs)) {
         this._recordProtectionTrip({
           ...payload.lastTrip,
+          ts: ltMs,
           alertCode: rawAlert !== 'OK' ? rawAlert : dev.safety.alert
         }, deviceRouter, { fromDevice: true });
       }

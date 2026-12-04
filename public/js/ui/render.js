@@ -430,7 +430,9 @@ function renderScenes(state, ready, controller) {
 function renderActivityDrawer(state) {
   const bellBadge = document.getElementById('bellBadge');
   if (bellBadge) {
-    const unread = Number(state.unreadLogs || 0);
+    const activeTrip = state.safety?.activeTrip;
+    const hasUnackedTrip = Boolean(activeTrip && !activeTrip.acknowledged);
+    const unread = Math.max(Number(state.unreadLogs || 0), hasUnackedTrip ? 1 : 0);
     bellBadge.textContent = unread > 99 ? '99+' : String(unread);
     bellBadge.classList.toggle('hidden', unread <= 0);
   }
@@ -841,6 +843,13 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
     const avgW = state.analytics?.metrics?.averageWatts ?? state.safety.totalWatts ?? 0;
     const projEgp = state.analytics?.metrics?.projectedMonthlyCostEgp ?? (((avgW * 24 * 30) / 1000) * tariff);
     const showEnergy = isOnline || (hasPrior && kwh > 0);
+    const hist = state.history || [];
+    const histSpanMin = hist.length > 1 && hist[0]?.ts && hist[hist.length - 1]?.ts
+      ? Math.max(0, Math.round((hist[hist.length - 1].ts - hist[0].ts) / 60000))
+      : 0;
+    const uptimeMin = Math.round(Number(state.diagnostics?.uptimeSec || 0) / 60);
+    const obsMinutes = state.analytics?.metrics?.observationMinutes ?? Math.max(histSpanMin, uptimeMin);
+    const hasSufficientSample = state.analytics?.metrics?.hasSufficientSample ?? (obsMinutes >= 60 || kwh >= 0.5);
 
     const kpiKwhEl = document.getElementById('kpiKwh');
     const kpiCostEl = document.getElementById('kpiCost');
@@ -857,9 +866,15 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       kpiTariffEl.innerHTML = `التعريفة <bdi dir="ltr" class="num">${tariff.toFixed(2)}</bdi> ج.م لكل <bdi dir="ltr" class="num">kWh</bdi>`;
     }
     if (projEl) {
-      projEl.innerHTML = showEnergy
-        ? `التوقع الشهري <bdi dir="ltr" class="num">${Number(projEgp || 0).toFixed(1)}</bdi> ج.م`
-        : 'التوقع الشهري <bdi dir="ltr" class="num">--</bdi>';
+      if (!showEnergy) {
+        projEl.innerHTML = 'التوقع الشهري <bdi dir="ltr" class="num">--</bdi>';
+      } else if (hasSufficientSample) {
+        projEl.innerHTML = `التوقع الشهري <bdi dir="ltr" class="num">${Number(projEgp || 0).toFixed(1)}</bdi> ج.م`;
+      } else if (Number(projEgp || 0) > 0) {
+        projEl.innerHTML = `لو استمر هذا الحمل <bdi dir="ltr" class="num">${Number(projEgp).toFixed(1)}</bdi> ج.م/شهر`;
+      } else {
+        projEl.textContent = 'التوقع الشهري: بعد ساعة تشغيل';
+      }
     }
 
     // 6. Master ON / OFF & Quick Outlets Strip
