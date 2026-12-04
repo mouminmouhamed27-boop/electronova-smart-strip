@@ -35,7 +35,21 @@ registerProcessor('pcm-capture-processor', PcmCaptureProcessor);
 function downsampleFloat32ToInt16Base64(float32, inputRate, targetRate = 16000) {
   if (!float32 || !float32.length) return '';
   let samples = float32;
-  if (inputRate && inputRate !== targetRate) {
+  if (inputRate && inputRate > targetRate) {
+    // Box-average anti-aliasing filter when downsampling (e.g. 48kHz -> 16kHz)
+    const ratio = inputRate / targetRate;
+    const outLen = Math.max(1, Math.floor(float32.length / ratio));
+    samples = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(float32.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+      let sum = 0;
+      for (let j = start; j < end; j++) {
+        sum += float32[j];
+      }
+      samples[i] = sum / (end - start);
+    }
+  } else if (inputRate && inputRate !== targetRate) {
     const ratio = inputRate / targetRate;
     const outLen = Math.max(1, Math.floor(float32.length / ratio));
     samples = new Float32Array(outLen);
@@ -108,8 +122,29 @@ export function createLiveVoiceClient({
   let setupReady = false;
   const activeSources = new Set();
 
+  let resumePromise = null;
+  const pendingChunks = [];
+
+  function ensureOutputCtxRunning() {
+    if (!outputCtx) return Promise.resolve(false);
+    if (outputCtx.state === 'running') return Promise.resolve(true);
+    if (!resumePromise) {
+      resumePromise = outputCtx.resume()
+        .then(() => outputCtx?.state === 'running')
+        .catch((err) => {
+          console.warn('[Gemini Live] outputCtx.resume() failed:', err?.message || err);
+          return false;
+        })
+        .finally(() => {
+          resumePromise = null;
+        });
+    }
+    return resumePromise;
+  }
+
   function flushPlayback() {
     clearTimeout(speakEndTimer);
+    pendingChunks.length = 0;
     for (const src of activeSources) {
       try { src.stop(); } catch (_) {}
     }
@@ -120,7 +155,19 @@ export function createLiveVoiceClient({
   function schedulePcm24kChunk(base64Data) {
     if (closed || !outputCtx) return;
     if (outputCtx.state === 'suspended') {
-      outputCtx.resume().catch(() => {});
+      pendingChunks.push(base64Data);
+      ensureOutputCtxRunning().then((ok) => {
+        if (closed) return;
+        if (!ok) {
+          pendingChunks.length = 0;
+          console.warn('[Gemini Live] Audio playback skipped: outputCtx remains suspended.');
+          return;
+        }
+        while (pendingChunks.length && !closed) {
+          schedulePcm24kChunk(pendingChunks.shift());
+        }
+      });
+      return;
     }
     const samples = base64Pcm24kToFloat32(base64Data);
     if (!samples.length) return;
@@ -277,7 +324,7 @@ export function createLiveVoiceClient({
       }
     }
     if (outputCtx.state === 'suspended') {
-      outputCtx.resume().catch(() => {});
+      await ensureOutputCtxRunning();
     }
     outputGain = outputCtx.createGain();
     outputGain.gain.value = mutedOutput ? 0 : 1;

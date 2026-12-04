@@ -9,7 +9,7 @@ import { evaluateCommandSafety, isDeviceReady, isContinuousWarning } from './saf
 import { parseCommand } from '../voice/parser.js';
 import { createVoiceEngine, isSpeechSupported } from '../voice/engine.js';
 import { createVoiceRouter } from '../voice/router.js';
-import { playSpokenReply, stopSpeaking, isSpeaking } from '../voice/speechOut.js';
+import { playSpokenReply, stopSpeaking, isSpeaking, unlockAudioPlayback } from '../voice/speechOut.js';
 import { createLiveVoiceClient } from '../voice/liveClient.js';
 import { loadConfig, saveConfig, resetConfig } from '../config.js';
 import { STRINGS } from '../strings.js';
@@ -952,6 +952,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       } catch (_) {}
     }
 
+    if (!audioBase64 && bar.voiceReplyEnabled && !config.browserTtsFallback) {
+      console.warn('[Voice TTS] Missing audioBase64 for reply with browserTtsFallback=false:', text);
+    }
+
     playSpokenReply({
       audioBase64,
       mimeType,
@@ -1280,6 +1284,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
     if (canTryGeminiLive) {
       stopSpeaking();
+      unlockAudioPlayback();
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       let preUnlockedCtx = null;
       if (AudioCtx) {
@@ -1310,6 +1315,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         });
       } else {
         stopSpeaking();
+        unlockAudioPlayback();
         wantListening = true;
         eng?.start();
       }
@@ -1321,6 +1327,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       onToast?.(msg, 'warn');
       patchAssistantBar({ statusText: '🎙️ اضغط للتسجيل الصوتي (المتصفح لا يدعم الاستماع المباشر)', statusMode: 'working' });
     }
+    unlockAudioPlayback();
     toggleAudioClipRecording();
   }
 

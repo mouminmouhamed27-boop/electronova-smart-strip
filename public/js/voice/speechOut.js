@@ -6,6 +6,33 @@ let currentAudio = null;
 let currentAudioUrl = null;
 let activeFinishHandler = null;
 let isPlayingAudio = false;
+let unlockedAudio = null;
+
+// 1-sample silent WAV to synchronously unlock HTML5 Audio autoplay inside a user gesture
+const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+export function unlockAudioPlayback() {
+  try {
+    if (typeof Audio === 'undefined') return;
+    if (!unlockedAudio) {
+      unlockedAudio = new Audio();
+      unlockedAudio.preload = 'auto';
+    }
+    if (!isPlayingAudio) {
+      unlockedAudio.src = SILENT_WAV_URI;
+      unlockedAudio.volume = 0;
+      const p = unlockedAudio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (!isPlayingAudio && unlockedAudio) {
+            unlockedAudio.pause();
+            unlockedAudio.volume = 1;
+          }
+        }).catch(() => {});
+      }
+    }
+  } catch (_) {}
+}
 
 export function isSpeaking() {
   return isPlayingAudio || Boolean(
@@ -109,7 +136,10 @@ export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', a
       isPlayingAudio = true;
       const blob = base64ToBlob(audioBase64, mimeType || 'audio/wav');
       const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
+      const audio = unlockedAudio || new Audio();
+      audio.pause();
+      audio.volume = 1;
+      audio.src = url;
       currentAudio = audio;
       currentAudioUrl = url;
 
@@ -129,7 +159,8 @@ export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', a
       activeFinishHandler = finish;
 
       audio.onended = finish;
-      audio.onerror = () => {
+      audio.onerror = (ev) => {
+        console.warn('[Voice TTS] Audio element playback error:', ev?.message || audio.error?.message || 'unknown');
         finish();
         if (allowBrowserTts && text) speakViaBrowserTts(text, lang, { onStart, onEnd });
       };
@@ -137,19 +168,24 @@ export function playSpokenReply({ audioBase64, mimeType, text, lang = 'ar-EG', a
       onStart?.();
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
+        playPromise.catch((err) => {
+          console.warn('[Voice TTS] audio.play() blocked or failed:', err?.message || err);
           finish();
           if (allowBrowserTts && text) speakViaBrowserTts(text, lang, { onStart, onEnd });
         });
       }
       return true;
-    } catch (_) {
+    } catch (err) {
+      console.warn('[Voice TTS] Failed to decode/play WAV reply:', err?.message || err);
       stopSpeaking();
     }
   }
 
   if (allowBrowserTts && text) {
     return speakViaBrowserTts(text, lang, { onStart, onEnd });
+  }
+  if (text && !audioBase64) {
+    console.warn('[Voice TTS] No audioBase64 returned and browserTtsFallback is disabled; reply skipped silently.');
   }
   onEnd?.();
   return false;
