@@ -634,7 +634,7 @@ class VoiceService {
 
     const storeTtsCache = (audio) => {
       if (audio?.data && cache) {
-        if (cache.size >= 60) {
+        if (cache.size >= 50) {
           const oldestKey = cache.keys().next().value;
           if (oldestKey !== undefined) cache.delete(oldestKey);
         }

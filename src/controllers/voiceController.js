@@ -330,6 +330,16 @@ exports.executeLiveAction = (req, res) => {
 
     return res.status(400).json({ ok: false, error: `Unknown tool: ${name}` });
   } catch (err) {
+    const isOffline = err?.status === 503 || /offline|غير متصل/i.test(err?.message || '');
+    if (isOffline) {
+      return res.status(200).json({
+        ok: false,
+        deviceOffline: true,
+        message: isAr ? 'المشترك غير متصل حالياً' : 'Power strip is currently offline',
+        error: formatSafetyErrorSpeech(err, isAr),
+        deviceState: storage.getDeviceState()
+      });
+    }
     return res.status(err.status || 403).json({
       ok: false,
       error: formatSafetyErrorSpeech(err, isAr),

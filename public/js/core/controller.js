@@ -938,6 +938,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     return null;
   }
 
+  let tts429ToastShown = false;
+
   function speakReply(text, { audioBase64 = null, mimeType = null, ttsError = null, aiError = null } = {}) {
     const bar = store.getState().assistantBar;
     if (!bar.voiceReplyEnabled || !text) return;
@@ -952,10 +954,15 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       } catch (_) {}
     }
 
+    const isRateLimited = /429|rate_limit/i.test(String(ttsError || ''));
     if (aiError) {
       console.warn('[Voice AI] Backend aiError:', aiError);
     }
-    if (!audioBase64 && bar.voiceReplyEnabled && !config.browserTtsFallback) {
+    if (!audioBase64 && isRateLimited && !tts429ToastShown) {
+      tts429ToastShown = true;
+      onToast?.('انتهت كوتا صوت Gemini اليومية — تم التحويل لصوت المتصفح مؤقتاً', 'warn');
+    }
+    if (!audioBase64 && bar.voiceReplyEnabled && !config.browserTtsFallback && !isRateLimited) {
       console.warn('[Voice TTS] Missing audioBase64 for reply with browserTtsFallback=false:', text, ttsError ? `| ttsError: ${ttsError}` : '');
     }
 
@@ -964,7 +971,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       mimeType,
       text,
       lang: bar.lang || 'ar-EG',
-      allowBrowserTts: Boolean(config.browserTtsFallback),
+      allowBrowserTts: Boolean(config.browserTtsFallback) || isRateLimited,
       onStart() {
         patchAssistantBar({ speaking: true, statusMode: 'working' });
       },
