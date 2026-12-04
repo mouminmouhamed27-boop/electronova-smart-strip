@@ -567,9 +567,17 @@ class VoiceService {
   async synthesizeSpeech(text, { language = 'ar' } = {}) {
     const cleanText = String(text || '').trim();
     const client = this._getClient();
-    if (!cleanText || !client || Date.now() < this.geminiCooldownUntil) {
+    if (!cleanText) return null;
+    if (!client) {
+      this.lastTtsError = 'no_api_key: GEMINI_API_KEY missing';
       return null;
     }
+    if (Date.now() < this.geminiCooldownUntil) {
+      this.lastTtsError = `circuit_cooldown: ${this.lastGeminiError || 'Gemini in cooldown'}`;
+      console.error(`❌ [Gemini TTS] Skipped (circuit_cooldown): ${this.lastTtsError}`);
+      return null;
+    }
+    this.lastTtsError = null;
 
     const timeoutMs = config.gemini?.ttsTimeoutMs || 9000;
     const hasArabicScript = /[\u0600-\u06FF]/.test(cleanText);
@@ -651,11 +659,13 @@ class VoiceService {
           return storeTtsCache(await tryTtsVoice(selectedVoice, fallbackTtsModel));
         } catch (fallbackErr) {
           const fbInfo = this._classifyGeminiError(fallbackErr);
-          console.warn(`⚠️ [Gemini TTS] Fallback (${fbInfo.reason}): ${fbInfo.message}`);
+          this.lastTtsError = `[${fallbackTtsModel}] status=${fbInfo.status || 'none'} (${fbInfo.reason}): ${fbInfo.message}`;
+          console.error(`❌ [Gemini TTS] Failed ${this.lastTtsError}`);
           return null;
         }
       }
-      console.warn(`⚠️ [Gemini TTS] Fallback (${info.reason}): ${info.message}`);
+      this.lastTtsError = `[${primaryTtsModel}] status=${info.status || 'none'} (${info.reason}): ${info.message}`;
+      console.error(`❌ [Gemini TTS] Failed ${this.lastTtsError}`);
       return null;
     }
   }
@@ -702,16 +712,28 @@ class VoiceService {
       ? this.parseCommand(cleanTranscript)
       : { matched: false, actions: [], message: 'No transcript provided.' };
 
-    const buildFallback = (reason, extra = {}) => {
+    const buildFallback = async (reason, extra = {}) => {
       this.lastFallbackReason = reason;
+      let fallbackAudio = null;
+      if (speak && fast.matched && reason !== 'no_api_key' && reason !== 'circuit_cooldown') {
+        const dev = storage.getDeviceState();
+        const willBlock = this._willHardwareBlockActions(fast.actions, dev);
+        const isAr = language === 'ar' || (language !== 'en' && /[\u0600-\u06FF]/.test(cleanTranscript || fast.feedbackAr || ''));
+        const spokenReply = isAr ? fast.feedbackAr : fast.feedbackEn;
+        if (!willBlock && spokenReply) {
+          fallbackAudio = await this.synthesizeSpeech(spokenReply, { language: isAr ? 'ar' : 'en' });
+        }
+      }
       return {
         ...fast,
         aiPowered: false,
         fallbackUsed: true,
         fallbackReason: reason,
+        aiError: this.lastGeminiError || null,
+        ttsError: this.lastTtsError || null,
         interactionId: null,
-        replyAudioBase64: null,
-        replyAudioMimeType: null,
+        replyAudioBase64: fallbackAudio?.data || null,
+        replyAudioMimeType: fallbackAudio?.mimeType || null,
         ...extra
       };
     };
@@ -742,7 +764,8 @@ class VoiceService {
         fallbackUsed: false,
         interactionId: previousInteractionId || null,
         replyAudioBase64: audioReply?.data || null,
-        replyAudioMimeType: audioReply?.mimeType || null
+        replyAudioMimeType: audioReply?.mimeType || null,
+        ttsError: this.lastTtsError || null
       };
     }
 
@@ -874,12 +897,14 @@ class VoiceService {
         feedbackAr,
         feedbackEn,
         replyAudioBase64: audioReply?.data || null,
-        replyAudioMimeType: audioReply?.mimeType || null
+        replyAudioMimeType: audioReply?.mimeType || null,
+        ttsError: this.lastTtsError || null,
+        aiError: null
       };
     } catch (err) {
       const info = this._classifyGeminiError(err);
-      this.lastGeminiError = info.message;
-      console.warn(`⚠️ [Gemini Voice] Fallback (${info.reason}): ${info.message}`);
+      this.lastGeminiError = `[${config.gemini?.model || 'gemini'}] status=${info.status || 'none'} (${info.reason}): ${info.message}`;
+      console.error(`❌ [Gemini Voice] Fallback ${this.lastGeminiError}`);
       if (info.openCircuit) {
         this.geminiCooldownUntil = Date.now() + (config.gemini?.cooldownMs || 15000);
       }

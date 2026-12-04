@@ -938,7 +938,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     return null;
   }
 
-  function speakReply(text, { audioBase64 = null, mimeType = null } = {}) {
+  function speakReply(text, { audioBase64 = null, mimeType = null, ttsError = null, aiError = null } = {}) {
     const bar = store.getState().assistantBar;
     if (!bar.voiceReplyEnabled || !text) return;
 
@@ -952,8 +952,11 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       } catch (_) {}
     }
 
+    if (aiError) {
+      console.warn('[Voice AI] Backend aiError:', aiError);
+    }
     if (!audioBase64 && bar.voiceReplyEnabled && !config.browserTtsFallback) {
-      console.warn('[Voice TTS] Missing audioBase64 for reply with browserTtsFallback=false:', text);
+      console.warn('[Voice TTS] Missing audioBase64 for reply with browserTtsFallback=false:', text, ttsError ? `| ttsError: ${ttsError}` : '');
     }
 
     playSpokenReply({
@@ -1432,7 +1435,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
         speakReply(reply, {
           audioBase64: res.replyAudioBase64,
-          mimeType: res.replyAudioMimeType
+          mimeType: res.replyAudioMimeType,
+          ttsError: res.ttsError || null,
+          aiError: res.aiError || null
         });
         return true;
       } catch (err) {
@@ -1448,7 +1453,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         });
         speakReply(cleanReply, {
           audioBase64: err.data?.replyAudioBase64 || null,
-          mimeType: err.data?.replyAudioMimeType || null
+          mimeType: err.data?.replyAudioMimeType || null,
+          ttsError: err.data?.ttsError || null,
+          aiError: err.data?.aiError || null
         });
         return false;
       }

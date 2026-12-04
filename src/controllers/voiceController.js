@@ -110,6 +110,8 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
         feedbackSpeech: noMatchMsg,
         replyAudioBase64: noMatchAudio?.data || null,
         replyAudioMimeType: noMatchAudio?.mimeType || null,
+        ttsError: voiceService.lastTtsError || null,
+        aiError: parsed.aiError || voiceService.lastGeminiError || null,
         spoken: resolvedSpoken
       });
     }
@@ -137,6 +139,8 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
         feedbackSpeech: feedback,
         replyAudioBase64: parsed.replyAudioBase64 || null,
         replyAudioMimeType: parsed.replyAudioMimeType || null,
+        ttsError: parsed.ttsError || voiceService.lastTtsError || null,
+        aiError: parsed.aiError || null,
         command: { type: 'status', actions: [] },
         deviceState: storage.getDeviceState()
       });
@@ -183,6 +187,8 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
         feedbackSpeech: friendlySpeech,
         replyAudioBase64: errorAudio?.data || null,
         replyAudioMimeType: errorAudio?.mimeType || null,
+        ttsError: voiceService.lastTtsError || null,
+        aiError: parsed.aiError || null,
         parsed
       });
     }
@@ -204,6 +210,8 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
       feedbackSpeech: feedback,
       replyAudioBase64: parsed.replyAudioBase64 || null,
       replyAudioMimeType: parsed.replyAudioMimeType || null,
+      ttsError: parsed.ttsError || voiceService.lastTtsError || null,
+      aiError: parsed.aiError || null,
       command: {
         type: parsed.type,
         id: parsed.id || 'all',
@@ -235,7 +243,8 @@ exports.synthesizeSpeech = async (req, res, next) => {
         success: true,
         fallbackToBrowserTts: true,
         audioBase64: null,
-        mimeType: null
+        mimeType: null,
+        ttsError: voiceService.lastTtsError || null
       });
     }
     return res.json({
