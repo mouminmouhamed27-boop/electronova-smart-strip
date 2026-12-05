@@ -1,4 +1,4 @@
-/* ElectroNova Reset & Smart-Energy Midnight Glass Shell (Mobile-First + RTL Logical) */
+/* ElectroNova Reset & WCAG Quiet Instrument Shell (Mobile-First + RTL Logical) */
 *,
 *::before,
 *::after {
@@ -18,6 +18,12 @@ html {
 .no-theme-anim,
 .no-theme-anim * {
   transition: none !important;
+  animation: none !important;
+}
+
+.fa-beat,
+.fa-pulse,
+.fa-bounce {
   animation: none !important;
 }
 
@@ -336,13 +342,13 @@ summary:focus-visible {
   grid-column: 1 / -1;
   grid-row: 1;
   align-self: stretch;
-  min-height: 60px;
+  min-height: 56px;
   background: var(--surface-strong);
   backdrop-filter: var(--glass-blur-strong);
   -webkit-backdrop-filter: var(--glass-blur-strong);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-card);
   pointer-events: none;
   z-index: 0;
 }
@@ -389,12 +395,11 @@ summary:focus-visible {
 }
 
 .brand-sub {
-  display: none;
-  font-size: 0.72rem;
-  color: var(--mute);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: none !important;
+}
+
+.topbar .fa-gear {
+  display: none !important;
 }
 
 .topbar-status {
@@ -427,14 +432,14 @@ summary:focus-visible {
     justify-content: space-between;
     gap: 12px;
     flex-wrap: nowrap;
-    min-height: 60px;
-    padding: 8px 14px;
+    min-height: 56px;
+    padding: 6px 14px;
     background: var(--surface-strong);
     backdrop-filter: var(--glass-blur-strong);
     -webkit-backdrop-filter: var(--glass-blur-strong);
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    box-shadow: var(--shadow-float);
+    box-shadow: var(--shadow-card);
   }
 
   .topbar-inner::before {
@@ -459,19 +464,15 @@ summary:focus-visible {
   }
 
   .page-title {
-    font-size: clamp(1rem, 1.8vw, 1.24rem);
-  }
-
-  .brand-sub {
-    display: block;
+    font-size: clamp(1rem, 1.6vw, 1.18rem);
   }
 
   .topbar-status {
     justify-self: auto;
     margin-block: 0;
     margin-inline-end: 0;
-    gap: 8px;
-    flex-wrap: wrap;
+    gap: 6px;
+    flex-wrap: nowrap;
     flex-shrink: 0;
   }
 }
