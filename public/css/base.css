@@ -292,13 +292,6 @@ summary:focus-visible {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(var(--nav-mobile-h) + 64px + env(safe-area-inset-bottom));
-}
-
-@media (min-width: 960px) {
-  .app-stage {
-    padding-bottom: 120px;
-  }
 }
 
 /* ── Floating Pill Header ── */
@@ -316,7 +309,7 @@ summary:focus-visible {
   position: sticky;
   top: 0;
   z-index: 40;
-  padding: 10px 10px 6px;
+  padding: 10px 10px 4px;
   max-width: 1420px;
   width: 100%;
   margin-inline: auto;
@@ -329,37 +322,42 @@ summary:focus-visible {
 }
 
 .topbar-inner {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: nowrap;
+  row-gap: 10px;
+  column-gap: 8px;
+}
+
+.topbar-inner::before {
+  content: '';
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: stretch;
   min-height: 60px;
-  padding: 6px 8px;
   background: var(--surface-strong);
   backdrop-filter: var(--glass-blur-strong);
   -webkit-backdrop-filter: var(--glass-blur-strong);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-float);
-}
-
-@media (min-width: 960px) {
-  .topbar-inner {
-    padding: 8px 14px;
-    gap: 12px;
-  }
+  pointer-events: none;
+  z-index: 0;
 }
 
 .brand-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1 1 auto;
+  display: contents;
 }
 
 .mobile-brand-icon {
+  grid-column: 1;
+  grid-row: 1;
+  position: relative;
+  z-index: 1;
+  margin-block: 6px;
+  margin-inline-start: 8px;
   width: 38px;
   height: 38px;
   border-radius: var(--radius-pill);
@@ -372,17 +370,19 @@ summary:focus-visible {
   flex-shrink: 0;
 }
 
-@media (min-width: 960px) {
-  .mobile-brand-icon {
-    display: none;
-  }
+.brand-heading > div:not(.mobile-brand-icon) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  padding: 2px 6px 0;
 }
 
 .page-title {
-  font-size: clamp(0.94rem, 3.6vw, 1.24rem);
+  font-size: 1.28rem;
   font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -397,18 +397,21 @@ summary:focus-visible {
   text-overflow: ellipsis;
 }
 
-@media (min-width: 960px) {
-  .brand-sub {
-    display: block;
-  }
-}
-
 .topbar-status {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  z-index: 1;
+  justify-self: end;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   flex-wrap: nowrap;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 6px;
+  margin-inline-end: 8px;
 }
 
 @media (min-width: 400px) {
@@ -418,9 +421,58 @@ summary:focus-visible {
 }
 
 @media (min-width: 960px) {
+  .topbar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: nowrap;
+    min-height: 60px;
+    padding: 8px 14px;
+    background: var(--surface-strong);
+    backdrop-filter: var(--glass-blur-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-float);
+  }
+
+  .topbar-inner::before {
+    display: none;
+  }
+
+  .brand-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .mobile-brand-icon {
+    display: none;
+  }
+
+  .brand-heading > div:not(.mobile-brand-icon) {
+    padding: 0;
+    min-width: 0;
+  }
+
+  .page-title {
+    font-size: clamp(1rem, 1.8vw, 1.24rem);
+  }
+
+  .brand-sub {
+    display: block;
+  }
+
   .topbar-status {
+    justify-self: auto;
+    margin-block: 0;
+    margin-inline-end: 0;
     gap: 8px;
     flex-wrap: wrap;
+    flex-shrink: 0;
   }
 }
 
@@ -431,7 +483,7 @@ summary:focus-visible {
   width: 100%;
   max-width: 1420px;
   margin-inline: auto;
-  padding: 10px 12px 18px;
+  padding: 10px 12px calc(126px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -439,13 +491,14 @@ summary:focus-visible {
 
 @media (min-width: 480px) {
   .main-content {
-    padding: 12px 16px 20px;
+    padding: 12px 16px calc(130px + env(safe-area-inset-bottom));
   }
 }
 
 @media (min-width: 960px) {
   .main-content {
-    padding: 12px 28px 24px;
+    padding: 12px 28px 120px;
+    padding-inline-end: 92px;
     gap: 20px;
   }
 }
@@ -490,7 +543,7 @@ summary:focus-visible {
 
 @media (min-width: 960px) {
   .home-col-secondary {
-    padding-bottom: 84px;
+    padding-bottom: 32px;
   }
 }
 
