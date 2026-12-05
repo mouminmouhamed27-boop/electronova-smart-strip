@@ -12,7 +12,7 @@ import { createVoiceRouter } from '../voice/router.js';
 import { playSpokenReply, stopSpeaking, isSpeaking, unlockAudioPlayback } from '../voice/speechOut.js';
 import { createLiveVoiceClient } from '../voice/liveClient.js';
 import { loadConfig, saveConfig, resetConfig } from '../config.js';
-import { STRINGS } from '../strings.js';
+import { STRINGS, SETTINGS_STRINGS } from '../strings.js';
 import { playSafetyAlertBeep } from '../voice/beep.js';
 
 function cairoTimeNow() {
@@ -50,6 +50,40 @@ const SOURCE_LABELS = {
 };
 
 const ACK_TRIP_KEY = 'electronova_acked_trip_id';
+const UI_PREFS_KEY = 'electronova_ui_prefs';
+const DEFAULT_UI_PREFS = {
+  homeName: SETTINGS_STRINGS.defaultHomeName,
+  homeDesc: SETTINGS_STRINGS.defaultHomeDesc,
+  confirmMasterOff: true,
+  confirmSingleOff: false,
+  autoReconnect: true
+};
+
+function loadUiPrefs() {
+  try {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_UI_PREFS };
+    const raw = localStorage.getItem(UI_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_UI_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      homeName: String(parsed?.homeName || DEFAULT_UI_PREFS.homeName).trim().slice(0, 48) || DEFAULT_UI_PREFS.homeName,
+      homeDesc: String(parsed?.homeDesc || DEFAULT_UI_PREFS.homeDesc).trim().slice(0, 80) || DEFAULT_UI_PREFS.homeDesc,
+      confirmMasterOff: parsed?.confirmMasterOff !== false,
+      confirmSingleOff: Boolean(parsed?.confirmSingleOff),
+      autoReconnect: parsed?.autoReconnect !== false
+    };
+  } catch (_) {
+    return { ...DEFAULT_UI_PREFS };
+  }
+}
+
+function saveUiPrefs(prefs) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
+    }
+  } catch (_) {}
+}
 
 function getLocalAckTripId() {
   try {
@@ -74,6 +108,9 @@ function isTripAcked(trip) {
 
 export function createController({ createTransport, onToast, onShake, onAuthRequired }) {
   let config = loadConfig();
+  let uiPrefs = loadUiPrefs();
+  let confirmHandler = null;
+  let lastAutoReconnectMs = 0;
   let transport = null;
   let watchdogTimer = null;
   let clockTimer = null;
@@ -585,7 +622,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     return { ok: true };
   }
 
-  async function setOutlet(id, targetState, { shakeTarget = null } = {}) {
+  async function setOutlet(id, targetState, { shakeTarget = null, skipConfirm = false } = {}) {
     const st = store.getState();
     if (!isDeviceReady(st)) {
       onShake?.(shakeTarget || `outlet-${id}`);
@@ -599,6 +636,18 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       onShake?.(shakeTarget || `outlet-${id}`);
       addLog(`محظور بأمان (مخرج ${id}): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
       return { ok: false, blocked: true, offline: safetyCheck.offline, reason: safetyCheck.reason };
+    }
+
+    const curOutlet = st.outlets.find((o) => o.id === id);
+    if (!targetState && !skipConfirm && curOutlet?.state && uiPrefs.confirmSingleOff && typeof confirmHandler === 'function') {
+      const outletLabel = curOutlet.name || `مخرج ${id}`;
+      confirmHandler({
+        heading: `تأكيد إيقاف ${outletLabel}`,
+        message: `هل أنت متأكد من فصل الكهرباء عن ${outletLabel} الآن؟`,
+        confirmText: 'نعم، أوقف المخرج',
+        onConfirm: () => setOutlet(id, false, { shakeTarget, skipConfirm: true })
+      });
+      return { ok: false, pendingConfirm: true };
     }
 
     const prevStates = new Map(st.outlets.map((o) => [o.id, o.state]));
@@ -1182,7 +1231,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         for (const act of actions) {
           const r = act.type === 'all'
             ? await setAll(act.state)
-            : await setOutlet(act.id, act.state);
+            : await setOutlet(act.id, act.state, { skipConfirm: true });
           if (r.ok) okCount++;
           else {
             blockedOffline = blockedOffline || Boolean(r.offline);
@@ -1685,7 +1734,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     let okCount = 0;
     let lastErr = '';
     for (const act of parsed.actions) {
-      const r = act.type === 'all' ? await setAll(act.state) : await setOutlet(act.id, act.state);
+      const r = act.type === 'all' ? await setAll(act.state) : await setOutlet(act.id, act.state, { skipConfirm: true });
       if (r.ok) okCount++;
       else lastErr = r.reason || r.error || (detectedLang === 'en' ? 'Could not execute' : 'تعذر التنفيذ');
     }
@@ -1867,7 +1916,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         okCount++;
         continue;
       }
-      const res = await setOutlet(id, Boolean(targetState));
+      const res = await setOutlet(id, Boolean(targetState), { skipConfirm: true });
       if (res.ok) okCount++;
     }
     if (okCount > 0) {
@@ -1927,6 +1976,42 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     saveConfig(config);
   }
 
+  function updateUiPrefs(partial) {
+    uiPrefs = {
+      ...uiPrefs,
+      ...partial
+    };
+    uiPrefs.homeName = String(uiPrefs.homeName || DEFAULT_UI_PREFS.homeName).trim().slice(0, 48) || DEFAULT_UI_PREFS.homeName;
+    uiPrefs.homeDesc = String(uiPrefs.homeDesc || DEFAULT_UI_PREFS.homeDesc).trim().slice(0, 80) || DEFAULT_UI_PREFS.homeDesc;
+    uiPrefs.confirmMasterOff = uiPrefs.confirmMasterOff !== false;
+    uiPrefs.confirmSingleOff = Boolean(uiPrefs.confirmSingleOff);
+    uiPrefs.autoReconnect = uiPrefs.autoReconnect !== false;
+    saveUiPrefs(uiPrefs);
+    return { ...uiPrefs };
+  }
+
+  function setConfirmHandler(fn) {
+    confirmHandler = typeof fn === 'function' ? fn : null;
+  }
+
+  async function checkCloudConnection() {
+    if (transport?.isBackend && typeof transport.fetchLive === 'function') {
+      try {
+        const live = await transport.fetchLive();
+        if (live?.device) handleTelemetryPayload(live.device, true);
+      } catch (_) {}
+    } else {
+      await requestSync({ silent: true });
+    }
+    const st = store.getState();
+    return {
+      isOnline: Boolean(st.isOnline),
+      cloudStatus: st.cloudStatus,
+      deviceId: st.deviceId,
+      connectionMode: st.connectionMode
+    };
+  }
+
   function start() {
     applyTheme(config.theme);
     const initLang = config.voiceLang || 'ar-EG';
@@ -1950,6 +2035,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         store.patch({ isOnline: false, connectionMode: 'offline' });
         addLog('انتهى نبض الـ ESP32 (> 20 ثانية)', { level: 'info', category: 'info', source: 'heartbeat_watchdog' });
       }
+      if (uiPrefs.autoReconnect && st.cloudStatus === 'disconnected' && Date.now() - lastAutoReconnectMs > 12000) {
+        lastAutoReconnectMs = Date.now();
+        connectTransport();
+      }
     }, 2000);
 
     clearInterval(clockTimer);
@@ -1961,8 +2050,13 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }, 1000);
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && transport?.isConnected()) {
-        requestSync({ silent: true });
+      if (document.visibilityState === 'visible') {
+        if (transport?.isConnected()) {
+          requestSync({ silent: true });
+        } else if (uiPrefs.autoReconnect && Date.now() - lastAutoReconnectMs > 5000) {
+          lastAutoReconnectMs = Date.now();
+          connectTransport();
+        }
       }
     });
   }
@@ -1971,6 +2065,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     start,
     ensureAuth: ensureAuthIfBackend,
     getConfig: () => config,
+    getUiPrefs: () => ({ ...uiPrefs }),
+    updateUiPrefs,
+    setConfirmHandler,
+    checkCloudConnection,
     applyTheme,
     toggleTheme,
     reconnect: connectTransport,

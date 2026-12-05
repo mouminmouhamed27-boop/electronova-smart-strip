@@ -46,9 +46,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261205j">
-  <link rel="stylesheet" href="/css/base.css?v=20261205j">
-  <link rel="stylesheet" href="/css/components.css?v=20261205j">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261205k">
+  <link rel="stylesheet" href="/css/base.css?v=20261205k">
+  <link rel="stylesheet" href="/css/components.css?v=20261205k">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -604,8 +604,43 @@
 
           <!-- Tab 1: Account & Device -->
           <div id="settingsTab-account" class="settings-grid settings-tab-panel">
-            <section class="card" style="display:flex;flex-direction:column;gap:14px">
-              <h3 class="section-title"><i class="fa-solid fa-palette" style="color:var(--accent)"></i><span>المظهر والحساب</span></h3>
+            <!-- Card 1: Home Profile & Account -->
+            <section class="card" id="homeProfileCard" style="display:flex;flex-direction:column;gap:14px">
+              <div class="section-header">
+                <h3 class="section-title"><i class="fa-solid fa-house-signal" style="color:var(--accent)"></i><span>الحساب والمنزل</span></h3>
+                <button id="btnEditHomeProfile" class="btn btn-ghost btn-sm" type="button">
+                  <i class="fa-solid fa-pen"></i><span>تعديل</span>
+                </button>
+              </div>
+
+              <div class="home-profile-box">
+                <div class="home-profile-head">
+                  <div class="home-profile-icon" aria-hidden="true"><i class="fa-solid fa-house-laptop"></i></div>
+                  <div class="home-profile-meta">
+                    <div id="homeNameDisplay" class="home-profile-name">منزلي الذكي</div>
+                    <div id="homeDescDisplay" class="home-profile-desc">مشترك المعمل الذكي • 4 مقابس</div>
+                  </div>
+                </div>
+                <div class="home-sync-row">
+                  <span class="home-sync-lbl"><i class="fa-regular fa-clock"></i> آخر مزامنة:</span>
+                  <span id="homeLastSyncText" class="home-sync-val num">بانتظار المزامنة</span>
+                </div>
+              </div>
+
+              <form id="homeProfileEditForm" class="home-edit-form hidden">
+                <div class="field">
+                  <label class="field-label" for="inputHomeName">اسم المنزل</label>
+                  <input id="inputHomeName" class="input" type="text" maxlength="48" placeholder="منزلي الذكي" required>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="inputHomeDesc">وصف / موقع المشترك</label>
+                  <input id="inputHomeDesc" class="input" type="text" maxlength="80" placeholder="مشترك المعمل الذكي • 4 مقابس" required>
+                </div>
+                <div class="modal-actions">
+                  <button id="btnCancelHomeProfile" class="btn btn-ghost btn-sm" type="button">إلغاء</button>
+                  <button id="btnSaveHomeProfile" class="btn btn-primary btn-sm" type="submit">حفظ البيانات</button>
+                </div>
+              </form>
 
               <div class="section-header" style="padding:10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--hairline)">
                 <div>
@@ -627,11 +662,61 @@
               </div>
             </section>
 
-            <section class="card" style="display:flex;flex-direction:column;gap:14px">
-              <h3 class="section-title"><i class="fa-solid fa-microchip" style="color:var(--accent)"></i><span>الجهاز والإشعارات الخارجية</span></h3>
+            <!-- Card 2: Device Status & 4-Step ESP32 Provisioning Wizard -->
+            <section class="card" id="deviceStatusWizardCard" style="display:flex;flex-direction:column;gap:14px">
+              <div class="section-header">
+                <h3 class="section-title"><i class="fa-solid fa-microchip" style="color:var(--accent)"></i><span>حالة المشترك وطريقة التشغيل</span></h3>
+                <span id="wizSummaryPill" class="badge badge-p2">بانتظار الإعداد</span>
+              </div>
+
+              <div class="cloud-path-box">
+                <svg id="cloudPathDiagram" class="cloud-path-svg" viewBox="0 0 320 68" fill="none" role="img" aria-label="مسار الاتصال من المتصفح إلى سحابة ElectroNova والمشترك">
+                  <!-- Browser node (Right in RTL) -->
+                  <g id="pathNodeBrowser" class="path-node is-ok">
+                    <rect x="250" y="12" width="50" height="38" rx="11" class="pn-box"/>
+                    <rect x="263" y="21" width="24" height="17" rx="3" class="pn-stroke" stroke-width="1.8"/>
+                    <line x1="268" y1="42" x2="282" y2="42" class="pn-stroke" stroke-width="1.8" stroke-linecap="round"/>
+                  </g>
+                  <!-- Link 1: Browser <-> Cloud -->
+                  <line id="pathLineCloud" x1="246" y1="31" x2="189" y2="31" class="path-line is-ok" stroke-width="2.4" stroke-dasharray="5 5"/>
+                  <!-- Cloud node (Center) -->
+                  <g id="pathNodeCloud" class="path-node is-ok">
+                    <rect x="135" y="12" width="50" height="38" rx="11" class="pn-box"/>
+                    <path d="M151 37h19a5.5 5.5 0 0 0 .9-10.9 7.2 7.2 0 0 0-14-1.6A5 5 0 0 0 151 37z" class="pn-stroke" stroke-width="1.8" stroke-linejoin="round"/>
+                  </g>
+                  <!-- Link 2: Cloud <-> ESP32 Strip -->
+                  <line id="pathLineDevice" x1="131" y1="31" x2="74" y2="31" class="path-line is-warn" stroke-width="2.4" stroke-dasharray="5 5"/>
+                  <!-- Strip node (Left in RTL) -->
+                  <g id="pathNodeDevice" class="path-node is-warn">
+                    <rect x="20" y="12" width="50" height="38" rx="11" class="pn-box"/>
+                    <circle cx="33" cy="31" r="2.6" class="pn-dot"/>
+                    <circle cx="41" cy="31" r="2.6" class="pn-dot"/>
+                    <circle cx="49" cy="31" r="2.6" class="pn-dot"/>
+                    <circle cx="57" cy="31" r="2.6" class="pn-dot"/>
+                  </g>
+                </svg>
+                <div class="cloud-path-labels">
+                  <span>المشترك</span>
+                  <span>سحابة ElectroNova</span>
+                  <span>المتصفح</span>
+                </div>
+                <div id="cloudPathCaption" class="cloud-path-caption">سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>) • بانتظار الإعداد</div>
+              </div>
+
+              <div class="wizard-cta-box">
+                <button id="btnOpenProvisionWizard" class="btn btn-primary wizard-main-btn" type="button">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i>
+                  <span>ربط مشترك جديد لأول مرة (ESP32)</span>
+                </button>
+                <p class="wizard-cta-hint">معالج الربط المباشر عبر نقطة اتصال المشترك وسحابة ElectroNova</p>
+                <button id="btnReprovisionWifi" class="btn btn-ghost btn-sm wizard-sub-btn" type="button">
+                  <i class="fa-solid fa-wifi"></i>
+                  <span>إعادة ربط / تغيير شبكة الواي فاي</span>
+                </button>
+              </div>
 
               <div class="field">
-                <label class="field-label" for="cfgDeviceId">معرّف جهاز المشترك النشط (Device ID)</label>
+                <label class="field-label" for="cfgDeviceId">معرّف جهاز المشترك النشط (<bdi dir="ltr">Device ID</bdi>)</label>
                 <div class="timer-row">
                   <input id="cfgDeviceId" class="input ltr" type="text" placeholder="EN_SIM1">
                   <button id="btnApplyDevice" class="btn btn-ghost btn-sm" type="button" style="flex-shrink:0">تطبيق</button>
@@ -641,6 +726,41 @@
               <div class="section-header" style="padding:10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--hairline);font-size:.76rem">
                 <span style="font-weight:700"><i class="fa-solid fa-bell" style="color:var(--warn)"></i> تنبيهات الطوارئ الخارجية (Telegram / Email Webhook):</span>
                 <span id="settingsNotifyBadge" class="badge badge-p2">اختياري عبر السيرفر</span>
+              </div>
+            </section>
+
+            <!-- Card 3: Smart Safety & Connection Preferences -->
+            <section class="card" id="safetyPrefsCard" style="display:flex;flex-direction:column;gap:12px">
+              <h3 class="section-title"><i class="fa-solid fa-shield-halved" style="color:var(--ok)"></i><span>الأمان والحماية الذكية وخيارات الاتصال</span></h3>
+
+              <div class="pref-switch-row">
+                <div class="pref-switch-copy">
+                  <div class="pref-switch-title">تأكيد قبل إيقاف المشترك بالكامل</div>
+                  <div class="pref-switch-sub">يطلب تأكيداً قبل تنفيذ أمر «فصل الكل» لحماية الأجهزة المتصلة</div>
+                </div>
+                <button id="swConfirmMasterOff" class="switch" type="button" role="switch" aria-checked="true" aria-label="تأكيد قبل إيقاف المشترك بالكامل">
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </button>
+              </div>
+
+              <div class="pref-switch-row">
+                <div class="pref-switch-copy">
+                  <div class="pref-switch-title">تأكيد قبل إيقاف أي مقبس منفرد</div>
+                  <div class="pref-switch-sub">يطلب تأكيداً عند إطفاء أي مخرج يعمل حالياً (التشغيل يعمل فوراً)</div>
+                </div>
+                <button id="swConfirmSingleOff" class="switch" type="button" role="switch" aria-checked="false" aria-label="تأكيد قبل إيقاف أي مقبس منفرد">
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </button>
+              </div>
+
+              <div class="pref-switch-row">
+                <div class="pref-switch-copy">
+                  <div class="pref-switch-title">استعادة الاتصال تلقائياً</div>
+                  <div class="pref-switch-sub">إعادة الاتصال بسحابة ElectroNova تلقائياً فور توفر الشبكة</div>
+                </div>
+                <button id="swAutoReconnect" class="switch" type="button" role="switch" aria-checked="true" aria-label="استعادة الاتصال تلقائياً">
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </button>
               </div>
             </section>
           </div>
@@ -934,6 +1054,86 @@
     </div>
   </div>
 
+  <!-- ── ESP32 4-Step Provisioning Wizard Modal ── -->
+  <div id="provisioningWizardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="wizModalTitle">
+    <div class="modal-card wiz-modal-card">
+      <div class="section-header">
+        <h3 id="wizModalTitle" class="section-title"><i class="fa-solid fa-wifi" style="color:var(--accent)"></i><span>معالج ربط مشترك ElectroNova (ESP32)</span></h3>
+        <button id="btnCloseProvisionWizard" type="button" class="chip chip-icon" aria-label="إغلاق معالج الربط"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div id="wizStepBar" class="wiz-steps" role="tablist" aria-label="خطوات الربط">
+        <button type="button" class="wiz-step active" data-wiz-step="1"><span class="wiz-snum">1</span><span class="wiz-slbl">الاقتران</span></button>
+        <button type="button" class="wiz-step" data-wiz-step="2"><span class="wiz-snum">2</span><span class="wiz-slbl">الشبكة</span></button>
+        <button type="button" class="wiz-step" data-wiz-step="3"><span class="wiz-snum">3</span><span class="wiz-slbl">الإعداد</span></button>
+        <button type="button" class="wiz-step" data-wiz-step="4"><span class="wiz-snum">4</span><span class="wiz-slbl">التحقق</span></button>
+      </div>
+
+      <!-- Step 1 -->
+      <div id="wizStep1" class="wiz-pane active">
+        <div class="wiz-svg-box">
+          <svg width="150" height="74" viewBox="0 0 150 74" fill="none" aria-hidden="true">
+            <rect x="14" y="20" width="122" height="36" rx="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
+            <circle cx="38" cy="38" r="10" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.8"/>
+            <path d="M38 33v5l3 2" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+            <text x="56" y="36" fill="var(--text)" font-size="9.5" font-weight="700" font-family="system-ui,sans-serif">Reset / 5s</text>
+            <text x="56" y="48" fill="var(--ok)" font-size="8.5" font-weight="700" font-family="system-ui,sans-serif">ElectroNova-XXXX</text>
+            <path d="M115 26a9 9 0 0 1 11 0M112 22a14 14 0 0 1 17 0" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h4 class="wiz-pane-title">1. تفعيل وضع الاقتران على المشترك</h4>
+        <p class="wiz-pane-desc">اضغط مطولاً على زر <strong>Reset / الاقتران</strong> في مشترك ElectroNova لمدة <strong>5 ثوانٍ</strong> حتى يومض مؤشر الواي فاي وتبدأ شبكة <bdi dir="ltr">ElectroNova-XXXX</bdi> بالظهور.</p>
+      </div>
+
+      <!-- Step 2 -->
+      <div id="wizStep2" class="wiz-pane">
+        <div class="wiz-svg-box">
+          <svg width="150" height="74" viewBox="0 0 150 74" fill="none" aria-hidden="true">
+            <rect x="26" y="10" width="98" height="54" rx="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
+            <path d="M62 28a18 18 0 0 1 26 0M67 34a11 11 0 0 1 16 0M72 40a4 4 0 0 1 6 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="75" cy="45" r="2.2" fill="var(--ok)"/>
+            <text x="75" y="57" text-anchor="middle" fill="var(--text)" font-size="8.5" font-weight="700" font-family="system-ui,sans-serif">ElectroNova-XXXX</text>
+          </svg>
+        </div>
+        <h4 class="wiz-pane-title">2. الاتصال بشبكة المشترك المحلية</h4>
+        <p class="wiz-pane-desc">افتح إعدادات الواي فاي على هاتفك أو اللابتوب واتصل بالشبكة <bdi dir="ltr" class="wiz-code-inline">ElectroNova-XXXX</bdi>. لا تقلق إذا ظهرت رسالة «لا يوجد إنترنت» لأن هذه الشبكة محلية للإعداد فقط.</p>
+      </div>
+
+      <!-- Step 3 -->
+      <div id="wizStep3" class="wiz-pane">
+        <h4 class="wiz-pane-title">3. إعداد شبكة الواي فاي داخل المشترك</h4>
+        <p class="wiz-pane-desc">صفحة الإعداد مدمجة داخل المشترك وتعمل بدون إنترنت لاختيار شبكة الواي فاي المنزلية وحفظها والربط مع <strong>سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>)</strong>.</p>
+        <div class="wiz-portal-actions">
+          <a id="btnOpenPortalLink" href="http://192.168.4.1" target="_blank" rel="noopener" class="btn btn-primary">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            <span>فتح <bdi dir="ltr">http://192.168.4.1</bdi></span>
+          </a>
+          <button id="btnCopyPortalUrl" type="button" class="btn btn-ghost">
+            <i class="fa-regular fa-copy"></i>
+            <span>نسخ العنوان</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div id="wizStep4" class="wiz-pane">
+        <h4 class="wiz-pane-title">4. التحقق من الاتصال بسحابة ElectroNova</h4>
+        <p class="wiz-pane-desc">بعد حفظ شبكة الواي فاي وإعادة اتصالك بالإنترنت، اضغط للتحقق من ظهور المشترك متصلاً بسحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>).</p>
+        <button id="btnVerifyCloudConn" type="button" class="btn btn-primary" style="width:100%">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span>التحقق من الاتصال بالسحابة</span>
+        </button>
+        <div id="wizVerifyResult" class="wiz-verify-res hidden" aria-live="polite"></div>
+      </div>
+
+      <div class="modal-actions wiz-footer">
+        <button id="btnWizPrev" type="button" class="btn btn-ghost btn-sm" disabled>السابق</button>
+        <button id="btnWizNext" type="button" class="btn btn-primary btn-sm">التالي</button>
+        <button id="btnWizDone" type="button" class="btn btn-primary btn-sm hidden">إنهاء</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ── ESP32 Connection Guide Modal ── -->
   <div id="connGuideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="connGuideTitle">
     <div class="modal-card">
@@ -979,6 +1179,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261205j"></script>
+  <script type="module" src="/js/main.js?v=20261205k"></script>
 </body>
 </html>

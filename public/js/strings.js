@@ -44,3 +44,9 @@ export const STRINGS = {
   blockedToast: (reason) => `تم الحظر: ${reason}`,
   authRequired: 'سجّل الدخول للتحكم'
 };
+
+export const SETTINGS_STRINGS = {
+  defaultHomeName: 'منزلي الذكي',
+  defaultHomeDesc: 'مشترك المعمل الذكي • 4 مقابس',
+  cloudProtocolLabel: 'سحابة ElectroNova (WSS TLS)'
+};

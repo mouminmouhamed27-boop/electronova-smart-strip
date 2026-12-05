@@ -2374,3 +2374,304 @@
 .cheat-table th,
 .cheat-table td { padding: 9px 8px; text-align: start; border-bottom: 1px solid var(--hairline); }
 .cheat-table th { color: var(--mute); font-weight: 700; }
+
+/* ── Settings Phase 1 Bento: Home Profile, Cloud Path Diagram & Provisioning Wizard ── */
+@media (min-width: 960px) {
+  #safetyPrefsCard { grid-column: 1 / -1; }
+}
+
+.home-profile-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.home-profile-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+
+.home-profile-meta { min-width: 0; flex: 1; }
+.home-profile-name {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-profile-desc {
+  font-size: 0.76rem;
+  color: var(--dim);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.home-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  font-size: 0.74rem;
+}
+.home-sync-lbl { color: var(--dim); display: inline-flex; align-items: center; gap: 6px; }
+.home-sync-val { color: var(--text); font-weight: 700; }
+
+.home-edit-form {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 3-Node Cloud Path SVG Diagram */
+.cloud-path-box {
+  padding: 14px 12px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  text-align: center;
+}
+
+.cloud-path-svg {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+.path-node .pn-box {
+  fill: var(--surface-strong);
+  stroke: var(--border-strong);
+  stroke-width: 1.8;
+  transition: stroke 0.25s ease;
+}
+.path-node .pn-stroke { stroke: var(--dim); transition: stroke 0.25s ease; }
+.path-node .pn-dot { fill: var(--dim); transition: fill 0.25s ease; }
+.path-line { stroke: var(--border-strong); transition: stroke 0.25s ease; }
+
+.path-node.is-ok .pn-box { stroke: var(--ok); }
+.path-node.is-ok .pn-stroke { stroke: var(--ok); }
+.path-node.is-ok .pn-dot { fill: var(--ok); }
+.path-line.is-ok { stroke: var(--ok); }
+
+.path-node.is-warn .pn-box { stroke: var(--warn); }
+.path-node.is-warn .pn-stroke { stroke: var(--warn); }
+.path-node.is-warn .pn-dot { fill: var(--warn); }
+.path-line.is-warn { stroke: var(--warn); }
+
+.path-node.is-err .pn-box { stroke: var(--danger); }
+.path-node.is-err .pn-stroke { stroke: var(--danger); }
+.path-node.is-err .pn-dot { fill: var(--danger); }
+.path-line.is-err { stroke: var(--danger); }
+
+.cloud-path-labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  max-width: 320px;
+  margin: 4px auto 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--dim);
+}
+
+.cloud-path-caption {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.wizard-cta-box {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wizard-main-btn,
+.wizard-sub-btn {
+  width: 100%;
+  min-height: var(--touch-target);
+  justify-content: center;
+}
+
+.wizard-cta-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--dim);
+  text-align: center;
+}
+
+/* Safety & Connection Preferences Switch Rows */
+.pref-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--touch-target);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+}
+
+.pref-switch-copy { min-width: 0; flex: 1; }
+.pref-switch-title { font-size: 0.82rem; font-weight: 700; color: var(--text); }
+.pref-switch-sub { font-size: 0.73rem; color: var(--dim); margin-top: 2px; overflow-wrap: anywhere; }
+.pref-switch-row .switch { flex-shrink: 0; min-width: 52px; min-height: var(--touch-target); }
+
+/* 4-Step Provisioning Wizard Modal */
+.wiz-modal-card {
+  max-width: 470px;
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+
+.wiz-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wiz-step {
+  min-height: var(--touch-target);
+  padding: 6px 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--dim);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.wiz-snum {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.wiz-step.active {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--text);
+}
+.wiz-step.active .wiz-snum {
+  background: var(--primary-gradient);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+
+.wiz-step.done {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.wiz-step.done .wiz-snum {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.wiz-pane { display: none; flex-direction: column; gap: 10px; }
+.wiz-pane.active { display: flex; }
+
+.wiz-svg-box {
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  display: grid;
+  place-items: center;
+}
+
+.wiz-pane-title { margin: 0; font-size: 0.9rem; font-weight: 800; color: var(--text); }
+.wiz-pane-desc { margin: 0; font-size: 0.79rem; color: var(--dim); line-height: 1.6; overflow-wrap: anywhere; }
+
+.wiz-code-inline {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.wiz-portal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wiz-portal-actions > * {
+  flex: 1 1 160px;
+  min-height: var(--touch-target);
+  justify-content: center;
+  text-decoration: none;
+}
+
+.wiz-verify-res {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.wiz-verify-res.is-ok {
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: var(--ok);
+}
+.wiz-verify-res.is-warn {
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  color: var(--warn);
+}
+
+.wiz-footer {
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+}
+.wiz-footer .btn { min-height: var(--touch-target); min-width: 96px; justify-content: center; }
+
+@media (max-width: 480px) {
+  .wiz-modal-card { padding: 16px; }
+  .wiz-slbl { font-size: 0.65rem; }
+}

@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 const SITE_URL = "https://electronova-smart-strip.up.railway.app/#home";
 // عدّل الرقم ده لآخر ?v= مرفوع في public/index.html (مثلاً 20261205g أو 20261205h)
 
-const VERSION = process.env.SITE_VERSION || "20261205j";
+const VERSION = process.env.SITE_VERSION || "20261205k";
 test("وسوم CSS/JS الرئيسية في الصفحة بالإصدار الصحيح وبدون أخطاء تحميل", async ({
   page,
 }) => {
@@ -200,5 +200,57 @@ test("تفعيل وضع المحاكاة المحلي وتبديل مخرج بد
   await firstSwitch.click();
   await expect(firstSwitch).not.toHaveAttribute("aria-checked", before);
 
+  expect(errors).toEqual([]);
+});
+
+test("شاشة الإعدادات تعرض كارت المنزل ومسار السحابة ومعالج الربط وسويتشات الأمان بدون overflow على 360px", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(
+    "https://electronova-smart-strip.up.railway.app/#settings",
+    { waitUntil: "networkidle" },
+  );
+
+  await expect(page.locator("#homeProfileCard")).toBeVisible();
+  await expect(page.locator("#homeNameDisplay")).toHaveText("منزلي الذكي");
+  await expect(page.locator("#cloudPathDiagram")).toBeVisible();
+  await expect(page.locator("#swConfirmMasterOff")).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#swAutoReconnect")).toHaveAttribute("aria-checked", "true");
+
+  const swSingle = page.locator("#swConfirmSingleOff");
+  const beforeSingle = await swSingle.getAttribute("aria-checked");
+  await swSingle.click();
+  await expect(swSingle).not.toHaveAttribute("aria-checked", beforeSingle);
+
+  await page.locator("#btnOpenProvisionWizard").click();
+  const wizModal = page.locator("#provisioningWizardModal");
+  await expect(wizModal).toBeVisible();
+  await expect(page.locator("#wizStep1")).toHaveClass(/active/);
+
+  await page.locator("#btnWizNext").click();
+  await expect(page.locator("#wizStep2")).toHaveClass(/active/);
+
+  await page.locator("#btnWizNext").click();
+  await expect(page.locator("#wizStep3")).toHaveClass(/active/);
+  await expect(page.locator("#btnOpenPortalLink")).toHaveAttribute("href", "http://192.168.4.1");
+
+  await page.locator("#btnWizNext").click();
+  await expect(page.locator("#wizStep4")).toHaveClass(/active/);
+  await expect(page.locator("#btnVerifyCloudConn")).toBeVisible();
+
+  await page.locator("#btnWizDone").click();
+  await expect(wizModal).toHaveClass(/hidden/);
+
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });

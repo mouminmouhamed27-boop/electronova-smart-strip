@@ -14,7 +14,10 @@ export function initSettingsAndModals(controller, { showToast }) {
   const resetModal = document.getElementById('resetEnergyModal');
   const confirmModal = document.getElementById('confirmActionModal');
   const connGuideModal = document.getElementById('connGuideModal');
+  const wizModal = document.getElementById('provisioningWizardModal');
   const sceneModal = document.getElementById('sceneModal');
+
+  controller.setConfirmHandler?.(openConfirmModal);
 
   const openModal = (el) => {
     el?.classList.remove('hidden');
@@ -24,9 +27,9 @@ export function initSettingsAndModals(controller, { showToast }) {
     el?.classList.add('hidden');
     el?.setAttribute('aria-hidden', 'true');
   };
-  const closeAllModals = () => [authModal, accountModal, deviceModal, resetModal, confirmModal, connGuideModal, sceneModal].forEach(closeModal);
+  const closeAllModals = () => [authModal, accountModal, deviceModal, resetModal, confirmModal, connGuideModal, wizModal, sceneModal].forEach(closeModal);
 
-  [authModal, accountModal, deviceModal, resetModal, confirmModal, connGuideModal, sceneModal].forEach((modal) => {
+  [authModal, accountModal, deviceModal, resetModal, confirmModal, connGuideModal, wizModal, sceneModal].forEach((modal) => {
     modal?.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(modal);
     });
@@ -54,6 +57,11 @@ export function initSettingsAndModals(controller, { showToast }) {
 
   document.getElementById('btnMasterOff')?.addEventListener('click', () => {
     if (controller.ensureAuth && !controller.ensureAuth()) return;
+    const prefs = controller.getUiPrefs ? controller.getUiPrefs() : { confirmMasterOff: true };
+    if (!prefs.confirmMasterOff) {
+      controller.setAll(false);
+      return;
+    }
     openConfirmModal({
       heading: 'تأكيد فصل جميع المخارج',
       message: 'هل أنت متأكد من فصل الكهرباء عن كل المخارج الآن؟ تأكد من عدم وجود أجهزة حساسة أو قيد الحفظ.',
@@ -423,6 +431,201 @@ export function initSettingsAndModals(controller, { showToast }) {
       openAuthModal();
     }
   });
+
+  // ── Home Profile ("منزلي الذكي") ──
+  const homeEditForm = document.getElementById('homeProfileEditForm');
+  const homeNameDisplay = document.getElementById('homeNameDisplay');
+  const homeDescDisplay = document.getElementById('homeDescDisplay');
+  const inputHomeName = document.getElementById('inputHomeName');
+  const inputHomeDesc = document.getElementById('inputHomeDesc');
+
+  function syncHomeProfileUi() {
+    const prefs = controller.getUiPrefs ? controller.getUiPrefs() : null;
+    if (!prefs) return;
+    if (homeNameDisplay) homeNameDisplay.textContent = prefs.homeName;
+    if (homeDescDisplay) homeDescDisplay.textContent = prefs.homeDesc;
+    if (inputHomeName) inputHomeName.value = prefs.homeName;
+    if (inputHomeDesc) inputHomeDesc.value = prefs.homeDesc;
+  }
+  syncHomeProfileUi();
+
+  document.getElementById('btnEditHomeProfile')?.addEventListener('click', () => {
+    syncHomeProfileUi();
+    homeEditForm?.classList.toggle('hidden');
+    if (homeEditForm && !homeEditForm.classList.contains('hidden')) {
+      setTimeout(() => inputHomeName?.focus(), 40);
+    }
+  });
+  document.getElementById('btnCancelHomeProfile')?.addEventListener('click', () => {
+    homeEditForm?.classList.add('hidden');
+  });
+  homeEditForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const homeName = inputHomeName?.value.trim();
+    const homeDesc = inputHomeDesc?.value.trim();
+    if (!homeName || !homeDesc) return;
+    controller.updateUiPrefs?.({ homeName, homeDesc });
+    syncHomeProfileUi();
+    homeEditForm.classList.add('hidden');
+    showToast('تم حفظ بيانات المنزل', 'ok');
+  });
+
+  // ── Safety & Connection Preference Switches ──
+  const prefSwitchMap = [
+    { id: 'swConfirmMasterOff', key: 'confirmMasterOff' },
+    { id: 'swConfirmSingleOff', key: 'confirmSingleOff' },
+    { id: 'swAutoReconnect', key: 'autoReconnect' }
+  ];
+
+  function syncSafetyPrefsUi() {
+    const prefs = controller.getUiPrefs ? controller.getUiPrefs() : null;
+    if (!prefs) return;
+    prefSwitchMap.forEach(({ id, key }) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.setAttribute('aria-checked', String(Boolean(prefs[key])));
+    });
+  }
+  syncSafetyPrefsUi();
+
+  prefSwitchMap.forEach(({ id, key }) => {
+    document.getElementById(id)?.addEventListener('click', () => {
+      const prefs = controller.getUiPrefs ? controller.getUiPrefs() : {};
+      const nextVal = !Boolean(prefs[key]);
+      controller.updateUiPrefs?.({ [key]: nextVal });
+      syncSafetyPrefsUi();
+    });
+  });
+
+  // ── 4-Step ESP32 Provisioning Wizard Modal ──
+  let wizStep = 1;
+  const wizVerifyRes = document.getElementById('wizVerifyResult');
+
+  function setWizStep(step) {
+    wizStep = Math.max(1, Math.min(4, Number(step) || 1));
+    document.querySelectorAll('.wiz-step').forEach((btn) => {
+      const n = Number(btn.dataset.wizStep);
+      btn.classList.toggle('active', n === wizStep);
+      btn.classList.toggle('done', n < wizStep);
+    });
+    for (let i = 1; i <= 4; i++) {
+      document.getElementById(`wizStep${i}`)?.classList.toggle('active', i === wizStep);
+    }
+    const prevBtn = document.getElementById('btnWizPrev');
+    const nextBtn = document.getElementById('btnWizNext');
+    const doneBtn = document.getElementById('btnWizDone');
+    if (prevBtn) prevBtn.disabled = wizStep === 1;
+    nextBtn?.classList.toggle('hidden', wizStep === 4);
+    doneBtn?.classList.toggle('hidden', wizStep !== 4);
+  }
+
+  function openProvisionWizard() {
+    if (wizVerifyRes) {
+      wizVerifyRes.className = 'wiz-verify-res hidden';
+      wizVerifyRes.textContent = '';
+    }
+    setWizStep(1);
+    openModal(wizModal);
+  }
+
+  document.getElementById('btnOpenProvisionWizard')?.addEventListener('click', openProvisionWizard);
+  document.getElementById('btnReprovisionWifi')?.addEventListener('click', openProvisionWizard);
+  document.getElementById('btnCloseProvisionWizard')?.addEventListener('click', () => closeModal(wizModal));
+  document.getElementById('btnWizDone')?.addEventListener('click', () => closeModal(wizModal));
+  document.getElementById('btnWizPrev')?.addEventListener('click', () => setWizStep(wizStep - 1));
+  document.getElementById('btnWizNext')?.addEventListener('click', () => setWizStep(wizStep + 1));
+  document.querySelectorAll('.wiz-step').forEach((btn) => {
+    btn.addEventListener('click', () => setWizStep(Number(btn.dataset.wizStep)));
+  });
+
+  document.getElementById('btnCopyPortalUrl')?.addEventListener('click', async () => {
+    const url = 'http://192.168.4.1';
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+      showToast('تم نسخ عنوان صفحة الإعداد http://192.168.4.1', 'ok');
+    } catch (_) {
+      showToast('افتح http://192.168.4.1 في المتصفح', 'info');
+    }
+  });
+
+  const btnVerifyCloudConn = document.getElementById('btnVerifyCloudConn');
+  btnVerifyCloudConn?.addEventListener('click', async () => {
+    if (!btnVerifyCloudConn || !controller.checkCloudConnection) return;
+    btnVerifyCloudConn.disabled = true;
+    const origHtml = btnVerifyCloudConn.innerHTML;
+    btnVerifyCloudConn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>جاري فحص الاتصال بالسحابة...</span>';
+    try {
+      const res = await controller.checkCloudConnection();
+      if (wizVerifyRes) {
+        wizVerifyRes.classList.remove('hidden', 'is-ok', 'is-warn');
+        if (res.isOnline) {
+          wizVerifyRes.classList.add('is-ok');
+          wizVerifyRes.textContent = `تم تأكيد الاتصال بنجاح! المشترك (${res.deviceId}) متصل الآن بسحابة ElectroNova (WSS TLS).`;
+          showToast('تم تأكيد اتصال المشترك بسحابة ElectroNova', 'ok');
+        } else {
+          wizVerifyRes.classList.add('is-warn');
+          wizVerifyRes.textContent = 'المشترك لم يظهر متصلاً بعد. تأكد من عودتك لشبكة الإنترنت وإتمام حفظ الواي فاي على 192.168.4.1 ثم أعد الفحص.';
+        }
+      }
+    } finally {
+      btnVerifyCloudConn.disabled = false;
+      btnVerifyCloudConn.innerHTML = origHtml;
+    }
+  });
+
+  // ── Live Store Sync for Home Last Sync & Cloud Path SVG ──
+  function setNodeTone(id, tone) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('is-ok', 'is-warn', 'is-err');
+    if (tone) el.classList.add(tone);
+  }
+
+  function renderSettingsStatus(st) {
+    const syncEl = document.getElementById('homeLastSyncText');
+    if (syncEl) {
+      if (st.lastHeartbeatMs > 0) {
+        const diffSec = Math.max(0, Math.floor((Date.now() - st.lastHeartbeatMs) / 1000));
+        syncEl.textContent = diffSec < 15 ? 'الآن' : (st.espTime && st.espTime !== '--:--:--' ? st.espTime : `منذ ${diffSec} ث`);
+      } else {
+        syncEl.textContent = 'بانتظار المزامنة';
+      }
+    }
+
+    const cloudTone = st.cloudStatus === 'connected' ? 'is-ok' : (st.cloudStatus === 'connecting' ? 'is-warn' : 'is-err');
+    const devTone = st.isOnline ? 'is-ok' : 'is-warn';
+    setNodeTone('pathNodeBrowser', 'is-ok');
+    setNodeTone('pathLineCloud', cloudTone);
+    setNodeTone('pathNodeCloud', cloudTone);
+    setNodeTone('pathLineDevice', st.isOnline ? 'is-ok' : 'is-warn');
+    setNodeTone('pathNodeDevice', devTone);
+
+    const pill = document.getElementById('wizSummaryPill');
+    const cap = document.getElementById('cloudPathCaption');
+    if (st.transportType === 'mock') {
+      if (pill) {
+        pill.className = 'badge badge-p2';
+        pill.textContent = 'بيانات تجريبية (محاكاة)';
+      }
+      if (cap) cap.textContent = 'وضع المحاكاة المحلي • بيانات تجريبية';
+    } else if (st.isOnline) {
+      if (pill) {
+        pill.className = 'badge badge-ok';
+        pill.textContent = 'مشترك فعلي (متصل)';
+      }
+      if (cap) cap.innerHTML = 'سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>) • متصل الآن';
+    } else {
+      if (pill) {
+        pill.className = 'badge badge-p2';
+        pill.textContent = 'بانتظار الإعداد';
+      }
+      if (cap) cap.innerHTML = 'سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>) • بانتظار الإعداد';
+    }
+  }
+
+  store.subscribe(renderSettingsStatus);
+  renderSettingsStatus(store.getState());
 
   return { openAuthModal, openConfirmModal };
 }
