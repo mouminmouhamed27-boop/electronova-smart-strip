@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 const SITE_URL = "https://electronova-smart-strip.up.railway.app/#home";
 // عدّل الرقم ده لآخر ?v= مرفوع في public/index.html (مثلاً 20261205g أو 20261205h)
 
-const VERSION = process.env.SITE_VERSION || "20261205i";
+const VERSION = process.env.SITE_VERSION || "20261205j";
 test("وسوم CSS/JS الرئيسية في الصفحة بالإصدار الصحيح وبدون أخطاء تحميل", async ({
   page,
 }) => {
@@ -100,4 +100,105 @@ test("الموبايل 360px من غير سكرول أفقي", async ({ page }) 
 
   fs.mkdirSync("test-results", { recursive: true });
   await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
+});
+
+test("التنقل عبر كل الصفحات على الموبايل 360x740 بدون أخطاء أو سكرول أفقي", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  const baseUrl = "https://electronova-smart-strip.up.railway.app/";
+
+  for (const hash of ["#home", "#outlets", "#energy", "#settings"]) {
+    await page.goto(`${baseUrl}${hash}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(800);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, `Horizontal overflow on ${hash}`).toBeLessThanOrEqual(0);
+  }
+
+  expect(errors).toEqual([]);
+});
+
+test("ثبات الشريط الجانبي على الديسكتوب 1280x800", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(SITE_URL, { waitUntil: "networkidle" });
+
+  const firstNavLink = page.locator("aside nav a").first();
+  await expect(firstNavLink).toBeVisible();
+  const box = await firstNavLink.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box.y).toBeLessThan(260);
+});
+
+test("تسجيل الدخول الحقيقي وفتح نافذة الحساب بدون أخطاء", async ({ page }) => {
+  const email = process.env.TEST_EMAIL;
+  const password = process.env.TEST_PASSWORD;
+  test.skip(!email || !password, "TEST_EMAIL / TEST_PASSWORD غير متوفرين");
+
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto(SITE_URL, { waitUntil: "networkidle" });
+  await page.locator("#btnAuthTopbar").click();
+  await expect(page.locator("#authModal")).toBeVisible();
+
+  await page.locator("#authEmailInput").fill(email);
+  await page.locator("#authPasswordInput").fill(password);
+  await page.locator("#btnSubmitAuth").click();
+
+  await expect(page.locator("#authModal")).toHaveClass(/hidden/, {
+    timeout: 15000,
+  });
+
+  await page.locator("#btnAuthTopbar").click();
+  await expect(page.locator("#accountModal")).toBeVisible();
+  await expect(page.locator("#accountModal")).toContainText("المالك");
+
+  expect(errors).toEqual([]);
+});
+
+test("تفعيل وضع المحاكاة المحلي وتبديل مخرج بدون أخطاء", async ({ page }) => {
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto(
+    "https://electronova-smart-strip.up.railway.app/#settings",
+    { waitUntil: "networkidle" },
+  );
+
+  await page.locator('button.settings-tab-btn[data-tab="advanced"]').click();
+
+  const details = page.locator("#settingsTab-advanced details.schedule-details").first();
+  if (!(await details.evaluate((el) => el.open))) {
+    await details.locator("summary").click();
+  }
+
+  await page.locator("#cfgTransport").selectOption("mock");
+  await page.locator("#btnSaveSettings").click();
+
+  await expect(page.getByText(/بيانات تجريبية/).first()).toBeVisible({
+    timeout: 10000,
+  });
+
+  await page.locator('aside nav a[href="#home"]').click();
+  const firstSwitch = page
+    .locator('#quickTiles button[role="switch"]')
+    .first();
+  await expect(firstSwitch).toBeVisible();
+  await expect(firstSwitch).toBeEnabled();
+
+  const before = await firstSwitch.getAttribute("aria-checked");
+  await firstSwitch.click();
+  await expect(firstSwitch).not.toHaveAttribute("aria-checked", before);
+
+  expect(errors).toEqual([]);
 });

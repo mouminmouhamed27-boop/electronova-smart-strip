@@ -494,8 +494,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       safety: baseState.safety
     });
 
-    transport = createTransport(config, {
+    const nextTransport = createTransport(config, {
       onStatus(status) {
+        if (transport !== nextTransport) return;
         store.patch({ cloudStatus: status });
         if (status === 'connected') {
           addLog(`اتصال السحابة نشط (${config.transport})`, { level: 'ok', category: 'info', source: 'system', countAsUnread: false });
@@ -504,12 +505,17 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           addLog(`انقطع الاتصال بالسحابة (${config.transport})`, { level: 'info', category: 'info', source: 'system' });
         }
       },
-      onMessage: handleTransportMessage,
+      onMessage(msg) {
+        if (transport !== nextTransport) return;
+        handleTransportMessage(msg);
+      },
       onAuthRequired() {
+        if (transport !== nextTransport) return;
         store.patch({ user: null, token: null });
         onAuthRequired?.(STRINGS.authRequired);
       }
     });
+    transport = nextTransport;
 
     transport.connect();
     loadBackendBootstrap();

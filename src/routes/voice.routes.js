@@ -6,11 +6,12 @@ const authMiddleware = require('../middlewares/auth.middleware');
 
 // Per-user rate limit on all /api/voice/* endpoints (protects Gemini quota & backend)
 const voiceRateLimitWindowMs = Math.max(1000, parseInt(process.env.VOICE_RATE_LIMIT_WINDOW_MS || '60000', 10) || 60000);
-const voiceRateLimitMax = Math.max(1, parseInt(process.env.VOICE_RATE_LIMIT_MAX || '30', 10) || 30);
+const voiceRateLimitMax = Math.max(1, parseInt(process.env.VOICE_RATE_LIMIT_MAX || '20', 10) || 20);
 
 const voiceUserLimiter = rateLimit({
   windowMs: voiceRateLimitWindowMs,
   max: voiceRateLimitMax,
+  skipFailedRequests: false,
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`),
