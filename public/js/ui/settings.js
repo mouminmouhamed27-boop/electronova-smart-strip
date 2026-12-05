@@ -583,6 +583,11 @@ export function initSettingsAndModals(controller, { showToast }) {
   }
 
   function renderSettingsStatus(st) {
+    const btnAuthSettings = document.getElementById('btnAuthSettings');
+    if (btnAuthSettings) {
+      btnAuthSettings.className = st.user ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm';
+    }
+
     const syncEl = document.getElementById('homeLastSyncText');
     if (syncEl) {
       if (st.lastHeartbeatMs > 0) {

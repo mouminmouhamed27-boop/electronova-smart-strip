@@ -2615,12 +2615,34 @@
 .wiz-pane.active { display: flex; }
 
 .wiz-svg-box {
-  padding: 10px;
+  padding: 12px 10px;
+  min-height: 112px;
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
   border: 1px solid var(--hairline);
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wiz-svg-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.wiz-note {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--text);
+  font-size: 0.76rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .wiz-pane-title { margin: 0; font-size: 0.9rem; font-weight: 800; color: var(--text); }

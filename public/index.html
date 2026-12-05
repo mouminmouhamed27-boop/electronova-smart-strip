@@ -46,9 +46,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261205k">
-  <link rel="stylesheet" href="/css/base.css?v=20261205k">
-  <link rel="stylesheet" href="/css/components.css?v=20261205k">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261205l">
+  <link rel="stylesheet" href="/css/base.css?v=20261205l">
+  <link rel="stylesheet" href="/css/components.css?v=20261205l">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -696,9 +696,9 @@
                   </g>
                 </svg>
                 <div class="cloud-path-labels">
-                  <span>المشترك</span>
-                  <span>سحابة ElectroNova</span>
                   <span>المتصفح</span>
+                  <span>سحابة ElectroNova</span>
+                  <span>المشترك</span>
                 </div>
                 <div id="cloudPathCaption" class="cloud-path-caption">سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>) • بانتظار الإعداد</div>
               </div>
@@ -1072,14 +1072,21 @@
       <!-- Step 1 -->
       <div id="wizStep1" class="wiz-pane active">
         <div class="wiz-svg-box">
-          <svg width="150" height="74" viewBox="0 0 150 74" fill="none" aria-hidden="true">
-            <rect x="14" y="20" width="122" height="36" rx="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
-            <circle cx="38" cy="38" r="10" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.8"/>
-            <path d="M38 33v5l3 2" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
-            <text x="56" y="36" fill="var(--text)" font-size="9.5" font-weight="700" font-family="system-ui,sans-serif">Reset / 5s</text>
-            <text x="56" y="48" fill="var(--ok)" font-size="8.5" font-weight="700" font-family="system-ui,sans-serif">ElectroNova-XXXX</text>
-            <path d="M115 26a9 9 0 0 1 11 0M112 22a14 14 0 0 1 17 0" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
+            <rect x="16" y="20" width="96" height="34" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
+            <circle cx="40" cy="37" r="10" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.8"/>
+            <circle cx="40" cy="37" r="4" fill="var(--accent)"/>
+            <circle cx="64" cy="37" r="3" fill="var(--ok)"/>
+            <circle cx="78" cy="37" r="3" fill="var(--dim)"/>
+            <circle cx="92" cy="37" r="3" fill="var(--dim)"/>
+            <path d="M126 30a10 10 0 0 1 12 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+            <path d="M122 24a16 16 0 0 1 20 0" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="132" cy="38" r="2.5" fill="var(--accent)"/>
           </svg>
+          <div class="wiz-svg-badges">
+            <span class="badge badge-p2">Reset • 5 ثوانٍ</span>
+            <span class="badge badge-ok"><bdi dir="ltr">ElectroNova-XXXX</bdi></span>
+          </div>
         </div>
         <h4 class="wiz-pane-title">1. تفعيل وضع الاقتران على المشترك</h4>
         <p class="wiz-pane-desc">اضغط مطولاً على زر <strong>Reset / الاقتران</strong> في مشترك ElectroNova لمدة <strong>5 ثوانٍ</strong> حتى يومض مؤشر الواي فاي وتبدأ شبكة <bdi dir="ltr">ElectroNova-XXXX</bdi> بالظهور.</p>
@@ -1088,12 +1095,14 @@
       <!-- Step 2 -->
       <div id="wizStep2" class="wiz-pane">
         <div class="wiz-svg-box">
-          <svg width="150" height="74" viewBox="0 0 150 74" fill="none" aria-hidden="true">
-            <rect x="26" y="10" width="98" height="54" rx="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
-            <path d="M62 28a18 18 0 0 1 26 0M67 34a11 11 0 0 1 16 0M72 40a4 4 0 0 1 6 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="75" cy="45" r="2.2" fill="var(--ok)"/>
-            <text x="75" y="57" text-anchor="middle" fill="var(--text)" font-size="8.5" font-weight="700" font-family="system-ui,sans-serif">ElectroNova-XXXX</text>
+          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
+            <rect x="34" y="10" width="92" height="52" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
+            <path d="M67 28a18 18 0 0 1 26 0M72 34a11 11 0 0 1 16 0M77 40a4 4 0 0 1 6 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="80" cy="46" r="2.4" fill="var(--ok)"/>
           </svg>
+          <div class="wiz-svg-badges">
+            <span class="badge badge-p1"><bdi dir="ltr">ElectroNova-XXXX</bdi></span>
+          </div>
         </div>
         <h4 class="wiz-pane-title">2. الاتصال بشبكة المشترك المحلية</h4>
         <p class="wiz-pane-desc">افتح إعدادات الواي فاي على هاتفك أو اللابتوب واتصل بالشبكة <bdi dir="ltr" class="wiz-code-inline">ElectroNova-XXXX</bdi>. لا تقلق إذا ظهرت رسالة «لا يوجد إنترنت» لأن هذه الشبكة محلية للإعداد فقط.</p>
@@ -1101,12 +1110,26 @@
 
       <!-- Step 3 -->
       <div id="wizStep3" class="wiz-pane">
+        <div class="wiz-svg-box">
+          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
+            <rect x="20" y="12" width="120" height="48" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
+            <line x1="20" y1="26" x2="140" y2="26" stroke="var(--hairline)" stroke-width="1.5"/>
+            <circle cx="32" cy="19" r="2.2" fill="var(--ok)"/>
+            <circle cx="40" cy="19" r="2.2" fill="var(--warn)"/>
+            <rect x="52" y="15.5" width="76" height="7" rx="3.5" fill="var(--surface-subtle)"/>
+            <path d="M68 41a16 16 0 0 1 24 0M73 46a9 9 0 0 1 14 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="80" cy="51" r="2.2" fill="var(--ok)"/>
+          </svg>
+          <div class="wiz-svg-badges">
+            <span class="badge badge-p2"><bdi dir="ltr">http://192.168.4.1</bdi></span>
+          </div>
+        </div>
         <h4 class="wiz-pane-title">3. إعداد شبكة الواي فاي داخل المشترك</h4>
-        <p class="wiz-pane-desc">صفحة الإعداد مدمجة داخل المشترك وتعمل بدون إنترنت لاختيار شبكة الواي فاي المنزلية وحفظها والربط مع <strong>سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>)</strong>.</p>
+        <div class="wiz-note">بعد اتصالك بشبكة <bdi dir="ltr">ElectroNova-XXXX</bdi> على الهاردوير الفعلي، ستفتح صفحة اختيار الواي فاي تلقائياً على هاتفك. استخدم الزر التالي فقط إذا لم تفتح تلقائياً (لن يعمل وأنت متصل بإنترنت المنزل العادي أو على <bdi dir="ltr">Wokwi</bdi>).</div>
         <div class="wiz-portal-actions">
-          <a id="btnOpenPortalLink" href="http://192.168.4.1" target="_blank" rel="noopener" class="btn btn-primary">
+          <a id="btnOpenPortalLink" href="http://192.168.4.1" target="_blank" rel="noopener" class="btn btn-ghost">
             <i class="fa-solid fa-arrow-up-right-from-square"></i>
-            <span>فتح <bdi dir="ltr">http://192.168.4.1</bdi></span>
+            <span>فتح صفحة إعداد المشترك (<bdi dir="ltr">192.168.4.1</bdi>)</span>
           </a>
           <button id="btnCopyPortalUrl" type="button" class="btn btn-ghost">
             <i class="fa-regular fa-copy"></i>
@@ -1117,6 +1140,20 @@
 
       <!-- Step 4 -->
       <div id="wizStep4" class="wiz-pane">
+        <div class="wiz-svg-box">
+          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
+            <rect x="18" y="20" width="42" height="32" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
+            <circle cx="31" cy="36" r="2.4" fill="var(--ok)"/>
+            <circle cx="39" cy="36" r="2.4" fill="var(--ok)"/>
+            <circle cx="47" cy="36" r="2.4" fill="var(--accent)"/>
+            <line x1="64" y1="36" x2="96" y2="36" stroke="var(--ok)" stroke-width="2" stroke-dasharray="4 4"/>
+            <rect x="100" y="20" width="42" height="32" rx="9" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.8"/>
+            <path d="M113 41h16a4.5 4.5 0 0 0 .8-8.9 6 6 0 0 0-11.6-1.3A4.2 4.2 0 0 0 113 41z" stroke="var(--ok)" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+          <div class="wiz-svg-badges">
+            <span class="badge badge-ok">سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>)</span>
+          </div>
+        </div>
         <h4 class="wiz-pane-title">4. التحقق من الاتصال بسحابة ElectroNova</h4>
         <p class="wiz-pane-desc">بعد حفظ شبكة الواي فاي وإعادة اتصالك بالإنترنت، اضغط للتحقق من ظهور المشترك متصلاً بسحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>).</p>
         <button id="btnVerifyCloudConn" type="button" class="btn btn-primary" style="width:100%">
@@ -1179,6 +1216,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261205k"></script>
+  <script type="module" src="/js/main.js?v=20261205l"></script>
 </body>
 </html>

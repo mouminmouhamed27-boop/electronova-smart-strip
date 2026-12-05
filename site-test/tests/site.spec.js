@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 const SITE_URL = "https://electronova-smart-strip.up.railway.app/#home";
 // عدّل الرقم ده لآخر ?v= مرفوع في public/index.html (مثلاً 20261205g أو 20261205h)
 
-const VERSION = process.env.SITE_VERSION || "20261205k";
+const VERSION = process.env.SITE_VERSION || "20261205l";
 test("وسوم CSS/JS الرئيسية في الصفحة بالإصدار الصحيح وبدون أخطاء تحميل", async ({
   page,
 }) => {
