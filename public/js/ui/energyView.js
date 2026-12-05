@@ -13,8 +13,8 @@ function renderBdiText(el, text) {
 }
 
 function renderSlabLabelSafe(el, rawLabel) {
-  const str = String(rawLabel || '');
-  const re = /(\d+(?:\.\d+)?(?:\s*[–-]\s*\d+(?:\.\d+)?|\+)?\s*kWh)/gi;
+  const str = String(rawLabel || '').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+  const re = /\(([^)]*?\bkWh)\)|(\d+(?:\.\d+)?(?:\s*[–-]\s*\d+(?:\.\d+)?|\+)?\s*kWh)/gi;
   el.textContent = '';
   let lastIdx = 0;
   let match;
@@ -26,7 +26,7 @@ function renderSlabLabelSafe(el, rawLabel) {
     bdi.dir = 'ltr';
     bdi.className = 'num';
     bdi.style.whiteSpace = 'nowrap';
-    bdi.textContent = match[1];
+    bdi.textContent = match[1] ? `(${match[1].trim()})` : match[2];
     el.appendChild(bdi);
     lastIdx = re.lastIndex;
   }
@@ -55,17 +55,20 @@ export function renderEnergyView(state) {
 
   kwhEl.textContent = isOnline ? totalKwh.toFixed(3) : '--';
   kwhEl.classList.toggle('muted', !isOnline);
+  kwhEl.style.color = isOnline ? '' : 'var(--mute)';
   costEl.textContent = isOnline ? totalCost.toFixed(2) : '--';
+  costEl.style.color = isOnline ? 'var(--warn)' : 'var(--mute)';
+  peakEl.style.color = isOnline ? 'var(--accent)' : 'var(--mute)';
 
   if (billingMode === 'egypt_tiers') {
-    tariffEl.textContent = 'شرائح مصر';
+    tariffEl.textContent = 'التعريفة المصرية';
   } else {
     renderBdiText(tariffEl, `${tariff.toFixed(2)} EGP/kWh`);
   }
 
   const slabBadge = document.getElementById('enSlabBadge');
   if (slabBadge) {
-    const rawSlab = state.analytics?.slabLabel || (billingMode === 'egypt_tiers' ? 'شرائح مصر التلقائية' : `سعر ثابت (${tariff.toFixed(2)} ج.م)`);
+    const rawSlab = state.analytics?.slabLabel || (billingMode === 'egypt_tiers' ? 'التعريفة التلقائية' : `سعر ثابت (${tariff.toFixed(2)} ج.م)`);
     renderSlabLabelSafe(slabBadge, rawSlab);
   }
 
@@ -132,6 +135,7 @@ export function renderEnergyView(state) {
     avgEl.textContent = '--';
     projKwhEl.textContent = '--';
     projCostEl.textContent = '--';
+    projCostEl.style.color = 'var(--mute)';
   } else {
     // Highest consuming outlet right now
     const sortedNow = [...state.outlets].sort((a, b) => (b.currentWatts || 0) - (a.currentWatts || 0));
@@ -187,9 +191,11 @@ export function renderEnergyView(state) {
         projKwhEl.appendChild(document.createTextNode(')'));
       }
       projCostEl.textContent = Number(projCost || 0).toFixed(2);
+      projCostEl.style.color = 'var(--danger)';
     } else {
       projKwhEl.textContent = 'يتطلب وقت تشغيل أطول';
       projCostEl.textContent = '--';
+      projCostEl.style.color = 'var(--mute)';
     }
   }
 

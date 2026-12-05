@@ -211,13 +211,6 @@
   background: var(--warn);
   box-shadow: none;
 }
-#espChip.conn-seg.warn {
-  color: var(--dim);
-}
-#espChip.conn-seg.warn .dot {
-  background: var(--mute);
-  box-shadow: none;
-}
 .conn-seg.bad .dot {
   background: var(--danger);
   box-shadow: none;
@@ -256,6 +249,17 @@
   min-width: var(--touch-target);
   padding: 0;
   justify-content: center;
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.profile-chip.avatar-only .avatar-dot {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  font-size: 0.85rem;
 }
 
 @media (max-width: 959px) {
@@ -276,6 +280,8 @@
   color: var(--accent);
   font-size: 0.74rem;
   font-weight: 800;
+  line-height: 1;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -298,6 +304,14 @@
   border: 1px solid var(--border);
   font-size: 0.68rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badge-ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
 }
 
 .badge-prio {
@@ -826,6 +840,7 @@
 
 .o-cell {
   position: relative;
+  height: 100%;
   padding: 16px;
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
@@ -883,11 +898,19 @@
   gap: 8px;
 }
 
+.o-top > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
 .o-name {
   font-size: 0.92rem;
   font-weight: 800;
   color: var(--text);
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .o-prio {
@@ -902,12 +925,13 @@
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--dim);
+  white-space: nowrap;
 }
 
 .o-prio.prot {
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-  color: var(--warn-text);
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
 }
 
 .o-mid {
@@ -1555,6 +1579,13 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
+}
+
+.outlet-desc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .outlet-top {
@@ -1810,8 +1841,8 @@
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.input:focus,
-.select:focus {
+.input:focus-visible,
+.select:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-bg);
   outline: none;

@@ -3,14 +3,14 @@
  */
 
 export const PRIORITY_LABELS = {
-  1: 'أعلى',
+  1: 'حرجة',
   2: 'عالية',
   3: 'متوسطة',
   4: 'منخفضة'
 };
 
 export const OUTLET_META = [
-  { id: 1, name: 'مخرج 1', code: 'OUT-1', desc: 'راوتر / جهاز أساسي', badge: 'أعلى', badgeClass: 'badge-prio' },
+  { id: 1, name: 'مخرج 1', code: 'OUT-1', desc: 'راوتر / جهاز أساسي', badge: 'حرجة', badgeClass: 'badge-prio' },
   { id: 2, name: 'مخرج 2', code: 'OUT-2', desc: 'كمبيوتر / محطة عمل', badge: 'عالية', badgeClass: 'badge-prio' },
   { id: 3, name: 'مخرج 3', code: 'OUT-3', desc: 'إضاءة المعمل / طرفيات', badge: 'متوسطة', badgeClass: 'badge-prio' },
   { id: 4, name: 'مخرج 4', code: 'OUT-4', desc: 'مروحة المكتب', badge: 'منخفضة', badgeClass: 'badge-prio' }

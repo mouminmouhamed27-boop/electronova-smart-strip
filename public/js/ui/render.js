@@ -232,14 +232,14 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
 
   if (dot && txt && sub) {
     if (ready) {
-      dot.style.background = 'var(--accent)';
+      dot.style.background = 'var(--ok)';
       txt.textContent = 'متصل';
       txt.style.color = 'var(--text)';
       sub.textContent = `آخر قراءة ${state.lastHeartbeatMs ? formatRelativeTime(state.lastHeartbeatMs) : 'الآن'}`;
     } else {
       dot.style.background = 'var(--warn)';
       txt.textContent = 'الجهاز: غير متصل';
-      txt.style.color = 'var(--warn)';
+      txt.style.color = 'var(--warn-text)';
       if (state.lastHeartbeatMs > 0) {
         sub.textContent = `آخر قراءة ${formatRelativeTime(state.lastHeartbeatMs)} — وصّل المشترك`;
       } else if (isSim) {
@@ -269,9 +269,12 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
     simBadge.classList.toggle('hidden', !isSim);
   }
   if (lastSeenEl) {
-    lastSeenEl.textContent = state.isOnline
-      ? 'متصل الآن'
-      : (state.lastHeartbeatMs > 0 ? formatRelativeTime(state.lastHeartbeatMs) : 'غير متاح');
+    if (state.isOnline) {
+      const hasClock = state.espTime && state.espTime !== '--:--:--';
+      lastSeenEl.innerHTML = hasClock ? `<bdi dir="ltr" class="num">${state.espTime}</bdi>` : 'الآن';
+    } else {
+      lastSeenEl.textContent = state.lastHeartbeatMs > 0 ? formatRelativeTime(state.lastHeartbeatMs) : 'غير متاح';
+    }
   }
   const rssiVal = d.rssi ?? d.wifiRssi ?? d.signal ?? null;
   const fwVal = d.firmwareVersion || d.firmware || d.fw || d.fwVersion || null;
@@ -307,10 +310,10 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
       notice.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>عطل في الحساس — التشغيل محظور للأمان</span>';
     } else if (safetyFlags.overheat) {
       notice.classList.add('danger');
-      notice.innerHTML = '<i class="fa-solid fa-temperature-high"></i><span>حماية الحرارة مفعّلة (&ge; 65°C)</span>';
+      notice.innerHTML = '<i class="fa-solid fa-temperature-high"></i><span>حماية الحرارة مفعّلة (<bdi dir="ltr" class="num">&ge; 65°C</bdi>)</span>';
     } else if (safetyFlags.latched || safetyFlags.overload) {
       notice.classList.add('danger');
-      notice.innerHTML = '<i class="fa-solid fa-bolt"></i><span>تجاوز الحد الأقصى للتيار (16 A)</span>';
+      notice.innerHTML = '<i class="fa-solid fa-bolt"></i><span>تجاوز الحد الأقصى للتيار (<bdi dir="ltr" class="num">16 A</bdi>)</span>';
     } else if (activeTrip && !activeTrip.acknowledged) {
       notice.classList.add('danger');
       const icon = document.createElement('i');
@@ -322,7 +325,7 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
       notice.appendChild(span);
     } else if (ready && isContinuousWarning(state.safety)) {
       notice.classList.add('warn');
-      notice.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span>اقتراب من الحد المستمر (${Number(state.safety?.totalAmps || 0).toFixed(1)} A &ge; 12.8 A)</span>`;
+      notice.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span>اقتراب من الحد المستمر (<bdi dir="ltr" class="num">${Number(state.safety?.totalAmps || 0).toFixed(1)} A &ge; 12.8 A</bdi>)</span>`;
     } else if (!ready) {
       notice.classList.add('warn');
       notice.innerHTML = '<i class="fa-solid fa-power-off"></i><span>التحكم متوقف حتى يتصل الجهاز</span>';
@@ -640,8 +643,10 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
     document.documentElement.setAttribute('data-theme', state.theme);
     const metaTheme = document.getElementById('metaThemeColor');
     if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f2f5f7' : '#071014');
-    const themeIcon = document.getElementById('iconThemeTopbar');
-    if (themeIcon) themeIcon.className = isLight ? 'fa-solid fa-moon' : 'fa-solid fa-sun';
+    const sunIcon = document.getElementById('iconThemeSun');
+    const moonIcon = document.getElementById('iconThemeMoon');
+    if (sunIcon) sunIcon.classList.toggle('hidden', isLight);
+    if (moonIcon) moonIcon.classList.toggle('hidden', !isLight);
     const settingsThemeTxt = document.getElementById('settingsThemeText');
     if (settingsThemeTxt) settingsThemeTxt.textContent = isLight ? 'فاتح (Light)' : 'داكن (Dark)';
 
@@ -696,7 +701,6 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
     const authIcon = document.getElementById('authIconTopbar');
     const authInitial = document.getElementById('authInitialTopbar');
     const btnAuthTopbar = document.getElementById('btnAuthTopbar');
-    const railAvatar = document.getElementById('btnRailAvatar');
     const accName = document.getElementById('settingsAccountName');
     const accEmail = document.getElementById('settingsAccountEmail');
     const btnAuthSettings = document.getElementById('btnAuthSettings');
@@ -716,7 +720,6 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
         btnAuthTopbar.title = `بيانات الحساب (${state.user.name})`;
         btnAuthTopbar.setAttribute('aria-label', `بيانات الحساب (${state.user.name})`);
       }
-      if (railAvatar) railAvatar.textContent = initial;
       if (accName) accName.textContent = state.user.name;
       if (accEmail) accEmail.textContent = state.user.email;
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل خروج';
@@ -725,17 +728,13 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
         authLabel.textContent = 'دخول';
         authLabel.classList.remove('hidden');
       }
-      if (authIcon) {
-        authIcon.className = 'fa-solid fa-user-lock';
-        authIcon.classList.remove('hidden');
-      }
+      if (authIcon) authIcon.classList.remove('hidden');
       if (authInitial) authInitial.classList.add('hidden');
       if (btnAuthTopbar) {
         btnAuthTopbar.classList.remove('avatar-only');
         btnAuthTopbar.title = 'تسجيل الدخول أو إنشاء حساب';
         btnAuthTopbar.setAttribute('aria-label', 'الحساب وتسجيل الدخول');
       }
-      if (railAvatar) railAvatar.textContent = 'د';
       if (accName) accName.textContent = 'زائر (غير مسجل)';
       if (accEmail) accEmail.textContent = state.transportType === 'backend' ? 'سجل دخولك للتحكم عبر الـ Backend' : (state.transportType === 'mock' ? 'وضع المحاكاة — بيانات تجريبية' : `تعمل بوضع ${state.transportType}`);
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل دخول';
@@ -840,7 +839,7 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
         kpiTemp.textContent = sensorFault && state.safety.isTempSensorFault ? 'ERR' : temp.toFixed(1);
         kpiTemp.classList.remove('muted');
         kpiTemp.style.color = temp >= 65 ? 'var(--danger)' : '';
-        if (tempFoot) tempFoot.innerHTML = 'آمن حتى <bdi dir="ltr" class="num">60°</bdi>، تحذير <bdi dir="ltr" class="num">65°</bdi>، إيقاف بعدها';
+        if (tempFoot) tempFoot.innerHTML = 'آمن حتى <bdi dir="ltr" class="num">60°C</bdi>، تحذير <bdi dir="ltr" class="num">65°C</bdi>، إيقاف بعدها';
       }
     }
     if (barTemp) {
@@ -1002,7 +1001,10 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       tile.classList.toggle('tripped', isTripped);
       tile.classList.toggle('tile-offline', !ready && !isTripped);
 
-      if (title) title.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
+      if (title) {
+        title.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
+        title.title = title.textContent;
+      }
       const pNum = o.priority || o.id;
       const prioWord = PRIORITY_LABELS[pNum] || `أولوية ${pNum}`;
       if (prio) {

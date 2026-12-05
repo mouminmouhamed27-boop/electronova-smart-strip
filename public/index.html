@@ -46,9 +46,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261205e">
-  <link rel="stylesheet" href="/css/base.css?v=20261205e">
-  <link rel="stylesheet" href="/css/components.css?v=20261205e">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261205f">
+  <link rel="stylesheet" href="/css/base.css?v=20261205f">
+  <link rel="stylesheet" href="/css/components.css?v=20261205f">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -85,8 +85,6 @@
           <span>الإعدادات</span>
         </a>
       </nav>
-
-      <button id="btnRailAvatar" type="button" class="rail-avatar-btn" title="الحساب" aria-label="حساب المستخدم">م</button>
     </aside>
 
     <!-- ── Main Workspace Stage ── -->
@@ -133,7 +131,13 @@
 
             <!-- Theme Switcher -->
             <button id="btnThemeTopbar" type="button" class="chip chip-icon mobile-hide" title="تبديل المظهر (داكن / فاتح)" aria-label="تبديل المظهر">
-              <i id="iconThemeTopbar" class="fa-solid fa-sun"></i>
+              <svg id="iconThemeSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              </svg>
+              <svg id="iconThemeMoon" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+              </svg>
             </button>
 
             <!-- Activity Bell Drawer Trigger -->
@@ -145,7 +149,10 @@
             <!-- Account Profile Pill -->
             <button id="btnAuthTopbar" type="button" class="chip profile-chip" aria-label="الحساب وتسجيل الدخول">
               <span id="authAvatarTopbar" class="avatar-dot">
-                <i id="authIconTopbar" class="fa-solid fa-user-lock" style="font-size:.62rem"></i>
+                <svg id="authIconTopbar" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
                 <span id="authInitialTopbar" class="hidden">م</span>
               </span>
               <span id="authLabelTopbar" class="mobile-hide">دخول</span>
@@ -211,7 +218,7 @@
                   <span id="kpiTempUnit" class="t-unit">°C</span>
                 </bdi>
               </div>
-              <div class="seg-meter" title="النطاق الآمن حتى 60°C — الإيقاف 65°C">
+              <div class="seg-meter" title="النطاق الآمن حتى ‎60°C‎ — الإيقاف ‎65°C‎">
                 <div class="seg-meter-warn-zone"></div>
                 <div id="barTemp" class="seg-meter-fill"></div>
               </div>
@@ -232,7 +239,7 @@
                   <span class="t-unit">A</span>
                 </bdi>
               </div>
-              <div class="seg-meter" title="الحد المستمر الآمن 12.8 A — الحماية 16 A">
+              <div class="seg-meter" title="الحد المستمر الآمن ‎12.8 A‎ — الحماية ‎16 A‎">
                 <div class="seg-meter-warn-zone"></div>
                 <div id="barAmps" class="seg-meter-fill"></div>
               </div>
@@ -492,9 +499,9 @@
             <div>
               <h2 id="title-energy" class="section-title">
                 <i class="fa-solid fa-chart-column" style="color:var(--accent)"></i>
-                <span>الطاقة واستهلاك الفاتورة</span>
+                <span>الاستهلاك والفاتورة</span>
               </h2>
-              <p class="section-sub">توزيع الأحمال وتقدير الفاتورة الشهرية وفق شرائح الكهرباء المصرية أو سعر ثابت (تقدير محسوب من قراءات التيار <bdi dir="ltr" class="num">× 220 V</bdi> مفترض)</p>
+              <p class="section-sub">توزيع الأحمال وتقدير الفاتورة الشهرية وفق التعريفة المتدرجة أو سعر ثابت (تقدير محسوب من قراءات التيار <bdi dir="ltr" class="num">× 220 V</bdi> مفترض)</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button id="btnResetEnergy" class="btn btn-ghost btn-sm" type="button">
@@ -514,27 +521,27 @@
 
           <div class="kpi-grid">
             <article class="card kpi-card">
-              <div class="kpi-head"><span>إجمالي الطاقة</span></div>
+              <div class="kpi-head"><span>إجمالي الاستهلاك</span></div>
               <div class="kpi-val-wrap"><bdi dir="ltr" class="t-val-bdi"><span id="enTotalKwh" class="kpi-val num muted">--</span><span class="kpi-unit num">kWh</span></bdi></div>
-              <div class="kpi-foot"><span>التعريفة:</span><span id="enTariff" class="num">شرائح مصر</span></div>
+              <div class="kpi-foot"><span>التعريفة:</span><span id="enTariff" class="num">التعريفة المصرية</span></div>
             </article>
             <article class="card kpi-card">
               <div class="kpi-head"><span>التكلفة الحالية</span></div>
               <div class="kpi-val-wrap">
-                <span id="enTotalCost" class="kpi-val num" style="color:var(--warn)">--</span>
+                <span id="enTotalCost" class="kpi-val num" style="color:var(--mute)">--</span>
                 <span class="kpi-unit">ج.م</span>
               </div>
               <div class="kpi-foot"><span>أعلى مخرج:</span><span id="enTopOutlet">—</span></div>
             </article>
             <article class="card kpi-card">
               <div class="kpi-head"><span>أقصى قدرة تقديرية</span></div>
-              <div class="kpi-val-wrap"><bdi dir="ltr" class="t-val-bdi"><span id="enPeakWatts" class="kpi-val num" style="color:var(--accent)">--</span><span class="kpi-unit num">W</span></bdi></div>
+              <div class="kpi-val-wrap"><bdi dir="ltr" class="t-val-bdi"><span id="enPeakWatts" class="kpi-val num" style="color:var(--mute)">--</span><span class="kpi-unit num">W</span></bdi></div>
               <div class="kpi-foot"><span>متوسط القدرة:</span><bdi dir="ltr" id="enAvgWatts" class="num" style="white-space:nowrap">--</bdi></div>
             </article>
             <article class="card kpi-card">
               <div class="kpi-head"><span>التوقع الشهري</span></div>
               <div class="kpi-val-wrap">
-                <span id="enProjCost" class="kpi-val num" style="color:var(--danger)">--</span>
+                <span id="enProjCost" class="kpi-val num" style="color:var(--mute)">--</span>
                 <span class="kpi-unit">ج.م</span>
               </div>
               <div class="kpi-foot"><span>تقدير الاستهلاك:</span><bdi dir="ltr" id="enProjKwh" class="num" style="white-space:nowrap">--</bdi></div>
@@ -543,14 +550,14 @@
 
           <section class="card" style="display:flex;flex-direction:column;gap:12px">
             <div class="section-header">
-              <h3 class="section-title"><i class="fa-solid fa-calculator" style="color:var(--accent)"></i><span>نظام حساب الفاتورة (شرائح الكهرباء المصرية / سعر ثابت)</span></h3>
-              <span id="enSlabBadge" class="badge badge-p1">شرائح مصر التلقائية</span>
+              <h3 class="section-title"><i class="fa-solid fa-calculator" style="color:var(--accent)"></i><span>حساب الفاتورة (التعريفة المتدرجة / سعر ثابت)</span></h3>
+              <span id="enSlabBadge" class="badge badge-p1">التعريفة التلقائية</span>
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
               <div class="field" style="flex:1;min-width:190px">
                 <label class="field-label" for="cfgBillingMode">طريقة الحساب</label>
                 <select id="cfgBillingMode" class="select">
-                  <option value="egypt_tiers">شرائح الكهرباء المصرية التلقائية (الأدق)</option>
+                  <option value="egypt_tiers">تعريفة الكهرباء المصرية التلقائية (الأدق)</option>
                   <option value="fixed">سعر ثابت لكل كيلوواط/ساعة</option>
                 </select>
               </div>
@@ -863,12 +870,11 @@
       <div class="kv-table" style="margin-top:0">
         <div class="kv-row"><span class="kv-key">الاسم</span><span id="accountModalName" class="kv-val">—</span></div>
         <div class="kv-row"><span class="kv-key">البريد</span><span id="accountModalEmail" class="kv-val ltr num">—</span></div>
-        <div class="kv-row"><span class="kv-key">الصلاحية</span><span id="accountModalRole" class="badge badge-p1 num">—</span></div>
+        <div class="kv-row"><span class="kv-key">الصلاحية</span><span id="accountModalRole" class="badge badge-p1">—</span></div>
         <div class="kv-row"><span class="kv-key">الجهاز النشط</span><span id="accountModalDevice" class="badge badge-p2 num">EN_SIM1</span></div>
       </div>
       <div class="modal-actions">
-        <button type="button" id="btnCancelAccount" class="btn btn-ghost btn-sm">إغلاق</button>
-        <button type="button" id="btnConfirmLogout" class="btn btn-danger btn-sm"><i class="fa-solid fa-right-from-bracket"></i><span>تسجيل خروج</span></button>
+        <button type="button" id="btnConfirmLogout" class="btn btn-ghost btn-sm"><i class="fa-solid fa-right-from-bracket"></i><span>تسجيل خروج</span></button>
       </div>
     </div>
   </div>
@@ -973,6 +979,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261205e"></script>
+  <script type="module" src="/js/main.js?v=20261205f"></script>
 </body>
 </html>

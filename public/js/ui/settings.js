@@ -86,7 +86,9 @@ export function initSettingsAndModals(controller, { showToast }) {
     const devEl = document.getElementById('accountModalDevice');
     if (nameEl) nameEl.textContent = u.name || 'مهندس المشروع';
     if (emailEl) emailEl.textContent = u.email || '—';
-    if (roleEl) roleEl.textContent = u.role || 'owner';
+    const roleMap = { owner: 'المالك', admin: 'المالك', member: 'عضو', user: 'عضو' };
+    const rawRole = String(u.role || 'owner').toLowerCase();
+    if (roleEl) roleEl.textContent = roleMap[rawRole] || u.role || 'المالك';
     if (devEl) devEl.textContent = st.deviceId || 'EN_SIM1';
     openModal(accountModal);
   }

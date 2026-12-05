@@ -38,9 +38,9 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
             <span id="dotOutlet${m.id}" class="dot"></span>
             <span>${m.name}</span>
             <span class="num" style="font-size:.7rem;color:var(--mute)">${m.code}</span>
-            <span id="protBadgeOutlet${m.id}" class="badge badge-p1 hidden" title="محمي من الفصل الجماعي التلقائي">🛡️ محمي</span>
+            <span id="protBadgeOutlet${m.id}" class="badge badge-ok hidden" title="محمي من الفصل الجماعي التلقائي">🛡️ محمي</span>
           </div>
-          <p id="descOutlet${m.id}" class="section-sub" style="margin-top:2px">${m.desc}</p>
+          <p id="descOutlet${m.id}" class="section-sub outlet-desc" style="margin-top:2px" title="${m.desc}">${m.desc}</p>
         </div>
         <span id="prioBadgeOutlet${m.id}" class="badge ${m.badgeClass} num">${m.badge}</span>
       </div>
@@ -60,7 +60,7 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
         </div>
       </div>
 
-      <div class="o-track outlet-load-track" title="مؤشر الحمل (الحد المستمر 7 A)">
+      <div class="o-track outlet-load-track" title="مؤشر الحمل (الحد المستمر ‎7 A‎)">
         <div id="loadBarOutlet${m.id}" class="o-track-fill"></div>
       </div>
 
@@ -235,7 +235,10 @@ export function patchOutletCards(state) {
 
     const isOnline = Boolean(state.isOnline);
     const tripInfo = getOutletTripInfo(state, o.id);
-    if (desc && o.name) desc.textContent = o.name;
+    if (desc && o.name) {
+      desc.textContent = o.name;
+      desc.title = o.name;
+    }
     if (protBadge) protBadge.classList.toggle('hidden', !o.isProtected);
     const outletAmps = Number(o.currentAmps || 0);
     ampsEl.textContent = isOnline ? `${outletAmps.toFixed(2)} A` : '--';
