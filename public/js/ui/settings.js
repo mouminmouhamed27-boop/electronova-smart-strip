@@ -195,7 +195,30 @@ export function initSettingsAndModals(controller, { showToast }) {
     openModal(resetModal);
   }
 
-  document.getElementById('btnResetEnergy')?.addEventListener('click', openResetModal);
+  const btnResetEnergy = document.getElementById('btnResetEnergy');
+  if (btnResetEnergy) {
+    let resetConfirmTimer = null;
+    const labelSpan = btnResetEnergy.querySelector('span');
+    const defaultLabel = labelSpan ? labelSpan.textContent : 'تصفير العداد';
+    const resetConfirmState = () => {
+      clearTimeout(resetConfirmTimer);
+      resetConfirmTimer = null;
+      delete btnResetEnergy.dataset.confirming;
+      btnResetEnergy.classList.remove('btn-confirming');
+      if (labelSpan) labelSpan.textContent = defaultLabel;
+    };
+    btnResetEnergy.addEventListener('click', async () => {
+      if (btnResetEnergy.dataset.confirming !== 'true') {
+        btnResetEnergy.dataset.confirming = 'true';
+        btnResetEnergy.classList.add('btn-confirming');
+        if (labelSpan) labelSpan.textContent = 'تأكيد المسح؟';
+        resetConfirmTimer = setTimeout(resetConfirmState, 4000);
+        return;
+      }
+      resetConfirmState();
+      await controller.resetEnergy();
+    });
+  }
   document.getElementById('btnCloseResetModal')?.addEventListener('click', () => closeModal(resetModal));
   document.getElementById('btnCancelReset')?.addEventListener('click', () => closeModal(resetModal));
   document.getElementById('btnConfirmReset')?.addEventListener('click', async () => {

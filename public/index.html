@@ -46,9 +46,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261205c">
-  <link rel="stylesheet" href="/css/base.css?v=20261205c">
-  <link rel="stylesheet" href="/css/components.css?v=20261205c">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261205d">
+  <link rel="stylesheet" href="/css/base.css?v=20261205d">
+  <link rel="stylesheet" href="/css/components.css?v=20261205d">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -169,6 +169,17 @@
 
       <!-- ── Main Content Screens ── -->
       <main class="main-content">
+        <!-- Single Unified Offline Banner -->
+        <div id="deviceOfflineBanner" class="offline-banner hidden" role="status" aria-live="polite">
+          <div class="offline-banner-info">
+            <i class="fa-solid fa-plug-circle-xmark"></i>
+            <span id="deviceOfflineMsg">الجهاز غير متصل</span>
+          </div>
+          <button id="btnOfflineRetry" type="button" class="btn btn-ghost btn-sm">
+            <i class="fa-solid fa-arrows-rotate"></i>
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
 
         <!-- ══════════ SCREEN 1: HOME (QUIET INSTRUMENT) ══════════ -->
         <section id="screen-home" class="screen active" aria-labelledby="title-home">
@@ -287,7 +298,7 @@
                       <h3 class="section-title">حماية الأحمال</h3>
                       <span id="loadWarnBadge" class="badge badge-p3 hidden">اقتراب من الحد</span>
                     </div>
-                    <p class="section-sub">تخفيف تلقائي للأولويات <bdi dir="ltr" class="num">P4 ← P3 ← P2</bdi> مع بقاء <bdi dir="ltr" class="num">P1</bdi> محمياً حتى حد <bdi dir="ltr" class="num">16 A</bdi></p>
+                    <p class="section-sub">تخفيف تلقائي للأحمال: يُفصل أولاً المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي) حتى حد <bdi dir="ltr" class="num">16 A</bdi></p>
                   </div>
                   <span id="loadRemainingCap" class="section-sub" style="font-weight:700">السعة المتبقية <bdi dir="ltr" class="num">--</bdi></span>
                 </div>
@@ -326,7 +337,7 @@
                       <tr>
                         <td><span class="badge badge-p3 num">2</span></td>
                         <td>الإجمالي <bdi dir="ltr" class="num">&gt; 12.8 A</bdi> مستمر</td>
-                        <td>تحذير «اقتراب من الحد» ثم فصل <bdi dir="ltr" class="num">P4 ← P3 ← P2</bdi> ويبقى <bdi dir="ltr" class="num">P1</bdi> محمياً</td>
+                        <td>تحذير «اقتراب من الحد» ثم يُفصل أولاً: المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي)</td>
                       </tr>
                       <tr>
                         <td><span class="badge badge-p4 num">3</span></td>
@@ -425,7 +436,7 @@
 
                 <div id="homeSafetyNotice" class="alert-banner-inline warn">
                   <i class="fa-solid fa-power-off"></i>
-                  <span>الأوامر معطّلة حتى يتصل الجهاز</span>
+                  <span>التحكم متوقف حتى يتصل الجهاز</span>
                 </div>
 
                 <div id="homeMiniActivityList" class="mini-feed"></div>
@@ -454,7 +465,7 @@
                 <i class="fa-solid fa-sliders" style="color:var(--accent)"></i>
                 <span>المخارج الذكية الأربعة</span>
               </h2>
-              <p class="section-sub">حد الأمان المستمر <bdi dir="ltr" class="num">7 A</bdi> للمخرج (قطع فوري عند <bdi dir="ltr" class="num">10 A</bdi>) — والحد الإجمالي للمشترك <bdi dir="ltr" class="num">16 A</bdi> (تخفيف تلقائي: <bdi dir="ltr" class="num">P4 → P3 → P2</bdi> ويبقى <bdi dir="ltr" class="num">P1</bdi> محمياً).</p>
+              <p class="section-sub">حد الأمان المستمر <bdi dir="ltr" class="num">7 A</bdi> للمخرج (قطع فوري عند <bdi dir="ltr" class="num">10 A</bdi>) — والحد الإجمالي للمشترك <bdi dir="ltr" class="num">16 A</bdi> (يُفصل أولاً: المخرج 4 ثم 3 ثم 2، والمخرج 1 محمي).</p>
             </div>
           </div>
           <div id="outletsContainer" class="outlets-grid"></div>
@@ -503,7 +514,7 @@
             <article class="card kpi-card">
               <div class="kpi-head"><span>أقصى قدرة تقديرية</span></div>
               <div class="kpi-val-wrap"><bdi dir="ltr" class="t-val-bdi"><span id="enPeakWatts" class="kpi-val num" style="color:var(--accent)">--</span><span class="kpi-unit num">W</span></bdi></div>
-              <div class="kpi-foot"><span>متوسط القدرة:</span><bdi dir="ltr" id="enAvgWatts" class="num">-- W</bdi></div>
+              <div class="kpi-foot"><span>متوسط القدرة:</span><bdi dir="ltr" id="enAvgWatts" class="num" style="white-space:nowrap">--</bdi></div>
             </article>
             <article class="card kpi-card">
               <div class="kpi-head"><span>التوقع الشهري</span></div>
@@ -511,7 +522,7 @@
                 <span id="enProjCost" class="kpi-val num" style="color:var(--danger)">--</span>
                 <span class="kpi-unit">ج.م</span>
               </div>
-              <div class="kpi-foot"><span>تقدير الاستهلاك:</span><bdi dir="ltr" id="enProjKwh" class="num">-- kWh</bdi></div>
+              <div class="kpi-foot"><span>تقدير الاستهلاك:</span><bdi dir="ltr" id="enProjKwh" class="num" style="white-space:nowrap">--</bdi></div>
             </article>
           </div>
 
@@ -947,6 +958,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261204g"></script>
+  <script type="module" src="/js/main.js?v=20261205d"></script>
 </body>
 </html>

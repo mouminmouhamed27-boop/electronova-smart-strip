@@ -300,6 +300,12 @@
   font-weight: 700;
 }
 
+.badge-prio {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
+  color: var(--dim);
+}
+
 .badge-p1 {
   background: var(--accent-bg);
   border-color: var(--accent-border);
@@ -447,6 +453,14 @@
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-bg);
   border-color: var(--danger);
+}
+
+/* Inline 4s two-click destructive confirmation state */
+.btn-confirming {
+  background: var(--danger-bg) !important;
+  border-color: var(--danger) !important;
+  color: var(--danger) !important;
+  font-weight: 800;
 }
 
 /* Energy Reset: calm Ghost button with subtle red border */
@@ -1034,14 +1048,31 @@
   overflow: hidden;
 }
 
+.o-cell.tile-offline,
+.outlet-card.card-offline {
+  opacity: 0.62;
+}
+
+.outlet-load-track {
+  height: 5px;
+}
+
 .o-track-fill {
   position: relative;
   height: 100%;
-  width: 0%;
-  background: var(--primary-gradient-h);
+  width: var(--load-pct, 0%);
+  background: var(--ok);
   border-radius: var(--radius-pill);
-  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.28s ease;
   overflow: hidden;
+}
+
+.o-track-fill.load-warn {
+  background: linear-gradient(90deg, var(--ok) 0%, var(--warn) 100%);
+}
+
+.o-track-fill.load-danger {
+  background: linear-gradient(90deg, var(--warn) 0%, var(--danger) 100%);
 }
 
 /* ── Smart Glass Switch (48px Hit Target + Crisp Toggle Track) ── */
@@ -2172,14 +2203,28 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 14px;
+  gap: 10px;
+  padding: 10px 16px;
   border-radius: var(--radius-md);
   background: var(--warn-bg);
   border: 1px solid var(--warn-border);
   color: var(--warn-text);
-  font-size: 0.76rem;
+  font-size: 0.8rem;
   font-weight: 700;
+}
+
+.offline-banner-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offline-banner .btn-ghost {
+  min-height: 36px;
+  padding: 4px 12px;
+  background: var(--surface);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
 }
 
 /* ── Glass Modals (24px Radius) ── */

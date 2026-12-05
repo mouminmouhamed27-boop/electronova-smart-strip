@@ -47,20 +47,24 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
       <div class="outlet-metrics">
         <div>
           <div class="metric-lbl">تيار (ACS712)</div>
-          <div id="ampsOutlet${m.id}" class="metric-val num" style="color:var(--accent)">-- A</div>
+          <div id="ampsOutlet${m.id}" class="metric-val num" dir="ltr" style="color:var(--accent)">-- A</div>
         </div>
         <div>
           <div class="metric-lbl">قدرة تقديرية</div>
-          <div id="wattsOutlet${m.id}" class="metric-val num" style="color:var(--accent-2)">-- W</div>
+          <div id="wattsOutlet${m.id}" class="metric-val num" dir="ltr" style="color:var(--accent-2)">-- W</div>
         </div>
         <div>
           <div class="metric-lbl">طاقة</div>
-          <div id="kwhOutlet${m.id}" class="metric-val num" style="color:var(--warn)">--</div>
+          <div id="kwhOutlet${m.id}" class="metric-val num" dir="ltr" style="color:var(--warn)">--</div>
         </div>
       </div>
 
+      <div class="o-track outlet-load-track" title="مؤشر الحمل (الحد المستمر 7 A)">
+        <div id="loadBarOutlet${m.id}" class="o-track-fill"></div>
+      </div>
+
       <div class="outlet-toggle-row">
-        <span id="stateLabelOutlet${m.id}" style="font-size:.82rem;font-weight:800;color:var(--dim)">مغلق (OFF)</span>
+        <span id="stateLabelOutlet${m.id}" style="font-size:.82rem;font-weight:800;color:var(--dim)">مُطفأ</span>
         <button id="switchOutlet${m.id}" class="switch" role="switch" aria-checked="false" aria-label="تشغيل أو فصل ${m.name}">
           <span class="switch-track"><span class="switch-thumb"></span></span>
         </button>
@@ -77,7 +81,7 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
       <details class="schedule-details">
         <summary>
           <span><i class="fa-regular fa-clock"></i> الجدولة والمؤقت والتخصيص</span>
-          <span id="schBadgeOutlet${m.id}" style="font-size:.72rem;color:var(--mute)">معطّل ▾</span>
+          <span id="schBadgeOutlet${m.id}" style="font-size:.72rem;color:var(--mute)">مُطفأ ▾</span>
         </summary>
         <div class="schedule-body">
           <!-- Shared Name & Critical Protection Lock -->
@@ -117,7 +121,7 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
           <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px">
             <div class="section-header" style="font-size:.75rem">
               <span style="color:var(--dim);font-weight:700">مؤقت سريع (عكس الحالة)</span>
-              <span id="timerLabel${m.id}" class="num" style="color:var(--accent);font-weight:800">معطّل</span>
+              <span id="timerLabel${m.id}" class="num" style="color:var(--accent);font-weight:800">مُطفأ</span>
             </div>
             <div class="timer-row">
               <select id="timerSel${m.id}" class="select" aria-label="مدة المؤقت لمخرج ${m.id}">
@@ -228,17 +232,24 @@ export function patchOutletCards(state) {
     if (!card || !sw) return;
 
     const isOnline = Boolean(state.isOnline);
-    const hasPrior = Number(state.lastHeartbeatMs || 0) > 0;
-    const showKwh = isOnline || (hasPrior && Number(o.totalKwh || 0) > 0);
     const tripInfo = getOutletTripInfo(state, o.id);
     if (desc && o.name) desc.textContent = o.name;
     if (protBadge) protBadge.classList.toggle('hidden', !o.isProtected);
-    ampsEl.textContent = isOnline ? `${Number(o.currentAmps || 0).toFixed(2)} A` : '-- A';
-    ampsEl.style.color = !isOnline ? 'var(--mute)' : (o.currentAmps >= 9.0 ? 'var(--danger)' : o.currentAmps > 7.0 ? 'var(--warn)' : 'var(--accent)');
-    wattsEl.textContent = isOnline ? `${Math.round(o.currentWatts || 0)} W` : '-- W';
+    const outletAmps = Number(o.currentAmps || 0);
+    ampsEl.textContent = isOnline ? `${outletAmps.toFixed(2)} A` : '--';
+    ampsEl.style.color = !isOnline ? 'var(--mute)' : (outletAmps >= 6.5 ? 'var(--danger)' : outletAmps >= 5.0 ? 'var(--warn)' : 'var(--ok)');
+    wattsEl.textContent = isOnline ? `${Math.round(o.currentWatts || 0)} W` : '--';
     wattsEl.style.color = !isOnline ? 'var(--mute)' : 'var(--accent)';
-    kwhEl.textContent = showKwh ? Number(o.totalKwh || 0).toFixed(3) : '--';
+    kwhEl.textContent = isOnline ? `${Number(o.totalKwh || 0).toFixed(3)} kWh` : '--';
     kwhEl.style.color = !isOnline ? 'var(--mute)' : 'var(--warn)';
+
+    const loadBar = document.getElementById(`loadBarOutlet${o.id}`);
+    if (loadBar) {
+      const pct = isOnline && o.state ? Math.min(100, Math.max(0, (outletAmps / 7) * 100)) : 0;
+      loadBar.style.setProperty('--load-pct', `${pct.toFixed(1)}%`);
+      loadBar.classList.toggle('load-warn', isOnline && o.state && outletAmps >= 5.0 && outletAmps < 6.5);
+      loadBar.classList.toggle('load-danger', isOnline && o.state && outletAmps >= 6.5);
+    }
     const isPending = (state.pendingUntil?.[o.id] || 0) > now;
     sw.setAttribute('aria-checked', ready && o.state ? 'true' : 'false');
     sw.setAttribute('aria-disabled', (!ready || isPending) ? 'true' : 'false');
@@ -272,12 +283,12 @@ export function patchOutletCards(state) {
         stateLabel.style.color = 'var(--danger)';
       } else {
         card.classList.add('card-offline');
-        card.title = 'غير متصل — وصّل ESP32 للتشغيل';
+        card.title = '';
         sw.classList.add('switch-offline');
-        sw.title = 'غير متصل';
+        sw.title = STRINGS.offLabel;
         dot.style.background = 'var(--mute)';
-        stateLabel.textContent = '🔒 غير متصل';
-        stateLabel.title = 'غير متصل';
+        stateLabel.textContent = STRINGS.offLabel;
+        stateLabel.title = STRINGS.offLabel;
         stateLabel.style.color = 'var(--mute)';
       }
     } else if (isPending) {
@@ -366,7 +377,7 @@ export function patchOutletCards(state) {
         enEl.checked = Boolean(sch.enabled);
         if (sch.onTime) onEl.value = sch.onTime;
         if (sch.offTime) offEl.value = sch.offTime;
-        schBadge.textContent = sch.enabled ? `${sch.onTime}–${sch.offTime} ▾` : 'معطّل ▾';
+        schBadge.textContent = sch.enabled ? `${sch.onTime}–${sch.offTime} ▾` : 'مُطفأ ▾';
         schBadge.style.color = sch.enabled ? 'var(--accent-2)' : 'var(--mute)';
       }
     }
@@ -378,7 +389,7 @@ export function patchOutletCards(state) {
         const actionWord = o.state ? 'فصل' : 'تشغيل';
         timerEl.textContent = `${actionWord} بعد ${formatSec(rem)}`;
       } else {
-        timerEl.textContent = 'معطّل';
+        timerEl.textContent = 'مُطفأ';
       }
     }
   });

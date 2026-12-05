@@ -550,7 +550,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         ? 'السحابة غير متصلة — لا يمكن التحكم حالياً.'
         : 'المشترك غير متصل بـ ESP32 حقيقي.';
       if (shakeTarget) onShake?.(shakeTarget);
-      addLog(`تعذر التنفيذ (غير متصل): ${reason}`, { level: 'info', category: 'info', source: 'web' });
+      addLog(`لم يُرسل — الجهاز غير متصل`, { level: 'info', category: 'sys', source: 'web' });
       return { ok: false, reason };
     }
     return { ok: true };
@@ -562,7 +562,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!safetyCheck.allowed) {
       onShake?.(shakeTarget || `outlet-${id}`);
       if (safetyCheck.offline) {
-        addLog(`مرفوض (مخرج ${id}): المشترك غير متصل`, { level: 'info', category: 'info', source: 'web' });
+        addLog(`لم يُرسل — الجهاز غير متصل (مخرج ${id})`, { level: 'info', category: 'sys', source: 'web' });
       } else {
         addLog(`محظور بأمان (مخرج ${id}): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
       }
@@ -598,7 +598,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!safetyCheck.allowed) {
       onShake?.(targetState ? shakeTarget : 'master-off');
       if (safetyCheck.offline) {
-        addLog('مرفوض (تشغيل/فصل الكل): المشترك غير متصل', { level: 'info', category: 'info', source: 'web' });
+        addLog(`لم يُرسل — الجهاز غير متصل (${targetState ? 'تشغيل الكل' : 'فصل الكل'})`, { level: 'info', category: 'sys', source: 'web' });
       } else {
         addLog(`محظور بأمان (الكل): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
       }
@@ -679,7 +679,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!safetyCheck.allowed) {
       onShake?.(`outlet-${id}`);
       if (safetyCheck.offline) {
-        addLog(`مرفوض (مؤقت مخرج ${id}): المشترك غير متصل`, { level: 'info', category: 'info', source: 'web' });
+        addLog(`لم يُرسل — الجهاز غير متصل (مؤقت مخرج ${id})`, { level: 'info', category: 'sys', source: 'web' });
       } else {
         addLog(`محظور (مؤقت مخرج ${id}): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
       }
@@ -1023,7 +1023,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const allowBrowserTts = Boolean(config.browserTtsFallback) || isRateLimited || isNonBackend;
     if (!audioBase64 && isRateLimited && !tts429ToastShown) {
       tts429ToastShown = true;
-      onToast?.('انتهت كوتا صوت Gemini اليومية — تم التحويل لصوت المتصفح مؤقتاً', 'warn');
+      onToast?.('تم تجاوز حد الصوت المتاح مؤقتاً — تم التحويل لصوت المتصفح', 'warn');
     }
     if (!audioBase64 && bar.voiceReplyEnabled && !allowBrowserTts) {
       console.warn('[Voice TTS] Missing audioBase64 for reply with browserTtsFallback=false:', text, ttsError ? `| ttsError: ${ttsError}` : '');
@@ -1097,7 +1097,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
               : (actions[0].type === 'all'
                   ? `تم ${actions[0].state ? 'تشغيل' : 'فصل'} جميع المخارج`
                   : `تم ${actions[0].state ? 'تشغيل' : 'فصل'} ${actions.map((a) => `مخرج ${a.id}`).join(' و ')}`))
-          : (blockedOffline && isEn ? 'Smart power strip is offline. Connect ESP32 first.' : lastErr);
+          : (blockedOffline ? (isEn ? 'Not sent — device is offline.' : 'لم يُرسل — الجهاز غير متصل') : lastErr);
 
         patchAssistantBar({
           statusText: okCount > 0 ? `⚡ ${reply}` : reply,
@@ -1105,7 +1105,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         });
         addLog(`"${heard}" ⬅ ${reply}`, {
           level: okCount > 0 ? 'cmd' : (blockedOffline ? 'info' : 'error'),
-          category: okCount > 0 ? 'cmd' : (blockedOffline ? 'info' : 'error'),
+          category: okCount > 0 ? 'cmd' : 'sys',
           source: 'voice'
         });
         speakReply(reply);
@@ -1214,7 +1214,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     patchAssistantBar({
       listening: true,
       speaking: false,
-      statusText: langShort === 'en' ? 'Connecting Gemini Live...' : 'جاري توصيل الصوت المباشر...',
+      statusText: langShort === 'en' ? 'Connecting Voice Assistant...' : 'جاري توصيل المساعد الصوتي...',
       statusMode: 'working'
     });
 
@@ -1262,9 +1262,12 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           if (name === 'control_outlet') {
             const label = args?.target === 'all' ? 'كل المخارج' : `مخرج ${args?.target}`;
             const verb = args?.state ? 'تشغيل' : 'فصل';
-            addLog(`${verb} ${label}`, {
+            const msg = result?.ok
+              ? `${verb} ${label}`
+              : (result?.deviceOffline ? `لم يُرسل — الجهاز غير متصل (${label})` : `لم يُرسل (${label})`);
+            addLog(msg, {
               level: result?.ok ? 'cmd' : 'info',
-              category: result?.ok ? 'cmd' : 'info',
+              category: result?.ok ? 'cmd' : 'sys',
               source: 'gemini_live'
             });
           } else if (name === 'rename_outlet' && result?.ok) {
@@ -1293,14 +1296,14 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
       liveSession = client;
       await client.start();
-      addLog('بدء محادثة صوتية مباشرة (Gemini Live)', { level: 'info', category: 'info', source: 'gemini_live' });
+      addLog('بدء محادثة عبر المساعد الصوتي', { level: 'info', category: 'sys', source: 'gemini_live' });
       return true;
     } catch (err) {
       try { preUnlockedOutputCtx?.close(); } catch (_) {}
       liveSession = null;
       patchAssistantBar({ listening: false, speaking: false });
       if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
-        addLog(`التحويل لتسجيل الصوت لـ Gemini (${err.message})`, { level: 'info', category: 'info', source: 'gemini_live' });
+        addLog(`تحويل تسجيل الصوت عبر المساعد الصوتي (${err.message})`, { level: 'info', category: 'sys', source: 'gemini_live' });
         await toggleAudioClipRecording();
         return false;
       }
@@ -1517,9 +1520,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         const cleanReply = String(rawErr).replace(/^[🚫🚨🔒⚡\s]+/, '').trim() || fallbackErr;
         const isOfflineErr = err.status === 503 || /offline|غير متصل|غير متاح/i.test(cleanReply);
         patchAssistantBar({ busy: false, statusText: cleanReply, statusMode: isOfflineErr ? 'idle' : 'bad' });
-        addLog(`أمر ذكي (${clean || 'صوت'}): ${cleanReply}`, {
+        addLog(`أمر صوتي (${clean || 'صوت'}): ${isOfflineErr ? 'لم يُرسل — الجهاز غير متصل' : cleanReply}`, {
           level: isOfflineErr ? 'info' : 'error',
-          category: isOfflineErr ? 'info' : 'error',
+          category: 'sys',
           source: 'ai_voice'
         });
         speakReply(cleanReply, {
@@ -1573,7 +1576,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   async function testVoiceAi() {
     if (!transport?.isBackend) {
-      onToast?.('اختبار Gemini متاح في وضع Backend فقط (أزل ?mock=1).', 'warn');
+      onToast?.('اختبار المساعد الصوتي متاح في وضع Backend فقط (أزل ?mock=1).', 'warn');
       return null;
     }
     if (!ensureAuthIfBackend()) return null;
@@ -1584,7 +1587,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     try {
       const res = await transport.testVoiceAi(speak, langShort);
       if (res?.voice) store.patch({ voiceStatus: res.voice });
-      const msg = `Gemini متصل (${res.model} • ${res.latencyMs}ms${res.ttsOk ? ' + صوت WAV' : ''})`;
+      const msg = `المساعد الصوتي متصل (${res.latencyMs}ms${res.ttsOk ? ' + صوت WAV' : ''})`;
+      addLog(msg, { level: 'ok', category: 'sys', source: 'ai_voice' });
       onToast?.(msg, 'ok');
       if (res.replyText) {
         speakReply(res.replyText, { audioBase64: res.audioBase64, mimeType: res.mimeType });
@@ -1592,7 +1596,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       return res;
     } catch (err) {
       transport.fetchVoiceStatus().then((v) => v?.voice && store.patch({ voiceStatus: v.voice })).catch(() => {});
-      onToast?.(err.message || 'تعذر الاتصال بـ Gemini', 'bad');
+      onToast?.(err.message || 'تعذر الاتصال بالمساعد الصوتي', 'bad');
       return null;
     }
   }
@@ -1721,7 +1725,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (!scene) return false;
 
     if (!isDeviceReady(st)) {
-      addLog(`مرفوض (مشهد ${scene.name}): الجهاز غير متصل`, { level: 'info', category: 'sys', source: 'web' });
+      addLog(`لم يُرسل — الجهاز غير متصل (مشهد ${scene.name})`, { level: 'info', category: 'sys', source: 'web' });
       return false;
     }
 

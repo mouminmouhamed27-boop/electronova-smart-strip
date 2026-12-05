@@ -3,7 +3,7 @@
  */
 
 import { store } from '../core/store.js';
-import { STRINGS } from '../strings.js';
+import { STRINGS, PRIORITY_LABELS } from '../strings.js';
 import {
   isOverheatLocked,
   isOverloadLocked,
@@ -94,14 +94,14 @@ function initQuickOutletsStrip(controller, openConfirmModal) {
       <div class="o-top">
         <div>
           <div id="quickTileTitle${id}" class="o-name">مخرج ${id}</div>
-          <span id="quickTilePrio${id}" class="o-prio num">P${id}</span>
+          <span id="quickTilePrio${id}" class="o-prio">${PRIORITY_LABELS[id] || `أولوية ${id}`}</span>
         </div>
         <button id="quickTileSwitch${id}" class="switch" type="button" role="switch" aria-checked="false" aria-label="تبديل مخرج ${id}">
           <span class="switch-track"><span class="switch-thumb"></span></span>
         </button>
       </div>
       <div class="o-mid">
-        <span id="quickTileWatts${id}" class="o-watts num offline">غير متصل</span>
+        <span id="quickTileWatts${id}" class="o-watts num offline">--</span>
         <span id="quickTileAmps${id}" class="o-amps num"></span>
       </div>
       <div id="quickTileTripBox${id}" class="o-trip-actions hidden">
@@ -190,8 +190,8 @@ function renderLoadProtectionLadder(state, ready) {
     orderSpan.textContent = orderLabels[pNum] || `أولوية ${pNum}`;
 
     const prioSpan = document.createElement('span');
-    prioSpan.className = 'shed-prio num';
-    prioSpan.textContent = `P${pNum}`;
+    prioSpan.className = 'shed-prio';
+    prioSpan.textContent = PRIORITY_LABELS[pNum] || `أولوية ${pNum}`;
 
     const nameSpan = document.createElement('span');
     nameSpan.className = 'shed-name';
@@ -322,7 +322,7 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
       notice.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span>اقتراب من الحد المستمر (${Number(state.safety?.totalAmps || 0).toFixed(1)} A &ge; 12.8 A)</span>`;
     } else if (!ready) {
       notice.classList.add('warn');
-      notice.innerHTML = '<i class="fa-solid fa-power-off"></i><span>الأوامر معطّلة حتى يتصل الجهاز</span>';
+      notice.innerHTML = '<i class="fa-solid fa-power-off"></i><span>التحكم متوقف حتى يتصل الجهاز</span>';
     } else {
       notice.classList.add('ok');
       notice.innerHTML = '<i class="fa-solid fa-check"></i><span>لا توجد تنبيهات أمان نشطة</span>';
@@ -444,12 +444,19 @@ function renderActivityDrawer(state) {
     backdrop.setAttribute('aria-hidden', String(!isOpen));
   }
 
+  const normLogCategory = (e) => {
+    if (e?.category === 'cmd' || e?.category === 'alert' || e?.category === 'sys') return e.category;
+    if (e?.level === 'cmd') return 'cmd';
+    if (e?.level === 'alert' || e?.level === 'bad') return 'alert';
+    return 'sys';
+  };
+
   const logs = state.logs || [];
   const counts = {
     all: logs.length,
-    cmd: logs.filter((e) => e.category === 'cmd').length,
-    alert: logs.filter((e) => e.category === 'alert').length,
-    sys: logs.filter((e) => e.category === 'sys').length
+    cmd: logs.filter((e) => normLogCategory(e) === 'cmd').length,
+    alert: logs.filter((e) => normLogCategory(e) === 'alert').length,
+    sys: logs.filter((e) => normLogCategory(e) === 'sys').length
   };
   const cntMap = { all: 'cntFilterAll', cmd: 'cntFilterCmd', alert: 'cntFilterAlert', sys: 'cntFilterSys' };
   Object.entries(cntMap).forEach(([k, id]) => {
@@ -467,7 +474,7 @@ function renderActivityDrawer(state) {
   list.innerHTML = '';
 
   const filtered = logs
-    .filter((entry) => activeFilter === 'all' || entry.category === activeFilter)
+    .filter((entry) => activeFilter === 'all' || normLogCategory(entry) === activeFilter)
     .slice()
     .reverse();
 
@@ -553,9 +560,40 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
 
   document.getElementById('espChip')?.addEventListener('click', () => controller.requestSync());
   document.getElementById('btnRetrySyncBanner')?.addEventListener('click', () => controller.requestSync());
+  document.getElementById('btnOfflineRetry')?.addEventListener('click', () => {
+    if (store.getState().cloudStatus !== 'connected') {
+      controller.reconnect();
+    } else {
+      controller.requestSync();
+    }
+  });
   document.getElementById('cloudChip')?.addEventListener('click', () => controller.reconnect());
   document.getElementById('btnMasterOn')?.addEventListener('click', () => controller.setAll(true));
-  document.getElementById('btnClearLogs')?.addEventListener('click', () => controller.clearLogs());
+
+  const btnClearLogs = document.getElementById('btnClearLogs');
+  if (btnClearLogs) {
+    let clearTimer = null;
+    const span = btnClearLogs.querySelector('span');
+    const defaultLabel = span ? span.textContent : 'مسح السجل';
+    const resetClearBtn = () => {
+      clearTimeout(clearTimer);
+      clearTimer = null;
+      delete btnClearLogs.dataset.confirming;
+      btnClearLogs.classList.remove('btn-confirming');
+      if (span) span.textContent = defaultLabel;
+    };
+    btnClearLogs.addEventListener('click', () => {
+      if (btnClearLogs.dataset.confirming !== 'true') {
+        btnClearLogs.dataset.confirming = 'true';
+        btnClearLogs.classList.add('btn-confirming');
+        if (span) span.textContent = 'تأكيد المسح؟';
+        clearTimer = setTimeout(resetClearBtn, 4000);
+        return;
+      }
+      resetClearBtn();
+      controller.clearLogs();
+    });
+  }
   document.getElementById('btnDrawerExportCsv')?.addEventListener('click', () => controller.exportEnergyCsv());
   document.getElementById('btnBellLogs')?.addEventListener('click', () => controller.setActivityDrawerOpen(true));
   document.getElementById('btnOpenLogsFromHealth')?.addEventListener('click', () => controller.setActivityDrawerOpen(true));
@@ -758,6 +796,16 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
     const hasPrior = Number(state.lastHeartbeatMs || 0) > 0;
     const staleAgo = hasPrior ? formatRelativeTime(state.lastHeartbeatMs) : '';
 
+    // Unified single Offline Banner at top of workspace
+    const offlineBanner = document.getElementById('deviceOfflineBanner');
+    const offlineMsg = document.getElementById('deviceOfflineMsg');
+    if (offlineBanner && offlineMsg) {
+      offlineBanner.classList.toggle('hidden', isOnline);
+      offlineMsg.textContent = hasPrior
+        ? `الجهاز غير متصل • آخر اتصال ${staleAgo}`
+        : 'الجهاز غير متصل';
+    }
+
     const temp = Number(state.safety.temperatureC ?? 25);
     const tempPct = isOnline ? Math.min(100, Math.max(0, (temp / 65) * 100)) : 0;
     const tempColor = !isOnline ? 'var(--mute)' : (temp >= 65 ? 'var(--danger)' : temp >= 60 ? 'var(--warn)' : 'var(--accent)');
@@ -927,12 +975,14 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       const tripInfo = getOutletTripInfo(state, o.id);
       const isTripped = Boolean(tripInfo && !o.state);
       tile.classList.toggle('tripped', isTripped);
+      tile.classList.toggle('tile-offline', !ready && !isTripped);
 
       if (title) title.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
       const pNum = o.priority || o.id;
+      const prioWord = PRIORITY_LABELS[pNum] || `أولوية ${pNum}`;
       if (prio) {
-        prio.className = `o-prio num${o.isProtected || pNum === 1 ? ' prot' : ''}`;
-        prio.textContent = o.isProtected || pNum === 1 ? `P${pNum} محمي` : `P${pNum}`;
+        prio.className = `o-prio${o.isProtected || pNum === 1 ? ' prot' : ''}`;
+        prio.textContent = o.isProtected || pNum === 1 ? `${prioWord} • محمي` : prioWord;
       }
 
       const isBlocked = !ready || (!o.state && (sensorFault || overheat || latched || overload));
@@ -941,15 +991,15 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       sw.classList.toggle('switch-offline', !ready);
       sw.classList.toggle('switch-locked', isTripped || isBlocked);
       sw.title = !ready
-        ? 'غير متصل'
+        ? STRINGS.offLabel
         : isTripped
-          ? 'فُصل للحماية — اضغط إعادة التشغيل للتأكيد'
+          ? 'فصل أمان — اضغط إعادة التشغيل للتأكيد'
           : (o.state ? `فصل مخرج ${o.id}` : `تشغيل مخرج ${o.id}`);
 
       if (tripBox) {
         if (isTripped) {
           tripBox.classList.remove('hidden');
-          if (tripReasonEl) tripReasonEl.textContent = tripInfo.reason || 'فصل حماية';
+          if (tripReasonEl) tripReasonEl.textContent = tripInfo.reason || 'فصل أمان';
           if (reenableBtn) reenableBtn.disabled = !ready;
         } else {
           tripBox.classList.add('hidden');
@@ -963,27 +1013,33 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
         }
         if (ampsEl) ampsEl.textContent = '';
         if (barEl) {
-          barEl.style.width = '100%';
-          barEl.style.background = 'var(--danger)';
+          barEl.style.setProperty('--load-pct', '100%');
+          barEl.classList.remove('load-warn');
+          barEl.classList.add('load-danger');
         }
       } else if (!ready) {
         if (wattsEl) {
-          wattsEl.textContent = 'غير متصل';
-          wattsEl.className = 'o-watts offline';
+          wattsEl.textContent = '--';
+          wattsEl.className = 'o-watts num offline';
         }
         if (ampsEl) ampsEl.textContent = '';
-        if (barEl) barEl.style.width = '0%';
+        if (barEl) {
+          barEl.style.setProperty('--load-pct', '0%');
+          barEl.classList.remove('load-warn', 'load-danger');
+        }
       } else {
         const w = o.state ? Math.round(o.currentWatts || 0) : 0;
         const a = o.state ? Number(o.currentAmps || 0) : 0;
         if (wattsEl) {
-          wattsEl.textContent = `${w} W`;
+          wattsEl.innerHTML = `<bdi dir="ltr" style="white-space:nowrap">${w} W</bdi>`;
           wattsEl.className = 'o-watts num';
         }
-        if (ampsEl) ampsEl.textContent = `${a.toFixed(2)} / 7 A`;
+        if (ampsEl) ampsEl.innerHTML = `<bdi dir="ltr" style="white-space:nowrap">${a.toFixed(2)} / 7 A</bdi>`;
         if (barEl) {
-          barEl.style.width = `${Math.min(100, (a / 7) * 100)}%`;
-          barEl.style.background = a >= 6.5 ? 'var(--danger)' : a >= 5 ? 'var(--warn)' : 'var(--accent)';
+          const pct = o.state ? Math.min(100, Math.max(0, (a / 7) * 100)) : 0;
+          barEl.style.setProperty('--load-pct', `${pct.toFixed(1)}%`);
+          barEl.classList.toggle('load-warn', o.state && a >= 5 && a < 6.5);
+          barEl.classList.toggle('load-danger', o.state && a >= 6.5);
         }
       }
     });
