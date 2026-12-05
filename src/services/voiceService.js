@@ -120,10 +120,10 @@ class VoiceService {
     const volts = Math.round(dev.safety?.volts ?? 220);
     const activeOutlets = (dev.outlets || []).filter((o) => o.state);
     const activeListAr = activeOutlets.length > 0
-      ? activeOutlets.map((o) => `مخرج ${o.id}`).join(' و ')
+      ? activeOutlets.map((o) => (o.name ? `مخرج ${o.id} (${o.name})` : `مخرج ${o.id}`)).join(' و ')
       : 'مفيش أي مخرج شغال دلوقتي';
     const activeListEn = activeOutlets.length > 0
-      ? `Outlet(s) ${activeOutlets.map((o) => o.id).join(', ')} ON`
+      ? `Outlet(s) ${activeOutlets.map((o) => (o.name ? `${o.id} (${o.name})` : `${o.id}`)).join(', ')} ON`
       : 'no outlets currently ON';
 
     let feedbackAr = '';
@@ -140,10 +140,12 @@ class VoiceService {
     } else {
       const connAr = dev.isOnline ? 'متصل أونلاين' : 'غير متصل حالياً';
       const connEn = dev.isOnline ? 'online' : 'currently offline';
+      const tripAr = dev.safety?.activeTrip?.reasonText ? `، فصل أمان: ${dev.safety.activeTrip.reasonText}` : '';
+      const tripEn = dev.safety?.activeTrip?.reasonText ? `, active safety trip: ${dev.safety.activeTrip.reasonText}` : '';
       const alertAr = dev.safety?.alert && dev.safety.alert !== 'OK' ? `، تنبيه الأمان: ${dev.safety.alert}` : '';
       const alertEn = dev.safety?.alert && dev.safety.alert !== 'OK' ? `, safety alert: ${dev.safety.alert}` : '';
-      feedbackAr = `المشترك ${connAr}. ${activeListAr}. الحرارة ${temp} درجة، والسحب ${amps} أمبير (${watts} واط)${alertAr}.`;
-      feedbackEn = `Power strip is ${connEn}, ${activeListEn}. Temp ${temp}°C, load ${amps}A (${watts}W)${alertEn}.`;
+      feedbackAr = `المشترك ${connAr}. ${activeListAr}. الحرارة ${temp} درجة، والسحب ${amps} أمبير (${watts} واط)${alertAr}${tripAr}.`;
+      feedbackEn = `Power strip is ${connEn}, ${activeListEn}. Temp ${temp}°C, load ${amps}A (${watts}W)${alertEn}${tripEn}.`;
     }
 
     return {
@@ -437,16 +439,30 @@ class VoiceService {
 
   _buildStripContext() {
     const dev = storage.getDeviceState();
+    const s = dev.safety || {};
     const outletList = (dev.outlets || [])
       .map((o) => `Outlet ${o.id}: "${o.name}" (Priority P${o.priority}, ${o.isProtected ? 'Protected' : 'Normal'}, currently ${o.state ? 'ON' : 'OFF'}, ${o.currentAmps}A)`)
       .join('\n');
-    const stateSummary = `Strip state: Online=${dev.isOnline}, Mode=${dev.connectionMode}, Temp=${dev.safety.temperatureC}C, Total=${dev.safety.totalAmps}A/16A, Watts=${dev.safety.totalWatts}W, Energy=${dev.safety.totalKwh}kWh, Cost=${dev.safety.costEgp}EGP, Alert=${dev.safety.alert}.`;
+    const locks = [
+      s.isOverheatLocked ? 'OVERHEAT_LOCK' : null,
+      s.isOverloadBlocked ? 'OVERLOAD_LOCK' : null,
+      s.isOvercurrentLatched ? 'OVERCURRENT_LATCH' : null,
+      s.isSensorFault ? 'SENSOR_FAULT' : null
+    ].filter(Boolean);
+    const lockNote = locks.length ? `, Locks=[${locks.join(',')}]` : '';
+    const tripNote = s.activeTrip
+      ? `, ActiveTrip=${s.activeTrip.level || 'trip'} (${s.activeTrip.reasonText || s.lastTripReason || 'safety trip'})`
+      : (s.lastTripReason ? `, LastTrip=${s.lastTripReason}` : '');
+    const stateSummary = `Strip state: Online=${dev.isOnline}, Mode=${dev.connectionMode}, Temp=${s.temperatureC}C, Total=${s.totalAmps}A/16A, Watts=${s.totalWatts}W, Energy=${s.totalKwh}kWh, Cost=${s.costEgp}EGP, Alert=${s.alert}${lockNote}${tripNote}.`;
     return { dev, outletList, stateSummary };
   }
 
   _buildAssistantSystemPrompt({ forLive = false, language = 'auto' } = {}) {
     const { outletList, stateSummary } = this._buildStripContext();
     const isEn = String(language || '').toLowerCase().startsWith('en');
+    const snapshotLabel = forLive
+      ? 'Initial strip snapshot at session start (outlet names/IDs; live states may change — ALWAYS call get_device_status before answering status questions):'
+      : 'Current live strip state:';
     const base = isEn
       ? [
           'You are ElectroNova, an intelligent, warm, clear English AI voice assistant for a 4-outlet IoT Smart Power Strip.',
@@ -461,7 +477,7 @@ class VoiceService {
           '  * Internet ("wifi is down", "turn on router") -> match router/internet outlet.',
           '  * Sleep/leaving ("good night", "going to sleep", "leaving the lab") -> turn OFF lights and non-protected outlets safely (keep Protected P1 outlets ON unless user explicitly asks to shut everything down).',
           '  * Assignment/renaming ("fan is on port 4", "rename outlet 4 to heater") -> include action type "rename" (id 1..4, name) and toggle state if requested.',
-          `Current live strip state:\n${stateSummary}\n${outletList}`
+          `${snapshotLabel}\n${stateSummary}\n${outletList}`
         ]
       : [
           'You are ElectroNova, a highly intelligent, warm, street-smart Egyptian Arabic AI voice assistant for a 4-outlet IoT Smart Power Strip.',
@@ -476,7 +492,7 @@ class VoiceService {
           '  * Internet/connectivity ("النت فصل", "عايز النت", "شغل الراوتر") -> match router ("راوتر", "نت", "router").',
           '  * Sleep/leaving ("رايح أنام", "هنام", "تصبح على خير", "أنا خارج", "قفل المعمل") -> turn OFF lights and non-protected outlets safely (protect critical devices unless user explicitly says "اقفل الكل").',
           '  * Assignment/renaming ("المروحة على بورت 4", "سمي مخرج 4 مروحة", "المروحة في 4 وشغلها") -> include action type "rename" (id 1..4, name) and toggle state if requested.',
-          `Current live strip state:\n${stateSummary}\n${outletList}`
+          `${snapshotLabel}\n${stateSummary}\n${outletList}`
         ];
 
     if (forLive) {
@@ -484,7 +500,10 @@ class VoiceService {
         isEn
           ? 'LIVE VOICE RULES: Keep spoken replies short (1-2 natural English sentences, no markdown or emojis).'
           : 'LIVE VOICE RULES: Keep spoken replies short (1-2 natural Egyptian Arabic sentences, no markdown or emojis).',
-        'Whenever the user asks to turn ON/OFF outlets, rename an outlet, or check live sensors/status, ALWAYS call the matching tool (control_outlet, rename_outlet, get_strip_status) first and base your reply strictly on the tool result (e.g., if the ESP32 strip is offline or safety-locked, explain clearly).'
+        isEn
+          ? 'CRITICAL LIVE STATUS RULE: Outlet states (ON/OFF), temperature, current, connection status, and safety locks/trips change continuously manually or due to emergency trips. NEVER answer from memory or earlier messages about any outlet state, temperature, current, or trip reason. You MUST call `get_device_status` every single time before answering any question about the current status.'
+          : 'حالة المخارج والحرارة والأمان تتغير باستمرار يدوياً أو بسبب فصل طارئ. ممنوع تماماً الإجابة من ذاكرتك أو من رسائل سابقة عن حالة أي مخرج (شغال/مطفي) أو الحرارة أو التيار أو سبب الفصل. لازم تستدعي أداة `get_device_status` في كل مرة قبل ما تجاوب على أي سؤال عن الحالة الحالية.',
+        'Whenever the user asks to turn ON/OFF outlets, rename an outlet, or check live sensors/status, ALWAYS call the matching tool (control_outlet, rename_outlet, get_device_status) first and base your reply strictly on the tool result (e.g., if the ESP32 strip is offline or safety-locked, explain clearly).'
       );
     } else {
       base.push(
@@ -805,6 +824,7 @@ class VoiceService {
     const systemInstruction = this._buildAssistantSystemPrompt({ forLive: false, language });
 
     const contextPrompt = [
+      'LIVE DEVICE STATE RIGHT NOW (authoritative for this turn; ignore any earlier state in previous turns):',
       stateSummary,
       outletList,
       cleanTranscript
@@ -1014,8 +1034,8 @@ class VoiceService {
               }
             },
             {
-              name: 'get_strip_status',
-              description: 'Get live strip temperature, total amps, watts, energy, online status, and all 4 outlet names/states.',
+              name: 'get_device_status',
+              description: 'Get the latest real-time status of all 4 outlets (names, ON/OFF states, current amps), temperature, total amps, watts, online status, and any active safety lock or protection trip (activeTrip). Always call this before answering any status question.',
               parameters: { type: 'OBJECT', properties: {} }
             }
           ]

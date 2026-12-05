@@ -379,8 +379,37 @@ exports.executeLiveAction = (req, res) => {
   }
 
   try {
-    if (name === 'get_strip_status') {
-      return res.json({ ok: true, deviceState: storage.getDeviceState() });
+    if (name === 'get_device_status' || name === 'get_strip_status') {
+      const dev = storage.getDeviceState();
+      const s = dev.safety || {};
+      return res.json({
+        ok: true,
+        isOnline: Boolean(dev.isOnline),
+        connectionMode: dev.connectionMode || 'offline',
+        outlets: (dev.outlets || []).map((o) => ({
+          id: o.id,
+          name: o.name,
+          state: Boolean(o.state),
+          status: o.state ? 'ON' : 'OFF',
+          currentAmps: Number(o.currentAmps || 0),
+          priority: o.priority,
+          isProtected: Boolean(o.isProtected)
+        })),
+        safety: {
+          temperatureC: s.temperatureC,
+          totalAmps: s.totalAmps,
+          totalWatts: s.totalWatts,
+          totalKwh: s.totalKwh,
+          alert: s.alert || 'OK',
+          isOverheatLocked: Boolean(s.isOverheatLocked),
+          isOverloadBlocked: Boolean(s.isOverloadBlocked),
+          isSensorFault: Boolean(s.isSensorFault),
+          isOvercurrentLatched: Boolean(s.isOvercurrentLatched),
+          activeTrip: s.activeTrip || null,
+          lastTripReason: s.lastTripReason || null
+        },
+        deviceState: dev
+      });
     }
 
     if (name === 'rename_outlet') {

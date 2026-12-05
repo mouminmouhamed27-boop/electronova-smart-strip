@@ -316,7 +316,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     } catch (_) {}
   }
 
-  function handleTelemetryPayload(raw, retained = false) {
+  function handleTelemetryPayload(raw, retained = false, { skipLivePush = false, syncLiveOnly = false } = {}) {
     const prev = store.getState();
     const normalizedRaw = (raw && typeof raw === 'object' && !raw.diagnostics && (raw.fw || raw.firmware || raw.fwVersion || raw.wifiRssi !== undefined))
       ? {
@@ -409,6 +409,19 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       addLog(STRINGS.overloadBanner(parsedState.safety.alert), { level: 'alert', category: 'alert', source: 'safety_engine' });
       playSafetyAlertBeep(Boolean(config.voiceBeeps));
     }
+
+    if (syncLiveOnly) {
+      maybePushLiveStateUpdate({ syncOnly: true });
+    } else if (!skipLivePush) {
+      const isNewUrgentSafety = !retained && Boolean(
+        (nextTrip && nextTrip.id !== prevTripId && !isTripAcked(nextTrip)) ||
+        (!wasSensorFault && isSensorFault) ||
+        (!wasLatched && isLatched) ||
+        (!wasOverheat && isOverheat) ||
+        (!wasOverload && isOverload)
+      );
+      maybePushLiveStateUpdate({ urgent: isNewUrgentSafety, trip: nextTrip });
+    }
   }
 
   function handleTransportMessage({ kind, data, deviceState, text, retained }) {
@@ -417,16 +430,18 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       if (statusText === 'offline') {
         store.patch({ isOnline: false, connectionMode: 'offline' });
         addLog('انقطاع اتصال المشترك (LWT Offline)', { level: 'info', category: 'info', source: 'esp32_lwt' });
+        maybePushLiveStateUpdate({ urgent: false });
       } else if (statusText === 'online' && !retained) {
         store.patch({ isOnline: true, lastHeartbeatMs: Date.now() });
         addLog('المشترك متصل أونلاين (LWT Online)', { level: 'ok', category: 'info', source: 'esp32_lwt' });
+        maybePushLiveStateUpdate({ urgent: false });
       }
       return;
     }
 
     if (kind === 'protection_trip' && data) {
       if (deviceState) {
-        handleTelemetryPayload(deviceState, false);
+        handleTelemetryPayload(deviceState, false, { skipLivePush: true });
       }
       const trip = isTripAcked(data) ? { ...data, acknowledged: true } : data;
       store.setState((curr) => ({
@@ -437,6 +452,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           lastTripReason: trip.reasonText || curr.safety.lastTripReason
         }
       }));
+      maybePushLiveStateUpdate({ urgent: !isTripAcked(trip), trip });
       const safeTs = Number(trip.ts) >= 1700000000000 ? Number(trip.ts) : Date.now();
       addLog(trip.reasonText || 'فصل حماية كهربائية', {
         level: 'alert',
@@ -644,6 +660,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
             ...prev,
             outlets: prev.outlets.map((o) => (o.id === id ? { ...o, ...res.outlet } : o))
           }));
+          maybePushLiveStateUpdate({ urgent: false });
         }
         addLog(`تحديث إعدادات مخرج ${id}`, { level: 'cmd', category: 'cmd', source: 'web' });
         return true;
@@ -901,10 +918,78 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   let speechResumeTimer = null;
   let voiceEngine = null;
   let liveSession = null;
+  let lastLiveSignature = null;
+  let lastUrgentTripId = null;
+  let liveLangShort = 'ar';
   let mediaRecorder = null;
   let mediaStream = null;
   let audioChunks = [];
   let recordAutoStopTimer = null;
+
+  function computeLiveStateSignature(st) {
+    if (!st) return '';
+    const s = st.safety || {};
+    const outletsSig = (st.outlets || [])
+      .map((o) => `${o.id}:${o.name || ''}:${o.state ? 1 : 0}`)
+      .join('|');
+    const safetySig = [
+      st.isOnline ? 1 : 0,
+      s.isOverheatLocked ? 1 : 0,
+      s.isOverloadBlocked ? 1 : 0,
+      s.isSensorFault ? 1 : 0,
+      s.isOvercurrentLatched ? 1 : 0,
+      s.alert || 'OK',
+      s.activeTrip?.id || '',
+      s.activeTrip?.level || ''
+    ].join(':');
+    return `${outletsSig}#${safetySig}`;
+  }
+
+  function formatLiveStateSummary(st, { urgent = false, trip = null } = {}) {
+    const s = st.safety || {};
+    const outletsStr = (st.outlets || [])
+      .map((o) => `${o.id}(${o.name || `مخرج ${o.id}`})=${o.state ? 'ON' : 'OFF'}`)
+      .join(', ');
+    const locks = [
+      s.isOverheatLocked ? 'overheat' : null,
+      s.isOverloadBlocked ? 'overload' : null,
+      s.isOvercurrentLatched ? 'overcurrent_latch' : null,
+      s.isSensorFault ? 'sensor_fault' : null
+    ].filter(Boolean);
+    const activeTrip = trip || s.activeTrip;
+    const safetyStr = locks.length ? locks.join('+') : (s.alert || 'OK');
+    const temp = Number(s.temperatureC ?? 0).toFixed(1);
+    const amps = Number(s.totalAmps ?? 0).toFixed(2);
+
+    if (urgent) {
+      const reason = activeTrip?.reasonText || s.lastTripReason || safetyStr;
+      const promptNote = liveLangShort === 'en'
+        ? 'Urgent safety trip occurred. Alert the user briefly now.'
+        : 'حصل فصل أمان طارئ دلوقتي. نبّه المستخدم باختصار فوراً.';
+      return `[URGENT PROTECTION_TRIP] ${reason}. Online=${Boolean(st.isOnline)}; Temp=${temp}C; Total=${amps}A; Safety=${safetyStr}; Outlets: ${outletsStr}. ${promptNote}`;
+    }
+    return `[LIVE STATE UPDATE - DO NOT SPEAK] Online=${Boolean(st.isOnline)}; Temp=${temp}C; Total=${amps}A; Safety=${safetyStr}${activeTrip ? `; Trip=${activeTrip.reasonText || activeTrip.level}` : ''}; Outlets: ${outletsStr}.`;
+  }
+
+  function maybePushLiveStateUpdate({ urgent = false, trip = null, syncOnly = false } = {}) {
+    if (!liveSession?.isActive?.()) return false;
+    const st = store.getState();
+    const sig = computeLiveStateSignature(st);
+    if (syncOnly) {
+      lastLiveSignature = sig;
+      return false;
+    }
+    const tripId = trip?.id || st.safety?.activeTrip?.id || null;
+    if (sig === lastLiveSignature && !(urgent && tripId && tripId !== lastUrgentTripId)) {
+      return false;
+    }
+    lastLiveSignature = sig;
+    if (urgent && tripId) {
+      lastUrgentTripId = tripId;
+    }
+    const summary = formatLiveStateSummary(st, { urgent, trip });
+    return liveSession.pushStateUpdate(summary, { urgent });
+  }
 
   function patchAssistantBar(partial) {
     store.setState((prev) => ({
@@ -1219,6 +1304,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     let liveUserText = '';
     let liveModelText = '';
     const langShort = (store.getState().assistantBar?.lang || 'ar-EG').startsWith('en') ? 'en' : 'ar';
+    liveLangShort = langShort;
 
     patchAssistantBar({
       listening: true,
@@ -1266,7 +1352,26 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         async onToolCall({ name, args }) {
           const result = await transport.executeLiveVoiceAction(name, args, langShort);
           if (result?.deviceState) {
-            handleTelemetryPayload(result.deviceState, true);
+            handleTelemetryPayload(result.deviceState, true, { syncLiveOnly: true });
+          }
+          if ((name === 'get_device_status' || name === 'get_strip_status') && !result?.outlets) {
+            const st = store.getState();
+            return {
+              ok: true,
+              isOnline: Boolean(st.isOnline),
+              connectionMode: st.connectionMode,
+              outlets: (st.outlets || []).map((o) => ({
+                id: o.id,
+                name: o.name,
+                state: Boolean(o.state),
+                status: o.state ? 'ON' : 'OFF',
+                currentAmps: Number(o.currentAmps || 0),
+                priority: o.priority,
+                isProtected: Boolean(o.isProtected)
+              })),
+              safety: st.safety,
+              ...(result || {})
+            };
           }
           if (name === 'control_outlet') {
             const label = args?.target === 'all' ? 'كل المخارج' : `مخرج ${args?.target}`;
@@ -1294,6 +1399,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         onClose() {
           if (liveSession === client) {
             liveSession = null;
+            lastLiveSignature = null;
+            lastUrgentTripId = null;
           }
           patchAssistantBar({
             listening: false,
@@ -1305,11 +1412,15 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
       liveSession = client;
       await client.start();
+      lastLiveSignature = computeLiveStateSignature(store.getState());
+      lastUrgentTripId = store.getState().safety?.activeTrip?.id || null;
       addLog('بدء محادثة عبر المساعد الصوتي', { level: 'info', category: 'sys', source: 'gemini_live' });
       return true;
     } catch (err) {
       try { preUnlockedOutputCtx?.close(); } catch (_) {}
       liveSession = null;
+      lastLiveSignature = null;
+      lastUrgentTripId = null;
       patchAssistantBar({ listening: false, speaking: false });
       if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
         addLog(`تحويل تسجيل الصوت عبر المساعد الصوتي (${err.message})`, { level: 'info', category: 'sys', source: 'gemini_live' });
@@ -1334,6 +1445,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     if (liveSession) {
       liveSession.stop();
       liveSession = null;
+      lastLiveSignature = null;
+      lastUrgentTripId = null;
       patchAssistantBar({
         listening: false,
         speaking: false,

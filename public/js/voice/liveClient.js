@@ -450,6 +450,18 @@ export function createLiveVoiceClient({
         return true;
       }
       return false;
+    },
+    pushStateUpdate(summaryText, { urgent = false } = {}) {
+      if (closed || !setupReady || !ws || ws.readyState !== WebSocket.OPEN) return false;
+      const text = String(summaryText || '').trim();
+      if (!text) return false;
+      ws.send(JSON.stringify({
+        clientContent: {
+          turns: [{ role: 'user', parts: [{ text }] }],
+          turnComplete: Boolean(urgent)
+        }
+      }));
+      return true;
     }
   };
 }
