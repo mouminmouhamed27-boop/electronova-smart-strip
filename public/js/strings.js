@@ -42,5 +42,5 @@ export const STRINGS = {
   latchedBanner: '🔒 قفل دائم للتيار الزائد (3 فصلات متتالية): افصل الأحمال الخطرة أولاً ثم اضغط فك القفل يدوياً.',
   voltageBanner: (v) => `تحذير جهد غير مستقر (${v.toFixed(1)}V AC): خارج النطاق الآمن 190V–250V.`,
   blockedToast: (reason) => `تم الحظر: ${reason}`,
-  authRequired: 'سجّل الدخول أولاً لتنفيذ هذا الإجراء عبر الـ Backend.'
+  authRequired: 'سجّل الدخول للتحكم'
 };

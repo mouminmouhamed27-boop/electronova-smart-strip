@@ -53,6 +53,7 @@ export function initSettingsAndModals(controller, { showToast }) {
   });
 
   document.getElementById('btnMasterOff')?.addEventListener('click', () => {
+    if (controller.ensureAuth && !controller.ensureAuth()) return;
     openConfirmModal({
       heading: 'تأكيد فصل جميع المخارج',
       message: 'هل أنت متأكد من فصل الكهرباء عن كل المخارج الآن؟ تأكد من عدم وجود أجهزة حساسة أو قيد الحفظ.',
@@ -62,6 +63,7 @@ export function initSettingsAndModals(controller, { showToast }) {
   });
 
   document.getElementById('btnSafetyUnlock')?.addEventListener('click', () => {
+    if (controller.ensureAuth && !controller.ensureAuth()) return;
     openConfirmModal({
       heading: 'تأكيد فك قفل الأمان يدوياً',
       message: 'يُنصح بفحص الأحمال والحرارة (>60°C) قبل فك القفل. هل تأكدت من سلامة المشترك؟',
@@ -208,6 +210,8 @@ export function initSettingsAndModals(controller, { showToast }) {
       if (labelSpan) labelSpan.textContent = defaultLabel;
     };
     btnResetEnergy.addEventListener('click', async () => {
+      if (btnResetEnergy.disabled) return;
+      if (controller.ensureAuth && !controller.ensureAuth()) return;
       if (btnResetEnergy.dataset.confirming !== 'true') {
         btnResetEnergy.dataset.confirming = 'true';
         btnResetEnergy.classList.add('btn-confirming');
@@ -276,11 +280,28 @@ export function initSettingsAndModals(controller, { showToast }) {
 
   // Billing Mode & Egypt Tariff Tiers
   const cfgBillingMode = document.getElementById('cfgBillingMode');
+  const cfgTariffRate = document.getElementById('cfgTariffRate');
   const fixedTariffWrap = document.getElementById('fixedTariffWrap');
+  const btnSaveBilling = document.getElementById('btnSaveBilling');
+  function syncBillingDirty() {
+    if (!btnSaveBilling) return;
+    const st = store.getState();
+    const savedMode = btnSaveBilling.dataset.savedMode || st.analytics?.billingMode || st.billingMode || 'egypt_tiers';
+    const savedRateStr = btnSaveBilling.dataset.savedRate || Number(st.tariffEgp || 1.25).toFixed(2);
+    const curMode = cfgBillingMode?.value || savedMode;
+    const curRateNum = Number(cfgTariffRate?.value ?? savedRateStr);
+    const curRateStr = Number.isFinite(curRateNum) ? curRateNum.toFixed(2) : savedRateStr;
+    const isValidRate = Number.isFinite(curRateNum) && curRateNum >= 0.1 && curRateNum <= 50;
+    const isDirty = (curMode !== savedMode) || (curMode === 'fixed' && isValidRate && curRateStr !== savedRateStr);
+    btnSaveBilling.disabled = !isDirty;
+  }
   cfgBillingMode?.addEventListener('change', () => {
     fixedTariffWrap?.classList.toggle('hidden', cfgBillingMode.value !== 'fixed');
+    syncBillingDirty();
   });
-  document.getElementById('btnSaveBilling')?.addEventListener('click', () => {
+  cfgTariffRate?.addEventListener('input', syncBillingDirty);
+  cfgTariffRate?.addEventListener('change', syncBillingDirty);
+  btnSaveBilling?.addEventListener('click', () => {
     const billingMode = cfgBillingMode?.value || 'egypt_tiers';
     const rateVal = Number(document.getElementById('cfgTariffRate')?.value || 1.25);
     controller.updateBillingConfig({

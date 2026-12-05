@@ -22,6 +22,7 @@ export function createMockTransport(config, handlers) {
   let connected = false;
   let tickInterval = null;
   let lastTickMs = Date.now();
+  let simStartedAtMs = Date.now();
   let lastScheduleMin = '';
 
   const nominalLoads = [0.9, 2.1, 1.2, 0.6];
@@ -111,6 +112,10 @@ export function createMockTransport(config, handlers) {
       src,
       tm: cairoClockString(),
       ntp: true,
+      ip: '192.168.1.105',
+      rssi: -52,
+      firmwareVersion: '3.2.0-sim',
+      uptimeSec: Math.max(1, Math.floor((nowMs - simStartedAtMs) / 1000)),
       temp: sim.temp,
       volts: sim.volts,
       amps: Number(totalAmps.toFixed(2)),
@@ -179,6 +184,7 @@ export function createMockTransport(config, handlers) {
     connect() {
       connected = true;
       lastTickMs = Date.now();
+      simStartedAtMs = lastTickMs;
       handlers.onStatus?.('connected');
       handlers.onMessage?.({ kind: 'lwt', text: 'online', retained: false });
       emitTelemetry('boot');

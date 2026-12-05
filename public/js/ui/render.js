@@ -117,6 +117,7 @@ function initQuickOutletsStrip(controller, openConfirmModal) {
     const reenableBtn = document.getElementById(`btnQuickReenable${id}`);
 
     const confirmReenable = () => {
+      if (controller.ensureAuth && !controller.ensureAuth()) return;
       const st = store.getState();
       const o = st.outlets.find((item) => item.id === id);
       const name = o?.name || `مخرج ${id}`;
@@ -164,9 +165,8 @@ function renderLoadProtectionLadder(state, ready) {
     scaleFill.style.background = amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)';
   }
   if (remEl) {
-    remEl.innerHTML = state.isOnline
-      ? `السعة المتبقية <bdi dir="ltr" class="num">${Math.max(0, 16 - amps).toFixed(2)} A</bdi>`
-      : 'السعة المتبقية <bdi dir="ltr" class="num">--</bdi>';
+    const remVal = state.isOnline ? `${Math.max(0, 12.8 - amps).toFixed(2)} A` : '--';
+    remEl.innerHTML = `<span>السعة قبل الفصل التدريجي <bdi dir="ltr" class="num">${remVal}</bdi></span><span style="font-size:.7rem;font-weight:500;color:var(--mute)">الفصل التدريجي عند <bdi dir="ltr" class="num">12.8 A</bdi> • الفصل الكلي عند <bdi dir="ltr" class="num">16 A</bdi></span>`;
   }
   if (!ladder) return;
 
@@ -259,12 +259,13 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
   const uptimeEl = document.getElementById('sysHealthUptime');
 
   if (cloudEl) {
-    cloudEl.textContent = state.transportType === 'mock' ? 'Mock' : state.transportType.toUpperCase();
+    cloudEl.textContent = state.transportType === 'mock' ? 'بيانات تجريبية' : state.transportType.toUpperCase();
   }
   if (espEl) {
     espEl.textContent = state.deviceId || 'EN_SIM1';
   }
   if (simBadge) {
+    simBadge.textContent = state.transportType === 'mock' ? 'بيانات تجريبية' : 'محاكاة';
     simBadge.classList.toggle('hidden', !isSim);
   }
   if (lastSeenEl) {
@@ -272,19 +273,21 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
       ? 'متصل الآن'
       : (state.lastHeartbeatMs > 0 ? formatRelativeTime(state.lastHeartbeatMs) : 'غير متاح');
   }
+  const rssiVal = d.rssi ?? d.wifiRssi ?? d.signal ?? null;
+  const fwVal = d.firmwareVersion || d.firmware || d.fw || d.fwVersion || null;
   if (rssiEl) {
-    rssiEl.textContent = d.rssi !== null && d.rssi !== undefined ? `${d.rssi} dBm` : '--';
+    rssiEl.textContent = state.isOnline && rssiVal !== null && rssiVal !== undefined ? `${rssiVal} dBm` : '--';
   }
   if (fwEl) {
-    fwEl.textContent = d.firmwareVersion || '--';
+    fwEl.textContent = state.isOnline && fwVal ? fwVal : '--';
   }
   if (uptimeEl) {
-    let upSec = Number(d.uptimeSec || 0);
+    let upSec = Number(d.uptimeSec ?? d.uptime ?? 0);
     if (!upSec && state.isOnline && d.connectedAt) {
       const started = Date.parse(d.connectedAt);
       if (Number.isFinite(started)) upSec = Math.max(1, Math.floor((Date.now() - started) / 1000));
     }
-    uptimeEl.textContent = state.isOnline ? formatDurationAr(upSec) : '--';
+    uptimeEl.textContent = state.isOnline ? (upSec > 0 ? formatDurationAr(upSec) : 'أقل من دقيقة') : '--';
   }
 
   const lastTripEl = document.getElementById('sysHealthLastTrip');
@@ -323,6 +326,9 @@ function renderSystemHealthAndFeed(state, ready, safetyFlags) {
     } else if (!ready) {
       notice.classList.add('warn');
       notice.innerHTML = '<i class="fa-solid fa-power-off"></i><span>التحكم متوقف حتى يتصل الجهاز</span>';
+    } else if (state.transportType === 'backend' && !state.token) {
+      notice.classList.add('warn');
+      notice.innerHTML = '<i class="fa-solid fa-user-lock"></i><span>سجّل الدخول للتحكم بالمخارج</span>';
     } else {
       notice.classList.add('ok');
       notice.innerHTML = '<i class="fa-solid fa-check"></i><span>لا توجد تنبيهات أمان نشطة</span>';
@@ -567,6 +573,9 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       controller.requestSync();
     }
   });
+  document.getElementById('btnExitMockMode')?.addEventListener('click', () => {
+    controller.updateConfigAndReconnect({ transport: 'backend' });
+  });
   document.getElementById('cloudChip')?.addEventListener('click', () => controller.reconnect());
   document.getElementById('btnMasterOn')?.addEventListener('click', () => controller.setAll(true));
 
@@ -643,9 +652,9 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
     const isSim = isSimulatedDevice(state);
     const transportBadge = document.getElementById('activeTransportBadge');
     if (transportBadge) {
-      transportBadge.textContent = isSim ? 'محاكاة' : state.transportType.toUpperCase();
+      transportBadge.textContent = state.transportType === 'mock' ? 'بيانات تجريبية' : (isSim ? 'محاكاة' : state.transportType.toUpperCase());
       transportBadge.className = isSim ? 'badge badge-p3' : 'badge badge-p1 num';
-      transportBadge.title = isSim ? `وضع المحاكاة (${state.deviceId})` : state.transportType;
+      transportBadge.title = isSim ? `وضع المحاكاة — بيانات تجريبية (${state.deviceId})` : state.transportType;
     }
 
     const clockEl = document.getElementById('espClock');
@@ -728,7 +737,7 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       }
       if (railAvatar) railAvatar.textContent = 'د';
       if (accName) accName.textContent = 'زائر (غير مسجل)';
-      if (accEmail) accEmail.textContent = state.transportType === 'backend' ? 'سجل دخولك للتحكم عبر الـ Backend' : `تعمل بوضع ${state.transportType}`;
+      if (accEmail) accEmail.textContent = state.transportType === 'backend' ? 'سجل دخولك للتحكم عبر الـ Backend' : (state.transportType === 'mock' ? 'وضع المحاكاة — بيانات تجريبية' : `تعمل بوضع ${state.transportType}`);
       if (btnAuthSettings) btnAuthSettings.textContent = 'تسجيل دخول';
     }
 
@@ -804,6 +813,10 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       offlineMsg.textContent = hasPrior
         ? `الجهاز غير متصل • آخر اتصال ${staleAgo}`
         : 'الجهاز غير متصل';
+    }
+    const mockBanner = document.getElementById('mockModeBanner');
+    if (mockBanner) {
+      mockBanner.classList.toggle('hidden', state.transportType !== 'mock');
     }
 
     const temp = Number(state.safety.temperatureC ?? 25);
@@ -918,8 +931,6 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
         projEl.innerHTML = 'التوقع الشهري <bdi dir="ltr" class="num">--</bdi>';
       } else if (hasSufficientSample) {
         projEl.innerHTML = `التوقع الشهري <bdi dir="ltr" class="num">${Number(projEgp || 0).toFixed(1)}</bdi> ج.م`;
-      } else if (Number(projEgp || 0) > 0) {
-        projEl.innerHTML = `لو استمر هذا الحمل <bdi dir="ltr" class="num">${Number(projEgp).toFixed(1)}</bdi> ج.م/شهر`;
       } else {
         projEl.textContent = 'التوقع الشهري: بعد ساعة تشغيل';
       }
@@ -930,33 +941,47 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
     const btnMasterOff = document.getElementById('btnMasterOff');
     const iconMasterOn = document.getElementById('iconMasterOn');
     const labelMasterOn = document.getElementById('labelMasterOn');
-    if (btnMasterOn && btnMasterOff) {
-      btnMasterOn.disabled = !ready || sensorFault || overheat || latched || overload;
-      btnMasterOff.disabled = !ready;
-    }
+    const isAuthBlocked = state.transportType === 'backend' && !state.token;
+    const allOn = state.outlets.length > 0 && state.outlets.every((o) => Boolean(o.state));
+    const allOff = state.outlets.length > 0 && state.outlets.every((o) => !o.state);
 
-    if (!ready) {
-      btnMasterOn.className = 'btn btn-offline btn-sm';
-      btnMasterOn.title = 'غير متصل — يتاح التشغيل عند اتصال ESP32';
-      iconMasterOn.className = 'fa-solid fa-lock';
-      labelMasterOn.textContent = STRINGS.masterOnNormal;
-      btnMasterOff.className = 'btn btn-offline btn-sm';
-    } else if (sensorFault || overheat || latched || overload) {
-      btnMasterOn.className = 'btn btn-locked btn-sm';
-      iconMasterOn.className = 'fa-solid fa-lock';
-      labelMasterOn.textContent = sensorFault
-        ? STRINGS.masterOnSensorFault
-        : overheat
-          ? STRINGS.masterOnOverheat
-          : latched
-            ? STRINGS.masterOnLatched
-            : STRINGS.masterOnOverload;
-      btnMasterOff.className = 'btn btn-danger btn-sm';
-    } else {
-      btnMasterOn.className = 'btn btn-success btn-sm';
-      iconMasterOn.className = 'fa-solid fa-power-off';
-      labelMasterOn.textContent = STRINGS.masterOnNormal;
-      btnMasterOff.className = 'btn btn-danger btn-sm';
+    if (btnMasterOn && btnMasterOff) {
+      if (!ready) {
+        btnMasterOn.disabled = true;
+        btnMasterOff.disabled = true;
+        btnMasterOn.className = 'btn btn-offline btn-sm';
+        btnMasterOn.title = 'غير متصل — يتاح التشغيل عند اتصال ESP32';
+        iconMasterOn.className = 'fa-solid fa-lock';
+        labelMasterOn.textContent = STRINGS.masterOnNormal;
+        btnMasterOff.className = 'btn btn-offline btn-sm';
+        btnMasterOff.title = 'غير متصل — يتاح الفصل عند اتصال ESP32';
+      } else if (sensorFault || overheat || latched || overload) {
+        btnMasterOn.disabled = true;
+        btnMasterOff.disabled = allOff;
+        btnMasterOn.className = 'btn btn-locked btn-sm';
+        btnMasterOn.title = 'التشغيل محظور بسبب حماية الأمان';
+        iconMasterOn.className = 'fa-solid fa-lock';
+        labelMasterOn.textContent = sensorFault
+          ? STRINGS.masterOnSensorFault
+          : overheat
+            ? STRINGS.masterOnOverheat
+            : latched
+              ? STRINGS.masterOnLatched
+              : STRINGS.masterOnOverload;
+        btnMasterOff.className = allOff ? 'btn btn-ghost btn-sm' : (isAuthBlocked ? 'btn btn-offline btn-sm' : 'btn btn-danger btn-sm');
+        btnMasterOff.title = allOff ? 'جميع المخارج مطفأة بالفعل' : (isAuthBlocked ? 'سجّل الدخول للتحكم' : 'فصل كل المخارج');
+      } else {
+        btnMasterOn.disabled = allOn;
+        btnMasterOff.disabled = allOff;
+        btnMasterOn.className = allOn ? 'btn btn-ghost btn-sm' : (isAuthBlocked ? 'btn btn-offline btn-sm' : 'btn btn-success btn-sm');
+        btnMasterOn.title = allOn ? 'جميع المخارج قيد التشغيل بالفعل' : (isAuthBlocked ? 'سجّل الدخول للتحكم' : 'تشغيل كل المخارج');
+        iconMasterOn.className = isAuthBlocked && !allOn ? 'fa-solid fa-lock' : 'fa-solid fa-power-off';
+        labelMasterOn.textContent = STRINGS.masterOnNormal;
+        btnMasterOff.className = allOff ? 'btn btn-ghost btn-sm' : (isAuthBlocked ? 'btn btn-offline btn-sm' : 'btn btn-danger btn-sm');
+        btnMasterOff.title = allOff ? 'جميع المخارج مطفأة بالفعل' : (isAuthBlocked ? 'سجّل الدخول للتحكم' : 'فصل كل المخارج');
+      }
+      btnMasterOn.setAttribute('aria-disabled', String(btnMasterOn.disabled || isAuthBlocked));
+      btnMasterOff.setAttribute('aria-disabled', String(btnMasterOff.disabled || isAuthBlocked));
     }
 
     state.outlets.forEach((o) => {
@@ -988,13 +1013,16 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       const isBlocked = !ready || (!o.state && (sensorFault || overheat || latched || overload));
       sw.disabled = isBlocked;
       sw.setAttribute('aria-checked', ready && o.state ? 'true' : 'false');
+      sw.setAttribute('aria-disabled', String(isBlocked || isAuthBlocked));
       sw.classList.toggle('switch-offline', !ready);
-      sw.classList.toggle('switch-locked', isTripped || isBlocked);
+      sw.classList.toggle('switch-locked', isTripped || isBlocked || (ready && isAuthBlocked));
       sw.title = !ready
         ? STRINGS.offLabel
-        : isTripped
-          ? 'فصل أمان — اضغط إعادة التشغيل للتأكيد'
-          : (o.state ? `فصل مخرج ${o.id}` : `تشغيل مخرج ${o.id}`);
+        : isAuthBlocked
+          ? 'سجّل الدخول للتحكم'
+          : isTripped
+            ? 'فصل أمان — اضغط إعادة التشغيل للتأكيد'
+            : (o.state ? `فصل مخرج ${o.id}` : `تشغيل مخرج ${o.id}`);
 
       if (tripBox) {
         if (isTripped) {
@@ -1133,10 +1161,16 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
     const diagFw = document.getElementById('diagFw');
     const diagLastTrip = document.getElementById('diagLastTrip');
     const d = state.diagnostics || {};
-    if (diagConn) diagConn.textContent = state.isOnline ? (state.connectionMode === 'ws' ? 'WSS Port 443' : 'MQTT TLS') : 'Offline';
-    if (diagIp) diagIp.textContent = d.ip || '--';
-    if (diagRssi) diagRssi.textContent = d.rssi !== null && d.rssi !== undefined ? `${d.rssi} dBm` : '--';
-    if (diagFw) diagFw.textContent = d.firmwareVersion || '--';
+    const diagRssiVal = d.rssi ?? d.wifiRssi ?? d.signal ?? null;
+    const diagFwVal = d.firmwareVersion || d.firmware || d.fw || d.fwVersion || null;
+    if (diagConn) {
+      diagConn.textContent = state.transportType === 'mock'
+        ? 'وضع المحاكاة (بيانات تجريبية)'
+        : (state.isOnline ? (state.connectionMode === 'ws' ? 'WSS Port 443' : 'MQTT TLS') : 'Offline');
+    }
+    if (diagIp) diagIp.textContent = state.isOnline && d.ip ? d.ip : '--';
+    if (diagRssi) diagRssi.textContent = state.isOnline && diagRssiVal !== null && diagRssiVal !== undefined ? `${diagRssiVal} dBm` : '--';
+    if (diagFw) diagFw.textContent = state.isOnline && diagFwVal ? diagFwVal : '--';
     if (diagLastTrip) diagLastTrip.textContent = d.lastTripReason || state.safety.lastTripReason || 'لا يوجد فصل أمان';
   }
 

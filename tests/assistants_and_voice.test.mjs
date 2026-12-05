@@ -573,8 +573,14 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   assert.equal(openApiRes.status, 200);
   assert.equal(openApiRes.body.openapi, '3.0.0');
 
+  const unauthSafetyStatus = await jsonReq(baseUrl, '/api/safety/status', 'GET');
+  assert.equal(unauthSafetyStatus.status, 401);
   const unauthUnlock = await jsonReq(baseUrl, '/api/safety/unlock', 'POST');
   assert.equal(unauthUnlock.status, 401);
+  const unauthOutletsGet = await jsonReq(baseUrl, '/api/outlets', 'GET');
+  assert.equal(unauthOutletsGet.status, 401);
+  const unauthOutletSet = await jsonReq(baseUrl, '/api/outlets/1', 'POST', { state: true });
+  assert.equal(unauthOutletSet.status, 401);
   const unauthMaster = await jsonReq(baseUrl, '/api/outlets/all', 'POST', { state: true });
   assert.equal(unauthMaster.status, 401);
   const unauthTariff = await jsonReq(baseUrl, '/api/telemetry/tariff', 'POST', { billingMode: 'fixed', tariffEgp: 1.5 });

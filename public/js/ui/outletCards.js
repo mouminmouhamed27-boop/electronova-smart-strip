@@ -4,6 +4,7 @@
  */
 
 import { OUTLET_META, STRINGS } from '../strings.js';
+import { store } from '../core/store.js';
 import {
   isOverheatLocked,
   isOverloadLocked,
@@ -145,6 +146,7 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
     const reenableBtn = document.getElementById(`btnReenableOutlet${id}`);
 
     const handleReenableClick = () => {
+      if (controller.ensureAuth && !controller.ensureAuth()) return;
       const st = store.getState();
       const outlet = st.outlets.find((o) => o.id === id);
       const name = outlet?.name || m.name;
@@ -250,9 +252,10 @@ export function patchOutletCards(state) {
       loadBar.classList.toggle('load-warn', isOnline && o.state && outletAmps >= 5.0 && outletAmps < 6.5);
       loadBar.classList.toggle('load-danger', isOnline && o.state && outletAmps >= 6.5);
     }
+    const isAuthBlocked = state.transportType === 'backend' && !state.token;
     const isPending = (state.pendingUntil?.[o.id] || 0) > now;
     sw.setAttribute('aria-checked', ready && o.state ? 'true' : 'false');
-    sw.setAttribute('aria-disabled', (!ready || isPending) ? 'true' : 'false');
+    sw.setAttribute('aria-disabled', (!ready || isPending || isAuthBlocked) ? 'true' : 'false');
     sw.disabled = !ready || isPending;
 
     const timerBtn = document.getElementById(`btnTimer${o.id}`);
@@ -352,6 +355,11 @@ export function patchOutletCards(state) {
       dot.style.background = 'var(--mute)';
       stateLabel.textContent = STRINGS.offLabel;
       stateLabel.style.color = 'var(--dim)';
+    }
+
+    if (ready && !isPending && isAuthBlocked) {
+      sw.classList.add('switch-locked');
+      sw.title = 'سجّل الدخول للتحكم';
     }
 
     const sch = state.schedules.find((s) => s.outletId === o.id);

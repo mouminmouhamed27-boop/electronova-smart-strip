@@ -318,7 +318,14 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   function handleTelemetryPayload(raw, retained = false) {
     const prev = store.getState();
-    const parsed = parseTelemetry(raw, prev, { retained });
+    const normalizedRaw = (raw && typeof raw === 'object' && !raw.diagnostics && (raw.fw || raw.firmware || raw.fwVersion || raw.wifiRssi !== undefined))
+      ? {
+          ...raw,
+          ...(raw.firmwareVersion ? {} : { firmwareVersion: raw.firmware || raw.fw || raw.fwVersion }),
+          ...(raw.rssi !== undefined ? {} : (raw.wifiRssi !== undefined ? { rssi: raw.wifiRssi } : {}))
+        }
+      : raw;
+    const parsed = parseTelemetry(normalizedRaw, prev, { retained });
     if (!parsed) return;
 
     const { recentSafetyLogs, ...parsedState } = parsed;
@@ -558,18 +565,19 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   async function setOutlet(id, targetState, { shakeTarget = null } = {}) {
     const st = store.getState();
+    if (!isDeviceReady(st)) {
+      onShake?.(shakeTarget || `outlet-${id}`);
+      addLog(`لم يُرسل — الجهاز غير متصل (مخرج ${id})`, { level: 'info', category: 'sys', source: 'web' });
+      return { ok: false, blocked: true, offline: true, reason: 'الجهاز غير متصل' };
+    }
+    if (!ensureAuthIfBackend()) return { ok: false, auth: true };
+
     const safetyCheck = evaluateCommandSafety(st.safety, Boolean(targetState), st);
     if (!safetyCheck.allowed) {
       onShake?.(shakeTarget || `outlet-${id}`);
-      if (safetyCheck.offline) {
-        addLog(`لم يُرسل — الجهاز غير متصل (مخرج ${id})`, { level: 'info', category: 'sys', source: 'web' });
-      } else {
-        addLog(`محظور بأمان (مخرج ${id}): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
-      }
+      addLog(`محظور بأمان (مخرج ${id}): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
       return { ok: false, blocked: true, offline: safetyCheck.offline, reason: safetyCheck.reason };
     }
-
-    if (!ensureAuthIfBackend()) return { ok: false, auth: true };
 
     const prevStates = new Map(st.outlets.map((o) => [o.id, o.state]));
     applyOptimisticOutlet(id, targetState);
@@ -594,18 +602,19 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   async function setAll(targetState, { shakeTarget = 'master-on' } = {}) {
     const st = store.getState();
+    if (!isDeviceReady(st)) {
+      onShake?.(targetState ? shakeTarget : 'master-off');
+      addLog(`لم يُرسل — الجهاز غير متصل (${targetState ? 'تشغيل الكل' : 'فصل الكل'})`, { level: 'info', category: 'sys', source: 'web' });
+      return { ok: false, blocked: true, offline: true, reason: 'الجهاز غير متصل' };
+    }
+    if (!ensureAuthIfBackend()) return { ok: false, auth: true };
+
     const safetyCheck = evaluateCommandSafety(st.safety, Boolean(targetState), st);
     if (!safetyCheck.allowed) {
       onShake?.(targetState ? shakeTarget : 'master-off');
-      if (safetyCheck.offline) {
-        addLog(`لم يُرسل — الجهاز غير متصل (${targetState ? 'تشغيل الكل' : 'فصل الكل'})`, { level: 'info', category: 'sys', source: 'web' });
-      } else {
-        addLog(`محظور بأمان (الكل): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
-      }
+      addLog(`محظور بأمان (الكل): ${safetyCheck.reason}`, { level: 'alert', category: 'alert', source: 'safety_engine' });
       return { ok: false, blocked: true, offline: safetyCheck.offline, reason: safetyCheck.reason };
     }
-
-    if (!ensureAuthIfBackend()) return { ok: false, auth: true };
 
     const prevOutlets = st.outlets;
     applyOptimisticAll(targetState);
@@ -1728,6 +1737,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       addLog(`لم يُرسل — الجهاز غير متصل (مشهد ${scene.name})`, { level: 'info', category: 'sys', source: 'web' });
       return false;
     }
+    if (!ensureAuthIfBackend()) return false;
 
     const entries = Object.entries(scene.states || {});
     let okCount = 0;
@@ -1840,6 +1850,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   return {
     start,
+    ensureAuth: ensureAuthIfBackend,
     getConfig: () => config,
     applyTheme,
     toggleTheme,

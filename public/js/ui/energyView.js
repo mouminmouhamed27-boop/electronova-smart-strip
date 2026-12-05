@@ -72,12 +72,58 @@ export function renderEnergyView(state) {
   const modeSelect = document.getElementById('cfgBillingMode');
   const rateInput = document.getElementById('cfgTariffRate');
   const fixedWrap = document.getElementById('fixedTariffWrap');
-  if (modeSelect && document.activeElement !== modeSelect) {
-    modeSelect.value = billingMode;
-    fixedWrap?.classList.toggle('hidden', billingMode !== 'fixed');
+  const saveBillingBtn = document.getElementById('btnSaveBilling');
+  const exportBtn = document.getElementById('btnExportEnergyCsv');
+  const resetBtn = document.getElementById('btnResetEnergy');
+  const savedMode = billingMode;
+  const savedRateStr = Number(tariff).toFixed(2);
+
+  if (saveBillingBtn) {
+    const prevSavedMode = saveBillingBtn.dataset.savedMode;
+    const prevSavedRate = saveBillingBtn.dataset.savedRate;
+    const stateChanged = prevSavedMode !== savedMode || prevSavedRate !== savedRateStr;
+    saveBillingBtn.dataset.savedMode = savedMode;
+    saveBillingBtn.dataset.savedRate = savedRateStr;
+
+    if (modeSelect && stateChanged && document.activeElement !== modeSelect) {
+      modeSelect.value = savedMode;
+      fixedWrap?.classList.toggle('hidden', savedMode !== 'fixed');
+    }
+    if (rateInput && stateChanged && document.activeElement !== rateInput) {
+      rateInput.value = savedRateStr;
+    }
+
+    const curMode = modeSelect?.value || savedMode;
+    const curRateNum = Number(rateInput?.value ?? savedRateStr);
+    const curRateStr = Number.isFinite(curRateNum) ? curRateNum.toFixed(2) : savedRateStr;
+    const isValidRate = Number.isFinite(curRateNum) && curRateNum >= 0.1 && curRateNum <= 50;
+    const isDirty = (curMode !== savedMode) || (curMode === 'fixed' && isValidRate && curRateStr !== savedRateStr);
+    saveBillingBtn.disabled = !isDirty;
   }
-  if (rateInput && document.activeElement !== rateInput) {
-    rateInput.value = Number(tariff).toFixed(2);
+
+  const isAuthBlocked = state.transportType === 'backend' && !state.token;
+  const hasAnyKwh = totalKwh > 0 || (state.outlets || []).some((o) => Number(o.totalKwh || 0) > 0);
+  const hasExportData = isOnline && (
+    (state.history && state.history.length > 0) ||
+    hasAnyKwh ||
+    (state.outlets || []).some((o) => Number(o.currentWatts || 0) > 0)
+  );
+  if (exportBtn) {
+    exportBtn.disabled = !hasExportData;
+    exportBtn.title = !isOnline ? 'الجهاز غير متصل' : (!hasExportData ? 'لا توجد بيانات للتصدير بعد' : 'تصدير تقرير الطاقة CSV');
+  }
+  if (resetBtn) {
+    resetBtn.disabled = !isOnline || !hasAnyKwh;
+    resetBtn.setAttribute('aria-disabled', String(resetBtn.disabled || isAuthBlocked));
+    resetBtn.title = !isOnline
+      ? 'الجهاز غير متصل'
+      : (!hasAnyKwh ? 'العداد صفر بالفعل' : (isAuthBlocked ? 'سجّل الدخول للتحكم' : 'تصفير عداد الطاقة'));
+    if (resetBtn.disabled && resetBtn.dataset.confirming === 'true') {
+      delete resetBtn.dataset.confirming;
+      resetBtn.classList.remove('btn-confirming');
+      const sp = resetBtn.querySelector('span');
+      if (sp) sp.textContent = 'تصفير العداد';
+    }
   }
 
   if (!isOnline) {

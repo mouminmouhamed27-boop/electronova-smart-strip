@@ -46,9 +46,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261205d">
-  <link rel="stylesheet" href="/css/base.css?v=20261205d">
-  <link rel="stylesheet" href="/css/components.css?v=20261205d">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261205e">
+  <link rel="stylesheet" href="/css/base.css?v=20261205e">
+  <link rel="stylesheet" href="/css/components.css?v=20261205e">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -181,6 +181,18 @@
           </button>
         </div>
 
+        <!-- Mock Simulator Banner (visible only when running local simulator) -->
+        <div id="mockModeBanner" class="offline-banner hidden" role="status" aria-live="polite">
+          <div class="offline-banner-info">
+            <i class="fa-solid fa-flask"></i>
+            <span>وضع المحاكاة — بيانات تجريبية (ليست قراءات هاردوير حقيقية)</span>
+          </div>
+          <button id="btnExitMockMode" type="button" class="btn btn-ghost btn-sm">
+            <i class="fa-solid fa-plug"></i>
+            <span>العودة للسيرفر الرسمي</span>
+          </button>
+        </div>
+
         <!-- ══════════ SCREEN 1: HOME (QUIET INSTRUMENT) ══════════ -->
         <section id="screen-home" class="screen active" aria-labelledby="title-home">
           <h2 id="title-home" class="sr-only">نظرة عامة ولوحة التحكم</h2>
@@ -300,7 +312,10 @@
                     </div>
                     <p class="section-sub">تخفيف تلقائي للأحمال: يُفصل أولاً المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي) حتى حد <bdi dir="ltr" class="num">16 A</bdi></p>
                   </div>
-                  <span id="loadRemainingCap" class="section-sub" style="font-weight:700">السعة المتبقية <bdi dir="ltr" class="num">--</bdi></span>
+                  <div id="loadRemainingCap" class="section-sub" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-weight:700">
+                    <span>السعة قبل الفصل التدريجي <bdi dir="ltr" class="num">--</bdi></span>
+                    <span style="font-size:.7rem;font-weight:500;color:var(--mute)">الفصل التدريجي عند <bdi dir="ltr" class="num">12.8 A</bdi> • الفصل الكلي عند <bdi dir="ltr" class="num">16 A</bdi></span>
+                  </div>
                 </div>
 
                 <div class="scale-wrap">
@@ -393,7 +408,7 @@
                     <span class="kv-key">الجهاز</span>
                     <span class="kv-val">
                       <span id="sysHealthEsp" class="num">EN_SIM1</span>
-                      <span id="sysHealthSimBadge" class="badge badge-p3 hidden">محاكاة</span>
+                      <span id="sysHealthSimBadge" class="badge badge-p3 hidden">بيانات تجريبية</span>
                     </span>
                   </div>
                   <div class="kv-row">
@@ -482,7 +497,7 @@
               <p class="section-sub">توزيع الأحمال وتقدير الفاتورة الشهرية وفق شرائح الكهرباء المصرية أو سعر ثابت (تقدير محسوب من قراءات التيار <bdi dir="ltr" class="num">× 220 V</bdi> مفترض)</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button id="btnResetEnergy" class="btn btn-danger btn-sm" type="button">
+              <button id="btnResetEnergy" class="btn btn-ghost btn-sm" type="button">
                 <i class="fa-solid fa-rotate-left"></i>
                 <span>تصفير العداد</span>
               </button>
@@ -680,7 +695,7 @@
                     <label class="field-label" for="cfgTransport">طريقة الاتصال بالسيرفر</label>
                     <select id="cfgTransport" class="select">
                       <option value="backend">السيرفر الرسمي المحمي (موصى به — Backend TLS)</option>
-                      <option value="mock">محاكي ESP32 محلي للتجربة (Mock Simulator)</option>
+                      <option value="mock">محاكي ESP32 محلي للتجربة (بيانات تجريبية)</option>
                       <option value="mqtt">اتصال MQTT خاص مباشر (WSS مشفر)</option>
                       <option value="ws">اتصال WebSocket خاص مخصص</option>
                     </select>
@@ -958,6 +973,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261205d"></script>
+  <script type="module" src="/js/main.js?v=20261205e"></script>
 </body>
 </html>
