@@ -578,6 +578,34 @@
   }
 }
 
+@media (max-width: 480px) {
+  .t-cell {
+    padding: 12px;
+  }
+  .t-head {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 0.7rem;
+  }
+  .t-label {
+    gap: 5px;
+  }
+  .t-label i {
+    width: 22px;
+    height: 22px;
+    font-size: 0.7rem;
+  }
+  .t-sub-code {
+    font-size: 0.6rem;
+  }
+  .link-chevron {
+    min-height: 28px;
+    padding-inline: 6px;
+    margin-block: 0;
+    font-size: 0.68rem;
+  }
+}
+
 .t-cell:hover {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-float);
@@ -698,6 +726,15 @@
 
 #kpiCost {
   color: var(--warn-text);
+}
+
+.t-cell:has(#kpiKwh.muted) .t-foot span:has(> #kpiCost) {
+  color: var(--mute) !important;
+  opacity: 0.48;
+}
+
+.t-cell:has(#kpiKwh.muted) #kpiCost {
+  color: inherit;
 }
 
 /* ── Calibrated Gauge Bars (Temp & Total Current vs 16A) ── */
