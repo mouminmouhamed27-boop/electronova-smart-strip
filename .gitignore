@@ -17,3 +17,9 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Playwright site-test artifacts
+site-test/node_modules/
+site-test/test-results/
+site-test/playwright-report/
+site-test/blob-report/
