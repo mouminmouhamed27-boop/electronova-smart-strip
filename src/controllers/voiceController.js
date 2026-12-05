@@ -55,54 +55,100 @@ function formatSafetyErrorSpeech(err, isAr = true) {
   return clean || (isAr ? 'تعذر تنفيذ الأمر بسبب نظام الأمان.' : 'Command blocked by safety engine.');
 }
 
+function resolveVoiceSource(parsed) {
+  if (parsed?.source) return parsed.source;
+  if (parsed?.aiPowered) return 'gemini';
+  if (parsed?.fastPath || parsed?.fallbackUsed) return 'nlp';
+  return 'server';
+}
+
+function sanitizeVoiceReply(textVal, fallbackText) {
+  const str = String(textVal || '').trim();
+  if (!str || voiceService.containsCjk(str)) return fallbackText;
+  return str;
+}
+
 async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFastFirst = true } = {}) {
   try {
     const {
+      text,
       transcript,
       audioBase64,
       audioMimeType,
       previousInteractionId,
+      lang,
       language,
+      source,
       speak,
+      skipTts,
       fastFirst
     } = req.body || {};
 
-    const cleanTranscript = typeof transcript === 'string' ? transcript.trim() : '';
+    const rawText = typeof text === 'string' ? text : (typeof transcript === 'string' ? transcript : '');
+    const cleanTranscript = rawText.trim();
     const hasAudio = Boolean(audioBase64 && audioMimeType);
+    const resolvedLanguage = typeof lang === 'string' && lang.trim()
+      ? lang.trim()
+      : (typeof language === 'string' && language.trim() ? language.trim() : 'auto');
+    const isMobileSource = String(source || '').trim().toLowerCase() === 'mobile';
+    const shouldSkipTts = Boolean(skipTts) || isMobileSource;
+    const isArHint = resolvedLanguage === 'ar' || (resolvedLanguage !== 'en' && /[\u0600-\u06FF]/.test(cleanTranscript));
 
-    if (!cleanTranscript && !hasAudio) {
+    if (!hasAudio && cleanTranscript.length > 200) {
+      const tooLongMsg = isArHint ? 'النص طويل جداً، الحد الأقصى 200 حرف' : 'Text exceeds 200 characters limit.';
       return res.status(400).json({
+        ok: false,
         success: false,
-        message: 'Provide either "transcript" or "audioBase64" + "audioMimeType".'
+        reply: tooLongMsg,
+        message: tooLongMsg,
+        source: 'guard'
       });
     }
 
-    const wantsSpeak = speak !== undefined ? Boolean(speak) : defaultSpeak;
+    if (!hasAudio && (cleanTranscript.length < 2 || !voiceService.hasSupportedLetters(cleanTranscript))) {
+      return res.status(400).json({
+        ok: false,
+        success: false,
+        reply: 'مفهمتش',
+        message: 'مفهمتش',
+        source: 'guard'
+      });
+    }
+
+    const wantsSpeak = shouldSkipTts ? false : (speak !== undefined ? Boolean(speak) : defaultSpeak);
     const parsed = await voiceService.converseWithVoice({
       transcript: cleanTranscript,
       audioBase64: hasAudio ? audioBase64 : '',
       audioMimeType: hasAudio ? audioMimeType : '',
       previousInteractionId: previousInteractionId || '',
-      language: language || 'auto',
+      language: resolvedLanguage,
       speak: wantsSpeak,
       fastFirst: fastFirst !== undefined ? Boolean(fastFirst) : defaultFastFirst
     });
 
     const resolvedSpoken = parsed.spoken || cleanTranscript || '';
-    const isAr = language === 'ar' || (language !== 'en' && /[\u0600-\u06FF]/.test(resolvedSpoken || parsed.feedbackAr || ''));
+    const isAr = resolvedLanguage === 'ar' || (resolvedLanguage !== 'en' && /[\u0600-\u06FF]/.test(resolvedSpoken || parsed.feedbackAr || ''));
+    const responseSource = resolveVoiceSource(parsed);
 
     if (!parsed.matched) {
-      const noMatchMsg = parsed.fallbackReason === 'no_api_key' && hasAudio && !cleanTranscript
-        ? (isAr ? 'مفتاح GEMINI_API_KEY غير مضاف؛ استخدم المايك المباشر أو اكتب الأمر.' : 'GEMINI_API_KEY is not configured for raw audio; use live speech or text.')
-        : (isAr ? 'مش فاهم قصدك يا باشا، جرب تقولي شغل الراوتر أو الجو حر أو الحرارة كام.' : (parsed.message || 'Command not recognized'));
+      const noMatchMsg = parsed.guardBlocked
+        ? 'مفهمتش'
+        : (parsed.fallbackReason === 'no_api_key' && hasAudio && !cleanTranscript
+            ? (isAr ? 'مفتاح GEMINI_API_KEY غير مضاف؛ استخدم المايك المباشر أو اكتب الأمر.' : 'GEMINI_API_KEY is not configured for raw audio; use live speech or text.')
+            : (isMobileSource
+                ? (isAr ? 'مفهمتش' : "I didn't understand")
+                : (isAr ? 'مش فاهم قصدك يا باشا، جرب تقولي شغل الراوتر أو الجو حر أو الحرارة كام.' : (parsed.message || 'Command not recognized'))));
 
       let noMatchAudio = null;
-      if (wantsSpeak) {
+      if (wantsSpeak && !parsed.guardBlocked) {
         noMatchAudio = await voiceService.synthesizeSpeech(noMatchMsg, { language: isAr ? 'ar' : 'en' });
       }
 
-      return res.status(422).json({
+      return res.status(parsed.guardBlocked ? 400 : 422).json({
+        ok: false,
         success: false,
+        reply: noMatchMsg,
+        source: parsed.guardBlocked ? 'guard' : responseSource,
         aiPowered: Boolean(parsed.aiPowered),
         fallbackUsed: Boolean(parsed.fallbackUsed),
         fallbackReason: parsed.fallbackReason || null,
@@ -123,9 +169,15 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
           : []);
 
     if (parsed.statusOnly || actions.length === 0) {
-      const feedback = isAr ? parsed.feedbackAr : parsed.feedbackEn;
+      const feedback = sanitizeVoiceReply(
+        isAr ? parsed.feedbackAr : parsed.feedbackEn,
+        isAr ? 'تم التنفيذ' : 'Done'
+      );
       return res.json({
+        ok: true,
         success: true,
+        reply: feedback,
+        source: responseSource,
         aiPowered: Boolean(parsed.aiPowered),
         usedModel: parsed.usedModel || null,
         fallbackUsed: Boolean(parsed.fallbackUsed),
@@ -171,13 +223,39 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
     }
 
     if (!commandResult) {
+      const isOffline = executionStatus === 503 || /offline|غير متصل|connected|broker/i.test(executionErrObj?.message || '');
       const friendlySpeech = formatSafetyErrorSpeech(executionErrObj, isAr);
       let errorAudio = null;
       if (wantsSpeak) {
         errorAudio = await voiceService.synthesizeSpeech(friendlySpeech, { language: isAr ? 'ar' : 'en' });
       }
+      if (isOffline) {
+        const offlineReply = isAr ? 'الجهاز غير متصل حالياً' : 'Device is currently offline';
+        return res.status(503).json({
+          ok: false,
+          success: false,
+          deviceOffline: true,
+          reply: offlineReply,
+          source: 'device',
+          aiPowered: Boolean(parsed.aiPowered),
+          fallbackUsed: Boolean(parsed.fallbackUsed),
+          fallbackReason: parsed.fallbackReason || null,
+          interactionId: parsed.interactionId || null,
+          spoken: resolvedSpoken,
+          message: friendlySpeech,
+          feedbackSpeech: friendlySpeech,
+          replyAudioBase64: errorAudio?.data || null,
+          replyAudioMimeType: errorAudio?.mimeType || null,
+          ttsError: voiceService.lastTtsError || null,
+          aiError: parsed.aiError || null,
+          parsed
+        });
+      }
       return res.status(executionStatus).json({
+        ok: false,
         success: false,
+        reply: friendlySpeech,
+        source: 'safety',
         aiPowered: Boolean(parsed.aiPowered),
         fallbackUsed: Boolean(parsed.fallbackUsed),
         fallbackReason: parsed.fallbackReason || null,
@@ -193,10 +271,16 @@ async function handleVoiceTurn(req, res, next, { defaultSpeak = false, defaultFa
       });
     }
 
-    const feedback = isAr ? parsed.feedbackAr : parsed.feedbackEn;
+    const feedback = sanitizeVoiceReply(
+      isAr ? parsed.feedbackAr : parsed.feedbackEn,
+      isAr ? 'تم التنفيذ' : 'Done'
+    );
 
     return res.json({
+      ok: true,
       success: true,
+      reply: feedback,
+      source: responseSource,
       aiPowered: Boolean(parsed.aiPowered),
       usedModel: parsed.usedModel || null,
       fallbackUsed: Boolean(parsed.fallbackUsed),

@@ -223,8 +223,8 @@
     "/voice/command": {
       "post": {
         "tags": ["Voice Control"],
-        "summary": "Process Arabic or English voice commands",
-        "description": "Receives transcribed voice text, parses intent via NLP engine, executes the command, and returns audio/text feedback.",
+        "summary": "Process Push-to-Talk Arabic or English voice commands (Mobile & Web)",
+        "description": "Receives transcribed voice text ({ text, lang, source } from Mobile or { transcript, language } from Web), validates input length (2..200 chars, Arabic/English letters), applies CJK hallucination guard + per-user rate limiting, executes via Safety Engine, and skips Gemini TTS when source === 'mobile' or skipTts === true.",
         "security": [{ "BearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -232,19 +232,76 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["transcript"],
                 "properties": {
-                  "transcript": { "type": "string", "example": "شغل الراوتر" },
-                  "language": { "type": "string", "example": "ar", "enum": ["ar", "en"] }
+                  "text": { "type": "string", "minLength": 2, "maxLength": 200, "example": "شغل الراوتر" },
+                  "lang": { "type": "string", "example": "ar", "enum": ["ar", "en", "auto"] },
+                  "source": { "type": "string", "example": "mobile", "enum": ["mobile", "web"] },
+                  "skipTts": { "type": "boolean", "example": true },
+                  "transcript": { "type": "string", "example": "شغل الراوتر", "description": "Legacy/Web alias for text" },
+                  "language": { "type": "string", "example": "ar", "enum": ["ar", "en", "auto"], "description": "Legacy/Web alias for lang" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Voice command recognized and executed successfully" },
-          "403": { "description": "Voice command rejected by safety lock" },
-          "422": { "description": "Voice command could not be parsed into actionable intent" }
+          "200": {
+            "description": "Voice command recognized and executed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean", "example": true },
+                    "reply": { "type": "string", "example": "تم تشغيل مخرج الراوتر بنجاح" },
+                    "source": { "type": "string", "example": "nlp" },
+                    "deviceOffline": { "type": "boolean", "example": false }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid/empty/noise input (<2 chars, no Arabic/English letters, or >200 chars)",
+            "content": {
+              "application/json": {
+                "example": { "ok": false, "reply": "مفهمتش", "source": "guard" }
+              }
+            }
+          },
+          "401": { "description": "Unauthorized — missing or invalid Bearer JWT" },
+          "403": {
+            "description": "Voice command rejected by safety lock (overheat/overload/latch/sensor fault)",
+            "content": {
+              "application/json": {
+                "example": { "ok": false, "reply": "درجة حرارة المشترك عالية جداً ومقفول للحماية، استنى يبرد تحت ستين درجة وجرب تاني.", "source": "safety" }
+              }
+            }
+          },
+          "422": {
+            "description": "Voice command could not be parsed into actionable intent",
+            "content": {
+              "application/json": {
+                "example": { "ok": false, "reply": "مفهمتش", "source": "nlp" }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-user rate limit exceeded on /api/voice/*",
+            "content": {
+              "application/json": {
+                "example": { "ok": false, "reply": "الطلبات كتير شوية، استنى لحظة وجرب تاني", "source": "rate_limit" }
+              }
+            }
+          },
+          "503": {
+            "description": "ESP32 hardware strip is currently offline",
+            "content": {
+              "application/json": {
+                "example": { "ok": false, "deviceOffline": true, "reply": "الجهاز غير متصل حالياً", "source": "device" }
+              }
+            }
+          }
         }
       }
     },

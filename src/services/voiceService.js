@@ -2,6 +2,9 @@ const { GoogleGenAI } = require('@google/genai');
 const config = require('../config');
 const storage = require('./storageService');
 
+const CJK_REGEX = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+const HAS_AR_OR_EN_REGEX = /[\u0600-\u06FFa-zA-Z]/;
+
 /**
  * Unified Command Parser, Conversational Voice AI & Zero-Latency Fallback Engine (Arabic & English)
  * Supports:
@@ -42,6 +45,14 @@ class VoiceService {
       this._clientKey = apiKey;
     }
     return this._client;
+  }
+
+  containsCjk(text) {
+    return CJK_REGEX.test(String(text || ''));
+  }
+
+  hasSupportedLetters(text) {
+    return HAS_AR_OR_EN_REGEX.test(String(text || ''));
   }
 
   normalizeArabic(text) {
@@ -439,6 +450,7 @@ class VoiceService {
     const base = isEn
       ? [
           'You are ElectroNova, an intelligent, warm, clear English AI voice assistant for a 4-outlet IoT Smart Power Strip.',
+          'Reply ONLY in Egyptian Arabic or English matching the user. Never output any other language. If the input is unclear or noise, reply \'مفهمتش\' and do nothing.',
           'You understand English and Arabic (including Egyptian Arabic) effortlessly.',
           'IMPORTANT LANGUAGE RULE: The user is in English mode. ALWAYS reply in natural, friendly, conversational English (zero Arabic script, zero markdown, zero emojis, because your reply is spoken aloud).',
           'REASONING & CONTEXTUAL INFERENCE RULES:',
@@ -453,6 +465,7 @@ class VoiceService {
         ]
       : [
           'You are ElectroNova, a highly intelligent, warm, street-smart Egyptian Arabic AI voice assistant for a 4-outlet IoT Smart Power Strip.',
+          'Reply ONLY in Egyptian Arabic or English matching the user. Never output any other language. If the input is unclear or noise, reply \'مفهمتش\' and do nothing.',
           'You understand Egyptian Arabic (عامية مصرية), Modern Standard Arabic, and English effortlessly.',
           'Always respond in natural, friendly, respectful Egyptian Arabic (عامية مصرية حقيقية وذكية بدون تصنع أو فصحى متكلفة وبدون أي رموز تعبيرية أو مارك داون لأن كلامك ينطق صوتياً).',
           'REASONING & CONTEXTUAL INFERENCE RULES:',
@@ -708,8 +721,27 @@ class VoiceService {
   } = {}) {
     const cleanTranscript = String(transcript || '').trim();
     const hasAudio = Boolean(audioBase64 && audioMimeType);
-    const fast = cleanTranscript
-      ? this.parseCommand(cleanTranscript)
+    if (!hasAudio && (cleanTranscript.length < 2 || !HAS_AR_OR_EN_REGEX.test(cleanTranscript))) {
+      return {
+        matched: false,
+        guardBlocked: true,
+        source: 'guard',
+        actions: [],
+        aiPowered: false,
+        fallbackUsed: false,
+        fallbackReason: 'invalid_input_guard',
+        spoken: cleanTranscript,
+        feedbackAr: 'مفهمتش',
+        feedbackEn: "I didn't understand",
+        message: 'مفهمتش',
+        replyAudioBase64: null,
+        replyAudioMimeType: null
+      };
+    }
+
+    const boundedTranscript = cleanTranscript.slice(0, 200);
+    const fast = boundedTranscript
+      ? this.parseCommand(boundedTranscript)
       : { matched: false, actions: [], message: 'No transcript provided.' };
 
     const buildFallback = async (reason, extra = {}) => {
@@ -776,7 +808,7 @@ class VoiceService {
       stateSummary,
       outletList,
       cleanTranscript
-        ? `User said: "${cleanTranscript}"`
+        ? `User said: "${boundedTranscript}"`
         : 'Listen to the user audio, transcribe what they said in "transcript", and decide the outlet actions or spoken status reply.'
     ].join('\n');
 
@@ -794,7 +826,7 @@ class VoiceService {
       text: contextPrompt
     });
 
-    const timeoutMs = config.gemini?.timeoutMs || 7000;
+    const timeoutMs = config.gemini?.timeoutMs || 10000;
     const buildInteractionBody = (modelName) => {
       const genConfig = this._buildThinkingGenerationConfig(modelName);
       const body = {
@@ -847,6 +879,11 @@ class VoiceService {
 
       const { text: rawJson } = this._extractInteractionContent(interaction);
       if (!rawJson) return buildFallback('empty_ai_response');
+      if (CJK_REGEX.test(rawJson)) {
+        this.lastGeminiError = 'Rejected Gemini response containing CJK characters';
+        console.warn('⚠️ [Gemini Voice] CJK hallucination detected; falling back to local NLP');
+        return buildFallback('cjk_hallucination');
+      }
 
       const trimmedJson = rawJson.trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
       const parsedAi = JSON.parse(trimmedJson);
@@ -939,7 +976,7 @@ class VoiceService {
       return { ok: false, reason: 'no_api_key' };
     }
 
-    const timeoutMs = config.gemini?.timeoutMs || 7000;
+    const timeoutMs = config.gemini?.timeoutMs || 10000;
     try {
       const now = Date.now();
       const expireTime = new Date(now + 30 * 60 * 1000).toISOString();
@@ -1049,7 +1086,7 @@ class VoiceService {
     }
 
     this.geminiCooldownUntil = 0;
-    const timeoutMs = config.gemini?.timeoutMs || 7000;
+    const timeoutMs = config.gemini?.timeoutMs || 10000;
     const started = Date.now();
 
     try {
@@ -1073,7 +1110,8 @@ class VoiceService {
       );
 
       const { text } = this._extractInteractionContent(interaction);
-      const replyText = (text || '').trim() || (
+      const safeText = text && !CJK_REGEX.test(text) ? text.trim() : '';
+      const replyText = safeText || (
         isEn
           ? 'Hello! ElectroNova smart voice assistant is online and ready to help.'
           : 'أهلاً بيك، مساعد ElectroNova الصوتي جاهز تحت أمرك.'
@@ -1125,7 +1163,7 @@ class VoiceService {
       liveModel: config.gemini?.liveModel || 'gemini-3.8-live',
       liveVoice: config.gemini?.liveVoice || 'Orus',
       thinkingLevel: config.gemini?.thinkingLevel || 'low',
-      timeoutMs: config.gemini?.timeoutMs || 7000,
+      timeoutMs: config.gemini?.timeoutMs || 10000,
       circuitOpen: Date.now() < this.geminiCooldownUntil,
       cooldownRemainingMs: Math.max(0, this.geminiCooldownUntil - Date.now()),
       lastFallbackReason: this.lastFallbackReason,
