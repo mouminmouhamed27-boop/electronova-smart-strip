@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="36" viewBox="0 0 196 36" fill="none">
+  <!-- EN Badge Frame -->
+  <rect x="0.6" y="1.6" width="32.8" height="32.8" rx="10" fill="#06070A" stroke="rgba(41, 151, 255, 0.75)" stroke-width="1.2" />
+  <g transform="translate(6, 7) scale(0.34375)">
+    <polygon points="14,19 30,19 27,25 11,25" fill="#DCE4F0" />
+    <polygon points="12,29 28,29 25,35 9,35" fill="#B8C7DC" />
+    <polygon points="10,39 26,39 23,45 7,45" fill="#94A7C4" />
+    <path d="M 32 45 L 32 19 L 37 19 L 47 35 L 47 19 L 53 19 L 53 45 L 48 45 L 38 29 L 38 45 Z" fill="#CBD5E1" />
+    <ellipse cx="32" cy="32" rx="26" ry="12" transform="rotate(-26 32 32)" fill="none" stroke="#2997FF" stroke-width="2.6" />
+    <circle cx="52" cy="20" r="3.6" fill="#00E5FF" />
+    <circle cx="52" cy="20" r="1.8" fill="#FFFFFF" />
+  </g>
+  <!-- ELECTRO / NOVA Wordmark -->
+  <text x="44" y="23" font-family="'IBM Plex Sans Arabic', system-ui, sans-serif" font-size="13.5" font-weight="700" letter-spacing="1" fill="#FFFFFF">
+    ELECTRO<tspan fill="#2997FF">NOVA</tspan>
+  </text>
+</svg>

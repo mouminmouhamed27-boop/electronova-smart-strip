@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="62" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <radialGradient id="glow_monitor_on" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0.10"/>
+      <stop offset="78%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal_monitor_on" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6E7891"/>
+      <stop offset="50%" stop-color="#3A4254"/>
+      <stop offset="100%" stop-color="#1D212D"/>
+    </linearGradient>
+    <linearGradient id="metalh_monitor_on" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3A4254"/>
+      <stop offset="45%" stop-color="#6E7891"/>
+      <stop offset="100%" stop-color="#1D212D"/>
+    </linearGradient>
+    <linearGradient id="scr_monitor_on" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.85"/>
+      <stop offset="55%" stop-color="#1E293B" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="acc_monitor_on" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3D1" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#F59E0B" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="48" height="48" fill="url(#glow_monitor_on)"/>
+  <ellipse cx="24" cy="41.5" rx="13" ry="2.6" fill="rgba(0,0,0,0.45)"/>
+  <path d="M20.5 34 L27.5 34 L28.5 39 L19.5 39 Z" fill="url(#metal_monitor_on)"/>
+      <rect x="15" y="38.5" width="18" height="2.6" rx="1.3" fill="url(#metalh_monitor_on)" stroke="rgba(255,255,255,0.34)" stroke-width="0.7"/>
+      <rect x="7" y="10" width="34" height="24" rx="3.2" fill="url(#metal_monitor_on)" stroke="rgba(255,255,255,0.34)" stroke-width="1"/>
+      <rect x="9.2" y="12" width="29.6" height="18.8" rx="1.6" fill="url(#scr_monitor_on)"/>
+      <path d="M10 12.8 L22 12.8 L14 29 L10 29 Z" fill="rgba(255,255,255,0.09)"/>
+      <circle cx="24" cy="32.2" r="1" fill="#F59E0B"/>
+</svg>

@@ -75,7 +75,7 @@ export function isOutletTripped(state = {}, outletId) {
 }
 
 export function getSafetyLockReason(safety = {}) {
-  const { overheatTripC, maxRatedAmps } = getSafetyThresholds(safety);
+  const { maxRatedAmps, overheatTripC } = getSafetyThresholds(safety);
   if (isSensorFaultLocked(safety)) return 'عطل في حساس الحرارة أو التيار (SENSOR_FAULT)';
   if (isOverheatLocked(safety)) return `حماية الحرارة مفعّلة (>= ${overheatTripC}°C)`;
   if (isOvercurrentLatched(safety)) return 'قفل دائم بعد 3 فصلات تيار زائد — افحص الأحمال ثم فك القفل';

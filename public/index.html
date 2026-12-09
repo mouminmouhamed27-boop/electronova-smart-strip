@@ -1,38 +1,33 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="ar" dir="rtl" data-theme="dark" data-accent="amber">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#07101f" id="metaThemeColor">
+  <meta name="theme-color" content="#080A0F" id="metaThemeColor">
   <meta name="color-scheme" content="dark light">
-  <title>ElectroNova | لوحة تحكم المشترك الذكي</title>
+  <title>ELECTRONOVA | SmartPower S4</title>
 
-  <!-- Apply saved theme synchronously before CSS/paint to prevent Light/Dark FOUC -->
+  <!-- Official ELECTRONOVA EN Emblem Favicon & Touch Icons (cache-busted v=20) -->
+  <link rel="icon" type="image/svg+xml" href="/assets/svg/electronova-emblem.svg?v=20">
+  <link rel="shortcut icon" type="image/svg+xml" href="/assets/svg/electronova-emblem.svg?v=20">
+  <link rel="apple-touch-icon" href="/assets/svg/electronova-emblem.svg?v=20">
+
+  <!-- Synchronously apply saved theme, accent, and language before first paint -->
   <script>
     (function () {
       var d = document.documentElement;
       try {
-        var t = localStorage.getItem('theme');
-        if (t !== 'light' && t !== 'dark') {
-          var rawCfg = localStorage.getItem('electronova_ui_config_v1');
-          if (rawCfg) {
-            var parsed = JSON.parse(rawCfg);
-            if (parsed && (parsed.theme === 'light' || parsed.theme === 'dark')) {
-              t = parsed.theme;
-            }
-          }
-        }
-        if (t !== 'light' && t !== 'dark') {
-          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        }
+        var t = localStorage.getItem('theme') || 'dark';
+        if (t !== 'light' && t !== 'dark') t = 'dark';
         d.setAttribute('data-theme', t);
         d.style.colorScheme = t;
-        var acc = localStorage.getItem('electronova_accent');
-        if (acc && /^(cobalt|amber|cyan|emerald|coral|violet)$/.test(acc)) {
-          d.setAttribute('data-accent', acc);
-        }
-        var m = document.getElementById('metaThemeColor') || document.querySelector('meta[name="theme-color"]');
-        if (m) m.content = t === 'light' ? '#edf3fb' : '#07101f';
+        var a = localStorage.getItem('electronova_accent') || 'amber';
+        d.setAttribute('data-accent', a);
+        var l = localStorage.getItem('electronova_lang') || 'ar';
+        d.lang = l === 'en' ? 'en' : 'ar';
+        d.dir = l === 'en' ? 'ltr' : 'rtl';
+        var m = document.getElementById('metaThemeColor');
+        if (m) m.content = t === 'light' ? '#EEF2F6' : '#080A0F';
       } catch (e) {}
       d.classList.add('no-theme-anim');
       window.addEventListener('load', function () {
@@ -41,1272 +36,1548 @@
     })();
   </script>
 
-  <!-- Fonts: Cairo (UI) & Space Grotesk (Tabular Numerals) -->
+  <!-- Typography: Unified Mobile App Font Stack (IBM Plex Sans Arabic + Cairo + Tajawal) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 
-  <!-- Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <!-- Google Identity Services (loaded asynchronously; shown only when /api/auth/config reports googleEnabled) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 
-  <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261209a">
-  <link rel="stylesheet" href="/css/base.css?v=20261209a">
-  <link rel="stylesheet" href="/css/components.css?v=20261209a">
+  <!-- Design System Tokens & Unified Styles -->
+  <link rel="stylesheet" href="/css/tokens.css?v=20261209b">
+  <link rel="stylesheet" href="/css/unified.css?v=20261209b">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <div class="app-shell">
-    <!-- ── Slim Navigation Rail (Right on Desktop / Bottom w/ Center Mic on Mobile) ── -->
+    <!-- ── 5-Tab Navigation (Bottom Tab Bar 64px on Mobile, Side Rail on Desktop) ── -->
     <aside class="app-nav" aria-label="التنقل الرئيسي">
-      <div class="rail-brand" title="ElectroNova Smart Strip">
-        <div class="brand-icon" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
-          </svg>
-        </div>
+      <div class="rail-brand" title="ELECTRONOVA">
+        <img src="/assets/svg/electronova-emblem.svg" alt="ELECTRONOVA" width="38" height="38" class="rail-emblem-img">
       </div>
 
-      <nav class="nav-links">
-        <a href="#home" class="nav-item active" data-route="home" aria-label="الرئيسية">
-          <i class="fa-solid fa-house"></i>
-          <span>الرئيسية</span>
+      <nav class="nav-links" role="tablist">
+        <a href="#outlets" class="nav-item active" data-route="outlets" role="tab">
+          <span class="nav-glow" aria-hidden="true"></span>
+          <svg class="lucide-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+          <span data-i18n="tabs.outlets">المقابس</span>
         </a>
-        <a href="#outlets" class="nav-item" data-route="outlets" aria-label="المخارج">
-          <i class="fa-solid fa-plug"></i>
-          <span>المخارج</span>
+        <a href="#routines" class="nav-item" data-route="routines" role="tab">
+          <span class="nav-glow" aria-hidden="true"></span>
+          <svg class="lucide-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span data-i18n="tabs.routines">الروتين</span>
         </a>
-        <button id="btnMobileCenterMic" type="button" class="mobile-nav-mic" title="المساعد الصوتي" aria-label="تشغيل أو إيقاف المساعد الصوتي">
-          <i class="fa-solid fa-microphone"></i>
-        </button>
-        <a href="#energy" class="nav-item" data-route="energy" aria-label="الطاقة">
-          <i class="fa-solid fa-chart-column"></i>
-          <span>الطاقة</span>
+        <a href="#activity" class="nav-item" data-route="activity" role="tab">
+          <span class="nav-glow" aria-hidden="true"></span>
+          <svg class="lucide-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+          <span data-i18n="tabs.activity">النشاط</span>
         </a>
-        <a href="#settings" class="nav-item" data-route="settings" aria-label="الإعدادات">
-          <i class="fa-solid fa-gear"></i>
-          <span>الإعدادات</span>
+        <a href="#appearance" class="nav-item" data-route="appearance" role="tab">
+          <span class="nav-glow" aria-hidden="true"></span>
+          <svg class="lucide-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+          <span data-i18n="tabs.appearance">المظهر</span>
+        </a>
+        <a href="#settings" class="nav-item" data-route="settings" role="tab">
+          <span class="nav-glow" aria-hidden="true"></span>
+          <svg class="lucide-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span data-i18n="tabs.settings">الإعدادات</span>
+        </a>
+        <a href="#users" id="navTabUsers" class="nav-item hidden" data-route="users" role="tab">
+          <span class="nav-glow" aria-hidden="true"></span>
+          <svg class="lucide-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span data-i18n="tabs.users">المستخدمين</span>
+        </a>
+        <a href="#about" class="nav-item" data-route="about" role="tab">
+          <span class="nav-glow" aria-hidden="true"></span>
+          <svg class="lucide-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          <span data-i18n="tabs.about">عنّا</span>
         </a>
       </nav>
     </aside>
 
     <!-- ── Main Workspace Stage ── -->
     <div class="app-stage">
-      <!-- Calibrated Top Header -->
+      <!-- Compact Single-Row Top Header on Desktop / Mobile-Faithful on Small Screens -->
       <header class="topbar">
         <div class="topbar-inner">
-          <div class="brand-heading">
-            <div class="mobile-brand-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
-              </svg>
+          <a href="#outlets" class="brand-lockup-link" aria-label="ELECTRONOVA">
+            <img src="/assets/svg/electronova-badge-lockup.svg" alt="ELECTRONOVA" width="166" height="34" class="brand-lockup-svg">
+          </a>
+
+          <div class="topbar-device-meta">
+            <div class="strip-title-row">
+              <h1 id="stripTitleHeading" class="strip-section-title">المشترك الذكي S4</h1>
+              <button id="btnEditStripName" type="button" class="strip-edit-btn" title="تعديل اسم المشترك" aria-label="Edit strip name">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>
+              </button>
             </div>
-            <div>
-              <h1 id="topPageTitle" class="page-title">نظرة عامة</h1>
-              <p class="brand-sub">المشترك الكهربائي الذكي • هندسة الأزهر</p>
+
+            <div class="strip-meta-row">
+              <span id="stripStatusPill" class="status-pill offline" role="status">
+                <span class="status-dot"></span>
+                <span id="stripStatusText">غير متصل</span>
+              </span>
+              <span class="meta-dot" aria-hidden="true">·</span>
+              <span id="liveTemp" class="strip-meta-reading en-tabular" dir="ltr">--.-°C</span>
+              <span class="meta-dot" aria-hidden="true">·</span>
+              <span id="liveVolts" class="strip-meta-reading en-tabular" dir="ltr">220V</span>
             </div>
           </div>
 
-          <div class="topbar-status">
-            <!-- Combined Cloud + ESP32 Status Capsule -->
-            <div class="conn-capsule" role="status" aria-live="polite">
-              <button id="cloudChip" type="button" class="conn-seg warn mobile-hide" title="اضغط لإعادة الاتصال بالسحابة">
-                <span class="dot"></span>
-                <span id="cloudStatusText">السحابة: جاري الاتصال...</span>
-              </button>
-              <button id="espChip" type="button" class="conn-seg warn" title="اضغط لمزامنة الحالة من ESP32">
-                <span class="dot"></span>
-                <span id="espStatusText">الجهاز: غير متصل</span>
-              </button>
-            </div>
-
-            <!-- Device ID & Mode Switch -->
-            <button id="btnDeviceSwitch" type="button" class="chip mobile-hide" title="تبديل معرف الجهاز (Device ID)" aria-label="تبديل معرف الجهاز">
-              <span id="activeDeviceId" class="num">EN_SIM1</span>
-              <span id="activeTransportBadge" class="badge badge-p1 num" style="font-size:.6rem;padding:1px 6px">BACKEND</span>
+          <div class="topbar-actions">
+            <button id="btnThemeToggle" type="button" class="header-ghost-btn header-theme-btn" title="تبديل المظهر" aria-label="تبديل المظهر">
+              <svg class="theme-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              <svg class="theme-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             </button>
-
-            <!-- Digital NTP Clock -->
-            <div class="chip clock-chip mobile-hide" title="ساعة المشترك (بتوقيت القاهرة - NTP)">
-              <span id="espClock" class="num clock-digits">--:--:--</span>
-              <span id="ntpBadge" class="num clock-ntp">NTP</span>
-            </div>
-
-            <!-- Theme Switcher -->
-            <button id="btnThemeTopbar" type="button" class="chip chip-icon mobile-hide" title="تبديل المظهر (داكن / فاتح)" aria-label="تبديل المظهر">
-              <svg id="iconThemeSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4"/>
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-              </svg>
-              <svg id="iconThemeMoon" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-              </svg>
+            <button id="btnLangToggle" type="button" class="header-ghost-btn en-tabular" title="تبديل اللغة" aria-label="Language">EN</button>
+            <button id="btnQuickRefresh" type="button" class="header-ghost-btn header-refresh-btn" title="تحديث المزامنة" aria-label="Refresh">
+              <svg class="lucide-icon refresh-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
             </button>
-
-            <!-- Activity Bell Drawer Trigger -->
-            <button id="btnBellLogs" type="button" class="chip chip-icon bell-btn" title="النشاط والتنبيهات" aria-label="فتح سجل النشاط">
-              <i class="fa-regular fa-bell"></i>
-              <span id="bellBadge" class="bell-badge num hidden">0</span>
-            </button>
-
-            <!-- Account Profile Pill -->
-            <button id="btnAuthTopbar" type="button" class="chip profile-chip" aria-label="الحساب وتسجيل الدخول">
-              <span id="authAvatarTopbar" class="avatar-dot">
-                <svg id="authIconTopbar" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                  <circle cx="12" cy="7" r="4"/>
-                </svg>
-                <span id="authInitialTopbar" class="hidden">م</span>
+            <button id="btnAuthTopbar" type="button" class="header-account-btn" aria-label="Account">
+              <span id="topbarAvatar" class="avatar-circle">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               </span>
-              <span id="authLabelTopbar" class="mobile-hide">دخول</span>
+              <span id="topbarAuthLabel" data-i18n="auth.signIn">دخول</span>
             </button>
           </div>
         </div>
       </header>
 
-      <!-- Sticky Emergency Safety Banner (only visible during active trip/lock or >12.8A early warning) -->
-      <div id="alertBanner" class="alert-banner hidden" role="alert" aria-live="assertive" aria-hidden="true">
-        <div class="section-title">
-          <i id="alertBannerIcon" class="fa-solid fa-triangle-exclamation"></i>
-          <span id="alertBannerMsg">تحذير أمان</span>
-        </div>
-        <div id="alertBannerActions" class="alert-actions">
-          <button id="btnAckTrip" type="button" class="btn-banner btn-banner-ack hidden">تم الاطلاع</button>
-          <button id="btnSafetyUnlock" type="button" class="btn-banner hidden">فك القفل يدوياً</button>
-          <button id="btnSequentialRestore" type="button" class="btn-banner hidden">تشغيل متسلسل (3ث)</button>
-        </div>
-      </div>
-
-      <!-- ── Main Content Screens ── -->
       <main class="main-content">
-        <!-- Single Unified Offline Banner -->
-        <div id="deviceOfflineBanner" class="offline-banner hidden" role="status" aria-live="polite">
-          <div class="offline-banner-info">
-            <i class="fa-solid fa-plug-circle-xmark"></i>
-            <span id="deviceOfflineMsg">الجهاز غير متصل</span>
-          </div>
-          <button id="btnOfflineRetry" type="button" class="btn btn-ghost btn-sm">
-            <i class="fa-solid fa-arrows-rotate"></i>
-            <span>إعادة المحاولة</span>
-          </button>
-        </div>
-
-        <!-- Mock Simulator Banner (visible only when running local simulator) -->
-        <div id="mockModeBanner" class="offline-banner hidden" role="status" aria-live="polite">
-          <div class="offline-banner-info">
-            <i class="fa-solid fa-flask"></i>
-            <span>وضع المحاكاة — بيانات تجريبية (ليست قراءات هاردوير حقيقية)</span>
-          </div>
-          <button id="btnExitMockMode" type="button" class="btn btn-ghost btn-sm">
-            <i class="fa-solid fa-plug"></i>
-            <span>العودة للسيرفر الرسمي</span>
-          </button>
-        </div>
-
-        <!-- ══════════ SCREEN 1: HOME (QUIET INSTRUMENT) ══════════ -->
-        <section id="screen-home" class="screen active" aria-labelledby="title-home">
-          <h2 id="title-home" class="sr-only">نظرة عامة ولوحة التحكم</h2>
-
-          <!-- Row 1: Continuous 4-Cell Hairline Telemetry Strip -->
-          <div class="telemetry-strip">
-            <!-- Cell 1: Temperature -->
-            <article class="t-cell">
-              <div class="t-head">
-                <span class="t-label"><i class="fa-solid fa-temperature-half"></i> درجة الحرارة</span>
-                <span class="t-sub-code num">DS18B20</span>
-              </div>
-              <div class="t-val-row">
-                <bdi dir="ltr" class="t-val-bdi">
-                  <span id="kpiTemp" class="t-val num muted">--.-</span>
-                  <span id="kpiTempUnit" class="t-unit">°C</span>
-                </bdi>
-              </div>
-              <div class="seg-meter" title="النطاق الآمن حتى ‎60°C‎ — الإيقاف ‎65°C‎">
-                <div class="seg-meter-warn-zone"></div>
-                <div id="barTemp" class="seg-meter-fill"></div>
-              </div>
-              <div class="t-foot">
-                <span id="tempFootNote">غير متاح</span>
-              </div>
-            </article>
-
-            <!-- Cell 2: Total Current -->
-            <article class="t-cell">
-              <div class="t-head">
-                <span class="t-label"><i class="fa-solid fa-bolt"></i> التيار الكلي</span>
-                <span id="homeTotalLimitBadge" class="t-sub-code">الحد <bdi dir="ltr" class="num">16 A</bdi></span>
-              </div>
-              <div class="t-val-row">
-                <bdi dir="ltr" class="t-val-bdi">
-                  <span id="kpiAmps" class="t-val num muted">--</span>
-                  <span class="t-unit">A</span>
-                </bdi>
-              </div>
-              <div class="seg-meter" title="الحد المستمر الآمن ‎12.8 A‎ — الحماية ‎16 A‎">
-                <div class="seg-meter-warn-zone"></div>
-                <div id="barAmps" class="seg-meter-fill"></div>
-              </div>
-              <div class="t-foot">
-                <span id="ampsFootNote">غير متاح</span>
-              </div>
-            </article>
-
-            <!-- Cell 3: Estimated Power + Inline Sparkline -->
-            <article class="t-cell" title="القدرة محسوبة تقديرياً: التيار المقاس × 220V مفترض (معامل قدرة 1)">
-              <div class="t-head">
-                <span class="t-label"><i class="fa-solid fa-wave-square"></i> القدرة التقديرية</span>
-              </div>
-              <div class="t-val-row">
-                <bdi dir="ltr" class="t-val-bdi">
-                  <span id="kpiWatts" class="t-val num muted">--</span>
-                  <span class="t-unit">W</span>
-                </bdi>
-              </div>
-              <svg id="powerMiniSpark" class="mini-spark" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true"></svg>
-              <div class="t-foot">
-                <span id="kpiVolts">محسوبة من التيار عند <bdi dir="ltr" class="num">220 V</bdi> (مفترض)</span>
-              </div>
-            </article>
-
-            <!-- Cell 4: Energy Today -->
-            <article class="t-cell">
-              <div class="t-head">
-                <span class="t-label"><i class="fa-solid fa-chart-column"></i> الطاقة</span>
-                <a href="#energy" class="link-chevron"><span>التفاصيل</span><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
-              </div>
-              <div class="t-val-row">
-                <bdi dir="ltr" class="t-val-bdi">
-                  <span id="kpiKwh" class="t-val num muted">--</span>
-                  <span class="t-unit num">kWh</span>
-                </bdi>
-              </div>
-              <div class="t-foot" style="flex-direction:column;align-items:flex-end;gap:2px">
-                <span style="color:var(--text);font-size:.82rem;font-weight:700"><span id="kpiCost" class="num">--</span> ج.م</span>
-                <span id="kpiTariff">التعريفة <bdi dir="ltr" class="num">1.25</bdi> ج.م لكل <bdi dir="ltr" class="num">kWh</bdi></span>
-                <span id="kpiProjCost">التوقع الشهري <bdi dir="ltr" class="num">--</bdi></span>
-              </div>
-            </article>
+        <!-- ══════════ TAB 1: OUTLETS (المقابس) ══════════ -->
+        <section id="screen-outlets" class="screen active" aria-label="المقابس">
+          <!-- Pair Hardware Banner (shown when no strip is paired yet or after unpairing) -->
+          <div id="pairHardwareBanner" class="pair-hardware-banner" role="region" aria-label="Pair Smart Strip">
+            <div class="pair-banner-left">
+              <span class="pair-banner-accent-bar" aria-hidden="true"></span>
+              <svg class="pair-banner-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+              <span id="pairBannerText" class="pair-banner-text" data-i18n="pairing.bannerMsg">لم يتم ربط مشترك بعد — اضغط هنا لربط مشتركك الذكي</span>
+            </div>
+            <button id="btnOpenPairingFromHome" type="button" class="pair-banner-cta">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <span data-i18n="pairing.bannerBtn">ربط مشترك</span>
+            </button>
           </div>
 
-          <!-- Row 2: Two-Column Asymmetric Instrument Workspace -->
-          <div class="home-board-grid">
-            <!-- Primary Wide Column (Outlets Strip + Load Protection Scale + Power Chart) -->
-            <div class="home-col-primary">
-              <!-- Outlets Continuous Panel -->
-              <section class="card" aria-label="المخارج الذكية">
-                <div class="section-header">
-                  <div>
-                    <h3 class="section-title">المخارج</h3>
-                    <p id="homeOutletsSub" class="section-sub">4 مخارج، حد مستمر <bdi dir="ltr" class="num">7 A</bdi> لكل مخرج</p>
+          <!-- Compact Offline Bar (Section 3.2) -->
+          <div id="offlineBanner" class="compact-offline-bar" role="status">
+            <div class="compact-offline-msg">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></svg>
+              <span id="offlineBannerMsg">المشترك غير متصل بـ ESP32 حقيقي</span>
+            </div>
+            <button id="btnOfflineRetry" type="button" class="compact-retry-btn">
+              <span data-i18n="common.retry">إعادة</span>
+            </button>
+          </div>
+
+          <!-- Critical Safety Lock Banner (Section 3.2) -->
+          <div id="safetyBanner" class="safety-banner hidden" role="alert">
+            <div class="safety-banner-head">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+              <span id="safetyBannerMsg" class="safety-banner-title">تحذير أمان</span>
+            </div>
+            <div class="banner-actions">
+              <button id="btnSafetyUnlock" type="button" class="safety-action-btn" data-i18n="safety.unlock">فك القفل</button>
+              <button id="btnSequentialRestore" type="button" class="safety-action-btn safety-action-btn--ghost" data-i18n="safety.seqRestore">تشغيل متدرج</button>
+            </div>
+          </div>
+
+          <!-- 1. Hero Element: 4-Outlet Grid Right at the Top -->
+          <div id="outletsGrid" class="outlet-grid"></div>
+
+          <!-- 2. Master Power Control + Smart Voice Command Bar -->
+          <article id="masterControlCard" class="en-surface master-card">
+            <div class="master-top-row">
+              <div class="master-title-group">
+                <span id="masterStateDot" class="breathing-dot"></span>
+                <h2 id="masterSummaryTitle" class="master-title" data-i18n="outlets.masterControl">جميع المقابس متوقفة</h2>
+                <span id="masterProtectedChip" class="protected-chip hidden">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                  <span id="masterProtectedCount">1 محمي</span>
+                </span>
+              </div>
+
+              <div class="master-pill-actions">
+                <button id="btnMasterToggle" type="button" class="master-pill-btn master-pill-btn--active" data-action="on">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+                  <span id="btnMasterToggleLabel" data-i18n="outlets.allOn">تشغيل الكل</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Integrated Smart Voice Command Bar -->
+            <form id="voiceTextForm" class="voice-inline-bar">
+              <button id="btnPushToTalk" type="button" class="voice-mic-btn" title="Voice command" aria-label="Voice command">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+              </button>
+              <input id="voiceTextInput" type="text" placeholder="اكتب أمراً صوتياً... مثال: شغل الراوتر أو اطفي الكل" autocomplete="off">
+              <span id="voiceStatusPill" class="voice-status-micro">جاهز</span>
+              <button id="btnVoiceSend" type="submit" class="voice-send-btn" data-i18n="voice.send">تنفيذ</button>
+            </form>
+          </article>
+
+          <!-- 3. Balanced 2-Column Telemetry Grid: Total Current (14A) + Thermal & Safety (65°C) -->
+          <div class="telemetry-pair-grid">
+            <!-- Total Strip Current Card — 14A (Clickable to open Total Current Details Modal) -->
+            <article id="totalCurrentCard" class="en-surface total-current-card total-current-card--interactive" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="totalCurrentModal">
+              <div class="total-current-top">
+                <div class="total-current-title-group">
+                  <div id="loadGaugeBox" class="icon-box icon-box--safe" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
                   </div>
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                    <button id="btnMasterOn" type="button" class="btn btn-success btn-sm" aria-label="تشغيل كل المخارج">
-                      <i id="iconMasterOn" class="fa-solid fa-power-off"></i>
-                      <span id="labelMasterOn">تشغيل الكل</span>
-                    </button>
-                    <button id="btnMasterOff" type="button" class="btn btn-danger btn-sm" aria-label="فصل كل المخارج">
-                      <span>فصل الكل</span>
-                    </button>
-                  </div>
-                </div>
-                <div id="quickTiles" class="outlets-strip"></div>
-              </section>
-
-              <!-- Load Protection Scale + Priority Shedding Timeline + 3-Level Table -->
-              <section class="card" aria-label="حماية الأحمال والأولويات">
-                <div class="section-header">
-                  <div>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                      <h3 class="section-title">حماية الأحمال</h3>
-                      <span id="loadWarnBadge" class="badge badge-p3 hidden">اقتراب من الحد</span>
+                  <div class="title-col">
+                    <div class="total-title-inline">
+                      <h2 class="total-title-text" data-i18n="outlets.totalCurrent">إجمالي تيار المشترك</h2>
+                      <span id="loadHealthPill" class="badge badge-ok">آمن</span>
                     </div>
-                    <p id="loadShedSub" class="section-sub">تخفيف تلقائي للأحمال: يُفصل أولاً المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي) حتى حد <bdi dir="ltr" class="num">16 A</bdi></p>
-                  </div>
-                  <div id="loadRemainingCap" class="section-sub" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-weight:700">
-                    <span>السعة قبل الفصل التدريجي <bdi dir="ltr" class="num">--</bdi></span>
-                    <span style="font-size:.7rem;font-weight:500;color:var(--mute)">الفصل التدريجي عند <bdi dir="ltr" class="num">12.8 A</bdi> • الفصل الكلي عند <bdi dir="ltr" class="num">16 A</bdi></span>
+                    <p id="totalLoadStatusNote" class="total-sub-text" data-i18n="outlets.safeLoad">الحمل ضمن النطاق الآمن</p>
                   </div>
                 </div>
 
-                <div class="scale-wrap">
-                  <div class="scale-labels-top">
-                    <span id="loadScaleSafeLabel" style="color:var(--warn)"><bdi dir="ltr" class="num">12.8 A</bdi> حد آمن</span>
-                    <span id="loadScaleMaxLabel" style="color:var(--danger)"><bdi dir="ltr" class="num">16 A</bdi> فصل الحماية</span>
+                <div class="total-readout-group">
+                  <div class="total-amps-line en-tabular" dir="ltr">
+                    <span id="totalAmpsVal" class="total-amps-val">0.0</span><span class="total-amps-unit"> A</span><span id="totalAmpsMax" class="total-amps-max"> / 16A</span>
                   </div>
-                  <div class="scale-bar-outer" role="progressbar" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0">
-                    <div class="scale-caution-band"></div>
-                    <div id="loadScaleFill" class="scale-fill"></div>
+                  <div class="total-sub-metrics">
+                    <span id="totalWattsVal" class="en-tabular" dir="ltr">0 W</span>
+                    <span aria-hidden="true">·</span>
+                    <span id="loadCardTempVal" class="en-tabular" dir="ltr">--.-°C</span>
+                    <span aria-hidden="true">·</span>
+                    <span id="totalKwhVal" class="en-tabular" dir="ltr">0.00 kWh</span>
                   </div>
-                  <div class="scale-ticks num">
-                    <span>0</span><span>4</span><span>8</span><span>12</span><span>16</span>
+                </div>
+              </div>
+
+              <div id="totalAmpsTrack" class="progress-track progress-track--tall" role="progressbar" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0">
+                <div id="totalAmpsBar" class="progress-fill"></div>
+              </div>
+
+              <div class="total-limits-pills">
+                <span id="chipPerOutletMax" class="limit-pill-chip">حد <span dir="ltr" class="en-tabular">10A</span> / مقبس</span>
+                <span id="chipStripMax" class="limit-pill-chip">سعة <span dir="ltr" class="en-tabular">16A</span> كلي</span>
+                <span id="chipThermalMax" class="limit-pill-chip">فصل حراري <span dir="ltr" class="en-tabular">65°C</span></span>
+                <span class="total-details-hint">
+                  <span data-i18n="totalModal.openHint">التفاصيل</span>
+                  <svg class="chevron-dir" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </span>
+              </div>
+            </article>
+
+            <!-- Thermal & Safety Quick Access Card -->
+            <article id="thermalSafetyCard" class="en-surface thermal-card">
+              <div class="thermal-top-row">
+                <div class="total-current-title-group">
+                  <div id="thermalIconBox" class="icon-box icon-box--safe" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                  </div>
+                  <div class="title-col">
+                    <h2 class="total-title-text" data-i18n="thermal.title">حرارة المشترك</h2>
+                    <p id="thermalSubText" class="total-sub-text">فصل حراري تلقائي عند تجاوز <span dir="ltr" class="en-tabular">65°C</span></p>
                   </div>
                 </div>
 
-                <div id="sysLoadProtectionList" class="shed-ladder"></div>
+                <div class="thermal-readout-group">
+                  <span id="thermalTempVal" class="thermal-temp-val en-tabular" dir="ltr">--.-°C</span>
+                  <span id="thermalStatusBadge" class="badge badge-ok">آمن</span>
+                </div>
+              </div>
 
-                <div class="prot-table-wrap">
-                  <table class="prot-levels-table" aria-label="مستويات الحماية الثلاثة">
-                    <thead>
-                      <tr>
-                        <th>المستوى</th>
-                        <th>الشرط</th>
-                        <th>الفعل التلقائي</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><span class="badge badge-p2 num">1</span></td>
-                        <td>مخرج واحد <bdi dir="ltr" class="num">&gt; 7 A</bdi></td>
-                        <td>يفصل المخرج المخالف فقط ويثبّت «فُصل للحماية»</td>
-                      </tr>
-                      <tr>
-                        <td><span class="badge badge-p3 num">2</span></td>
-                        <td>الإجمالي <bdi dir="ltr" class="num">&gt; 12.8 A</bdi> مستمر</td>
-                        <td>تحذير «اقتراب من الحد» ثم يُفصل أولاً: المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي)</td>
-                      </tr>
-                      <tr>
-                        <td><span class="badge badge-p4 num">3</span></td>
-                        <td>الإجمالي <bdi dir="ltr" class="num">&gt; 16 A</bdi></td>
-                        <td>يفصل كل المخارج فوراً (حتى <bdi dir="ltr" class="num">P1</bdi>) مع قفل وتأكيد</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+              <div class="progress-track progress-track--tall">
+                <div id="thermalProgressFill" class="progress-fill" style="width: 0%;"></div>
+              </div>
 
-              <!-- Estimated Power Graticule Chart -->
-              <section class="card" aria-label="مخطط القدرة التقديرية">
-                <div class="section-header" style="margin-bottom:12px">
-                  <div>
-                    <h3 class="section-title">القدرة التقديرية</h3>
-                    <p class="section-sub">تقديرية بالواط (<bdi dir="ltr" class="num">I × 220 V</bdi> مفترض)، مع علامات الأوامر على المحور الزمني</p>
-                  </div>
-                  <div class="range-pills" role="group" aria-label="نطاق المخطط">
-                    <button type="button" id="chartRange30" class="range-pill active" data-range="30">آخر 30 قراءة</button>
-                    <button type="button" id="chartRangeHour" class="range-pill" data-range="hour">ساعة</button>
-                    <button type="button" id="chartRangeAll" class="range-pill" data-range="all">يوم</button>
-                  </div>
+              <div class="thermal-footer">
+                <div class="thermal-wifi-row">
+                  <svg id="thermalWifiIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
+                  <span id="thermalNetworkMeta">ESP32 · 4 مقابس محمية</span>
                 </div>
-                <div id="powerChartWrap" class="chart-wrap">
-                  <svg id="powerChartSvg" class="chart-svg" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="مخطط استهلاك القدرة"></svg>
-                  <div id="chartTooltip" class="chart-tooltip hidden"></div>
-                  <div id="powerChartEmpty" class="chart-empty">
-                    <strong style="color:var(--text);font-size:.86rem">في انتظار أول قراءة من المشترك</strong>
-                    <span>ستظهر القدرة هنا فور اتصال الجهاز</span>
-                  </div>
+
+                <div class="thermal-quick-actions">
+                  <a href="#settings" class="thermal-action-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+                    <span data-i18n="thermal.ampLimits">حدود الأمبير</span>
+                  </a>
+                  <a href="#activity" class="thermal-action-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+                    <span data-i18n="thermal.activityLog">السجل</span>
+                    <svg class="chevron-dir" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                  </a>
                 </div>
-              </section>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ══════════ TAB 2: ROUTINES (الروتين) ══════════ -->
+        <section id="screen-routines" class="screen" aria-label="الروتين">
+          <div class="section-header">
+            <div class="section-header-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             </div>
+            <div>
+              <h2 class="section-header-title" data-i18n="routines.schedulesTitle">الجداول اليومية</h2>
+              <p class="section-header-sub" data-i18n="routines.schedulesSub">ضبط وقت التشغيل والإيقاف اليومي لكل مقبس (بتوقيت القاهرة)</p>
+            </div>
+          </div>
+          <div id="routinesSchedulesGrid" class="routines-schedules-grid"></div>
+        </section>
 
-            <!-- Secondary Sidebar Column (System Health + Alerts/Activity + Scenes) -->
-            <div class="home-col-secondary">
-              <!-- System Health -->
-              <section class="card" aria-label="حالة النظام">
-                <h3 class="section-title" style="font-size:.82rem;color:var(--dim)">حالة النظام</h3>
-                <div class="health-status-row">
-                  <span id="sysHealthMainDot" class="dot" style="background:var(--warn)"></span>
-                  <span id="sysHealthMainText" style="color:var(--warn)">الجهاز: غير متصل</span>
-                </div>
-                <p id="sysHealthSub" class="health-desc">غير متصل — وصّل المشترك</p>
-
-                <div class="kv-table">
-                  <div class="kv-row">
-                    <span class="kv-key">السحابة</span>
-                    <span id="sysHealthCloud" class="kv-val num">Backend</span>
-                  </div>
-                  <div class="kv-row">
-                    <span class="kv-key">الجهاز</span>
-                    <span class="kv-val">
-                      <span id="sysHealthEsp" class="num">EN_SIM1</span>
-                      <span id="sysHealthSimBadge" class="badge badge-p3 hidden">بيانات تجريبية</span>
-                    </span>
-                  </div>
-                  <div class="kv-row">
-                    <span class="kv-key">آخر قراءة</span>
-                    <span id="sysHealthLastSeen" class="kv-val">غير متاح</span>
-                  </div>
-                  <div class="kv-row">
-                    <span class="kv-key">قوة الإشارة</span>
-                    <span id="sysHealthRssi" class="kv-val num">--</span>
-                  </div>
-                  <div class="kv-row">
-                    <span class="kv-key">الفيرموير</span>
-                    <span id="sysHealthFw" class="kv-val num">--</span>
-                  </div>
-                  <div class="kv-row">
-                    <span class="kv-key">مدة التشغيل</span>
-                    <span id="sysHealthUptime" class="kv-val num">--</span>
-                  </div>
-                  <div class="kv-row">
-                    <span class="kv-key">آخر فصل أمان</span>
-                    <span id="sysHealthLastTrip" class="kv-val" style="text-align:end;max-width:62%;white-space:normal">لا يوجد</span>
+        <!-- ══════════ TAB 3: ACTIVITY (النشاط) ══════════ -->
+        <section id="screen-activity" class="screen" aria-label="النشاط">
+          <article class="en-surface card activity-kpi-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                  <span data-i18n="activity.energyTitle">ملخص الطاقة والتكلفة</span>
+                </h2>
+                <p id="activityTariffNote" class="card-sub" data-i18n="activity.tariffNote">التعريفة المصرية التلقائية</p>
+              </div>
+              <button id="btnRefreshActivity" type="button" class="btn btn-sm btn-ghost">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                <span data-i18n="common.refresh">تحديث</span>
+              </button>
+            </div>
+            <div class="summary-grid">
+              <div class="stat-tile stat-tile--kpi kpi-card--blue">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--blue" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="activity.totalKwh">إجمالي الاستهلاك</span>
+                    <span class="kpi-hint" data-i18n="activity.kpiKwhHint">استهلاك الجلسة</span>
                   </div>
                 </div>
+                <div id="actTotalKwh" class="stat-tile-val en-tabular" dir="ltr">-- kWh</div>
+              </div>
 
-                <div class="health-actions">
-                  <button id="btnRetrySyncBanner" type="button" class="btn btn-primary btn-sm">
-                    <i class="fa-solid fa-arrows-rotate"></i>
-                    <span>إعادة المحاولة</span>
+              <div class="stat-tile stat-tile--kpi kpi-card--amber">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--amber" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="activity.costEgp">التكلفة المقدرة</span>
+                    <span class="kpi-hint" data-i18n="activity.kpiCostHint">بالتعريفة المصرية</span>
+                  </div>
+                </div>
+                <div id="actTotalCost" class="stat-tile-val kpi-val--amber en-tabular" dir="ltr">-- EGP</div>
+              </div>
+
+              <div class="stat-tile stat-tile--kpi kpi-card--green">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--green" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="activity.peakWatts">أقصى قدرة</span>
+                    <span class="kpi-hint" data-i18n="activity.kpiPeakHint">أعلى سحب مسجّل</span>
+                  </div>
+                </div>
+                <div id="actPeakWatts" class="stat-tile-val en-tabular" dir="ltr">-- W</div>
+              </div>
+
+              <div class="stat-tile stat-tile--kpi kpi-card--violet">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--violet" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="activity.projCost">التوقع الشهري</span>
+                    <span class="kpi-hint" data-i18n="activity.kpiProjHint">تقدير 30 يوم</span>
+                  </div>
+                </div>
+                <div id="actProjCost" class="stat-tile-val en-tabular" dir="ltr">-- EGP</div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Desktop 2-Column Split: Outlet Energy Breakdown | Activity Timeline Feed -->
+          <div class="activity-split-grid">
+            <article class="en-surface card activity-breakdown-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+                    <span data-i18n="activity.outletBreakdown">تفصيل استهلاك المقابس</span>
+                  </h2>
+                  <p class="card-sub" data-i18n="activity.outletBreakdownSub">نسبة كل مقبس من الاستهلاك الكلي</p>
+                </div>
+              </div>
+              <div id="activityOutletBreakdown" class="breakdown-list"></div>
+            </article>
+
+            <article class="en-surface card activity-feed-card">
+              <div class="card-header activity-feed-header">
+                <h2 class="card-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+                  <span data-i18n="activity.logTitle">سجل النشاط وحوادث الحماية</span>
+                </h2>
+                <div class="activity-feed-controls">
+                  <div class="filter-pills" id="activityFilterPills">
+                    <button type="button" class="filter-pill active" data-filter="all" data-i18n="activity.filterAll">الكل</button>
+                    <button type="button" class="filter-pill" data-filter="cmd" data-i18n="activity.filterCmd">التحكم</button>
+                    <button type="button" class="filter-pill" data-filter="alert" data-i18n="activity.filterAlert">الحماية</button>
+                    <button type="button" class="filter-pill" data-filter="sys" data-i18n="activity.filterSys">النظام</button>
+                  </div>
+                  <button id="btnClearLogs" type="button" class="btn-clear-log" title="حذف السجل">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+                    <span data-i18n="activity.clearLog">حذف السجل</span>
                   </button>
-                  <button id="btnConnGuide" type="button" class="btn btn-ghost btn-sm">دليل التوصيل</button>
                 </div>
-              </section>
-
-              <!-- Alerts & Compact Activity Feed -->
-              <section class="card" aria-label="التنبيهات والنشاط">
-                <div class="section-header">
-                  <h3 class="section-title">التنبيهات والنشاط</h3>
-                  <button id="btnOpenLogsFromHealth" type="button" class="link-chevron"><span>عرض كل النشاط</span><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
-                </div>
-
-                <div id="homeSafetyNotice" class="alert-banner-inline warn">
-                  <i class="fa-solid fa-power-off"></i>
-                  <span>التحكم متوقف حتى يتصل الجهاز</span>
-                </div>
-
-                <div id="homeMiniActivityList" class="mini-feed"></div>
-              </section>
-
-              <!-- One-Click Scenes -->
-              <section class="card" aria-label="المشاهد الجاهزة">
-                <div class="section-header">
-                  <div>
-                    <h3 class="section-title">المشاهد</h3>
-                    <p class="section-sub">إعدادات جاهزة بضغطة واحدة</p>
-                  </div>
-                  <button id="btnNewScene" type="button" style="color:var(--accent);font-size:.74rem;font-weight:700">+ مشهد جديد</button>
-                </div>
-                <div id="scenesContainer" class="scenes-grid"></div>
-              </section>
-            </div>
+              </div>
+              <div id="activityLogList" class="log-list log-feed"></div>
+            </article>
           </div>
         </section>
 
-        <!-- ══════════ SCREEN 2: OUTLETS ══════════ -->
-        <section id="screen-outlets" class="screen" aria-labelledby="title-outlets">
-          <div class="section-header">
+        <!-- ══════════ TAB 4: APPEARANCE (المظهر) ══════════ -->
+        <section id="screen-appearance" class="screen" aria-label="المظهر">
+          <div class="appearance-top-grid">
+            <article class="en-surface card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0 0 20Z"/></svg>
+                  <span data-i18n="appearance.themeTitle">المظهر واللغة</span>
+                </h2>
+              </div>
+              <div class="row-between" style="padding:10px 0;border-bottom:1px solid var(--color-border-subtle)">
+                <div>
+                  <div style="font-weight:600" data-i18n="appearance.modeLabel">الوضع الداكن / الفاتح</div>
+                  <div id="appearanceThemeDesc" class="card-sub">الوضع الداكن (Obsidian)</div>
+                </div>
+                <div class="row-gap">
+                  <button id="btnThemeDark" type="button" class="btn btn-sm btn-ghost" data-i18n="appearance.dark">داكن</button>
+                  <button id="btnThemeLight" type="button" class="btn btn-sm btn-ghost" data-i18n="appearance.light">فاتح</button>
+                </div>
+              </div>
+              <div class="row-between" style="padding-top:12px">
+                <div>
+                  <div style="font-weight:600" data-i18n="appearance.langLabel">اللغة واتجاه الواجهة</div>
+                  <div class="card-sub">Arabic (RTL) / English (LTR)</div>
+                </div>
+                <div class="row-gap">
+                  <button id="btnLangAr" type="button" class="btn btn-sm btn-ghost">العربية</button>
+                  <button id="btnLangEn" type="button" class="btn btn-sm btn-ghost">English</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="en-surface card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                  <span data-i18n="appearance.accentTitle">لون التمييز الأساسي</span>
+                </h2>
+              </div>
+              <div id="accentSwatches" class="swatch-grid">
+                <button type="button" class="swatch-btn active" data-accent-pick="amber">
+                  <span class="swatch-dot" style="background:#F59E0B"></span>
+                  <span data-i18n="accent.amber">ذهبي</span>
+                </button>
+                <button type="button" class="swatch-btn" data-accent-pick="cobalt">
+                  <span class="swatch-dot" style="background:#2997FF"></span>
+                  <span data-i18n="accent.cobalt">أزرق</span>
+                </button>
+                <button type="button" class="swatch-btn" data-accent-pick="cyan">
+                  <span class="swatch-dot" style="background:#00C6FF"></span>
+                  <span data-i18n="accent.cyan">سماوي</span>
+                </button>
+                <button type="button" class="swatch-btn" data-accent-pick="emerald">
+                  <span class="swatch-dot" style="background:#10B981"></span>
+                  <span data-i18n="accent.emerald">زمردي</span>
+                </button>
+                <button type="button" class="swatch-btn" data-accent-pick="coral">
+                  <span class="swatch-dot" style="background:#FB923C"></span>
+                  <span data-i18n="accent.coral">مرجاني</span>
+                </button>
+                <button type="button" class="swatch-btn" data-accent-pick="violet">
+                  <span class="swatch-dot" style="background:#8B5CF6"></span>
+                  <span data-i18n="accent.violet">بنفسجي</span>
+                </button>
+              </div>
+            </article>
+          </div>
+
+          <div class="section-header section-header--spaced">
+            <div class="section-header-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+            </div>
             <div>
-              <h2 id="title-outlets" class="section-title">
-                <i class="fa-solid fa-sliders" style="color:var(--accent)"></i>
-                <span>المخارج الذكية الأربعة</span>
-              </h2>
-              <p id="outletsThresholdsSub" class="section-sub">حد الأمان المستمر <bdi dir="ltr" class="num">7 A</bdi> للمخرج (قطع فوري عند <bdi dir="ltr" class="num">10 A</bdi>) — والحد الإجمالي للمشترك <bdi dir="ltr" class="num">16 A</bdi> (يُفصل أولاً: المخرج 4 ثم 3 ثم 2، والمخرج 1 محمي).</p>
+              <h2 class="section-header-title" data-i18n="appearance.outletsTitle">تخصيص المقابس</h2>
+              <p class="section-header-sub" data-i18n="appearance.outletsSub">تعديل الاسم والأولوية وحماية المقبس (يتزامن مع تطبيق الموبايل)</p>
             </div>
           </div>
-          <div id="outletsContainer" class="outlets-grid"></div>
+          <div id="customizeOutletsGrid" class="customize-outlets-grid"></div>
         </section>
 
-        <!-- ══════════ SCREEN 3: ENERGY ══════════ -->
-        <section id="screen-energy" class="screen" aria-labelledby="title-energy">
-          <div class="section-header">
-            <div>
-              <h2 id="title-energy" class="section-title">
-                <i class="fa-solid fa-chart-column" style="color:var(--accent)"></i>
-                <span>الاستهلاك والفاتورة</span>
-              </h2>
-              <p class="section-sub">توزيع الأحمال وتقدير الفاتورة الشهرية وفق التعريفة المتدرجة أو سعر ثابت (تقدير محسوب من قراءات التيار <bdi dir="ltr" class="num">× 220 V</bdi> مفترض)</p>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button id="btnResetEnergy" class="btn btn-ghost btn-sm" type="button">
-                <i class="fa-solid fa-rotate-left"></i>
-                <span>تصفير العداد</span>
-              </button>
-              <button id="btnExportEnergyCsv" class="btn btn-ghost btn-sm" type="button">
-                <i class="fa-solid fa-file-csv"></i>
-                <span>تصدير CSV</span>
-              </button>
-              <button id="btnRefreshAnalytics" class="btn btn-ghost btn-sm" type="button">
-                <i class="fa-solid fa-arrows-rotate"></i>
-                <span>تحديث التحليلات</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="kpi-grid">
-            <article class="card kpi-card">
-              <div class="kpi-head"><span>إجمالي الاستهلاك</span></div>
-              <div class="kpi-val-wrap"><bdi dir="ltr" class="t-val-bdi"><span id="enTotalKwh" class="kpi-val num muted">--</span><span class="kpi-unit num">kWh</span></bdi></div>
-              <div class="kpi-foot"><span>التعريفة:</span><span id="enTariff" class="num">التعريفة المصرية</span></div>
-            </article>
-            <article class="card kpi-card">
-              <div class="kpi-head"><span>التكلفة الحالية</span></div>
-              <div class="kpi-val-wrap">
-                <span id="enTotalCost" class="kpi-val num" style="color:var(--mute)">--</span>
-                <span class="kpi-unit">ج.م</span>
-              </div>
-              <div class="kpi-foot"><span>أعلى مخرج:</span><span id="enTopOutlet">—</span></div>
-            </article>
-            <article class="card kpi-card">
-              <div class="kpi-head"><span>أقصى قدرة تقديرية</span></div>
-              <div class="kpi-val-wrap"><bdi dir="ltr" class="t-val-bdi"><span id="enPeakWatts" class="kpi-val num" style="color:var(--mute)">--</span><span class="kpi-unit num">W</span></bdi></div>
-              <div class="kpi-foot"><span>متوسط القدرة:</span><bdi dir="ltr" id="enAvgWatts" class="num" style="white-space:nowrap">--</bdi></div>
-            </article>
-            <article class="card kpi-card">
-              <div class="kpi-head"><span>التوقع الشهري</span></div>
-              <div class="kpi-val-wrap">
-                <span id="enProjCost" class="kpi-val num" style="color:var(--mute)">--</span>
-                <span class="kpi-unit">ج.م</span>
-              </div>
-              <div class="kpi-foot"><span>تقدير الاستهلاك:</span><bdi dir="ltr" id="enProjKwh" class="num" style="white-space:nowrap">--</bdi></div>
-            </article>
-          </div>
-
-          <section class="card" style="display:flex;flex-direction:column;gap:12px">
-            <div class="section-header">
-              <h3 class="section-title"><i class="fa-solid fa-calculator" style="color:var(--accent)"></i><span>حساب الفاتورة (التعريفة المتدرجة / سعر ثابت)</span></h3>
-              <span id="enSlabBadge" class="badge badge-p1">التعريفة التلقائية</span>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-              <div class="field" style="flex:1;min-width:190px">
-                <label class="field-label" for="cfgBillingMode">طريقة الحساب</label>
-                <select id="cfgBillingMode" class="select">
-                  <option value="egypt_tiers">تعريفة الكهرباء المصرية التلقائية (الأدق)</option>
-                  <option value="fixed">سعر ثابت لكل كيلوواط/ساعة</option>
-                </select>
-              </div>
-              <div id="fixedTariffWrap" class="field hidden" style="width:160px">
-                <label class="field-label" for="cfgTariffRate">السعر (ج.م / kWh)</label>
-                <input id="cfgTariffRate" type="number" step="0.05" min="0.1" max="50" value="1.25" class="input num">
-              </div>
-              <button id="btnSaveBilling" type="button" class="btn btn-primary btn-sm">حفظ التعريفة</button>
-            </div>
-          </section>
-
-          <section class="card">
-            <h3 class="section-title" style="margin-bottom:14px">
-              <i class="fa-solid fa-bars-progress" style="color:var(--accent)"></i>
-              <span>توزيع الاستهلاك على المخارج</span>
-            </h3>
-            <div id="energyBreakdown" class="energy-list"></div>
-          </section>
-        </section>
-
-        <!-- ══════════ SCREEN 4: SETTINGS ══════════ -->
-        <section id="screen-settings" class="screen" aria-labelledby="title-settings">
-          <div class="section-header">
-            <div>
-              <h2 id="title-settings" class="section-title">
-                <i class="fa-solid fa-gear" style="color:var(--accent)"></i>
-                <span>إعدادات النظام والصوت والحساب</span>
-              </h2>
-              <p class="section-sub">إدارة حسابك، جهاز المشترك، والمساعد الصوتي الذكي</p>
-            </div>
-          </div>
-
-          <div id="settingsTabs" class="settings-tabs" role="tablist" aria-label="أقسام الإعدادات">
-            <button type="button" class="settings-tab-btn active" data-tab="account" role="tab" aria-selected="true">
-              <i class="fa-solid fa-user-gear"></i><span>الحساب والجهاز</span>
-            </button>
-            <button type="button" class="settings-tab-btn" data-tab="voice" role="tab" aria-selected="false">
-              <i class="fa-solid fa-microphone-lines"></i><span>المساعد الصوتي</span>
-            </button>
-            <button type="button" class="settings-tab-btn" data-tab="advanced" role="tab" aria-selected="false">
-              <i class="fa-solid fa-screwdriver-wrench"></i><span>التشخيص والمتقدم</span>
-            </button>
-          </div>
-
-          <!-- Tab 1: Account & Device -->
-          <div id="settingsTab-account" class="settings-grid settings-tab-panel">
-            <!-- Card 1: Home Profile & Account -->
-            <section class="card" id="homeProfileCard" style="display:flex;flex-direction:column;gap:14px">
-              <div class="section-header">
-                <h3 class="section-title"><i class="fa-solid fa-house-signal" style="color:var(--accent)"></i><span>الحساب والمنزل</span></h3>
-                <button id="btnEditHomeProfile" class="btn btn-ghost btn-sm" type="button">
-                  <i class="fa-solid fa-pen"></i><span>تعديل</span>
+        <!-- ══════════ TAB 5: SETTINGS (الإعدادات) ══════════ -->
+        <section id="screen-settings" class="screen" aria-label="الإعدادات">
+          <div class="settings-bento-grid">
+            <!-- ROW 1, COL 1: Linked Smart Strips Card -->
+            <article id="pairingSettingsCard" class="en-surface card settings-grid-card pairing-settings-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                    <span data-i18n="pairing.linkedTitle">المشتركات المربوطة بحسابك</span>
+                  </h2>
+                  <p class="card-sub" data-i18n="pairing.linkedSub">إدارة المشترك الذكي المرتبط بحسابك وإعادة الربط</p>
+                </div>
+                <button id="btnOpenAddStripModal" type="button" class="btn btn-sm btn-soft-accent">
+                  <span data-i18n="pairing.addStripBtn">+ إضافة مشترك</span>
                 </button>
               </div>
 
-              <div class="home-profile-box">
-                <div class="home-profile-head">
-                  <div class="home-profile-icon" aria-hidden="true"><i class="fa-solid fa-house-laptop"></i></div>
-                  <div class="home-profile-meta">
-                    <div id="homeNameDisplay" class="home-profile-name">منزلي الذكي</div>
-                    <div id="homeDescDisplay" class="home-profile-desc">مشترك المعمل الذكي • 4 مقابس</div>
+              <div class="linked-strip-tile">
+                <div class="linked-strip-top">
+                  <div class="linked-strip-info">
+                    <img src="/assets/svg/electronova-emblem.svg?v=16" alt="" width="34" height="34" class="linked-strip-emblem" aria-hidden="true">
+                    <div style="min-width:0">
+                      <div id="linkedStripName" class="linked-strip-name">المشترك الذكي S4</div>
+                      <div class="linked-strip-meta">
+                        <span id="linkedStripId" class="en-tabular" dir="ltr">EN_SIM1</span>
+                        <span aria-hidden="true">·</span>
+                        <span id="linkedStripFw" class="en-tabular" dir="ltr">FW --</span>
+                      </div>
+                    </div>
                   </div>
+                  <span id="pairingStatusBadge" class="badge badge-danger" data-i18n="pairing.statusUnpaired">غير مرتبط</span>
                 </div>
-                <div class="home-sync-row">
-                  <span class="home-sync-lbl"><i class="fa-regular fa-clock"></i> آخر مزامنة:</span>
-                  <span id="homeLastSyncText" class="home-sync-val num">بانتظار المزامنة</span>
+
+                <div class="linked-strip-actions">
+                  <button id="btnPairReconnect" type="button" class="btn btn-sm btn-primary">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                    <span id="btnPairReconnectLabel" data-i18n="pairing.reconnectBtn">إعادة الربط</span>
+                  </button>
+                  <button id="btnOpenProvisionWizard" type="button" class="btn btn-sm btn-soft-accent">
+                    <span>ربط مشترك جديد (ESP32)</span>
+                  </button>
+                  <button id="btnToggleMockMode" type="button" class="btn btn-sm btn-ghost">
+                    <span>وضع المحاكاة (Mock)</span>
+                  </button>
+                  <button id="btnPairUnbind" type="button" class="btn btn-sm btn-danger">
+                    <span data-i18n="pairing.unbind">فك الربط</span>
+                  </button>
                 </div>
               </div>
+            </article>
 
-              <form id="homeProfileEditForm" class="home-edit-form hidden">
-                <div class="field">
-                  <label class="field-label" for="inputHomeName">اسم المنزل</label>
-                  <input id="inputHomeName" class="input" type="text" maxlength="48" placeholder="منزلي الذكي" required>
+            <!-- ROW 1, COL 2: Account Profile Card -->
+            <article class="en-surface card settings-grid-card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  <span data-i18n="settings.accountTitle">حساب المستخدم</span>
+                </h2>
+                <span id="settingsRoleBadge" class="badge">زائر</span>
+              </div>
+              <div class="account-profile-box">
+                <div class="row-gap" style="min-width:0">
+                  <span id="settingsAvatar" class="avatar-circle" style="width:46px;height:46px;font-size:1.05rem">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  </span>
+                  <div style="min-width:0">
+                    <div id="settingsUserName" style="font-weight:700;font-size:15px">غير مسجل</div>
+                    <div id="settingsUserEmail" class="card-sub">سجّل دخولك للتحكم بالمشترك</div>
+                  </div>
                 </div>
-                <div class="field">
-                  <label class="field-label" for="inputHomeDesc">وصف / موقع المشترك</label>
-                  <input id="inputHomeDesc" class="input" type="text" maxlength="80" placeholder="مشترك المعمل الذكي • 4 مقابس" required>
+                <button id="btnSettingsAuth" type="button" class="btn btn-sm btn-primary" data-i18n="auth.signIn">تسجيل الدخول</button>
+              </div>
+            </article>
+
+            <!-- ROW 2, COL 1: Strip Connection & Diagnostics (Mini Stat Tiles 3×2) -->
+            <article class="en-surface card settings-grid-card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+                  <span data-i18n="settings.diagTitle">اتصال وتشخيص المشترك</span>
+                </h2>
+                <span id="diagConnBadge" class="badge diag-conn-badge badge-danger">
+                  <span class="diag-conn-dot" aria-hidden="true"></span>
+                  <span id="diagConnBadgeText">غير متصل</span>
+                </span>
+              </div>
+              <div class="diag-mini-grid">
+                <div class="diag-mini-tile">
+                  <span class="stat-icon-chip stat-icon-chip--cyan" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.deviceId">معرف الجهاز</span>
+                    <span id="diagDeviceId" class="diag-mini-val en-tabular" dir="ltr">EN_SIM1</span>
+                  </div>
                 </div>
-                <div class="modal-actions">
-                  <button id="btnCancelHomeProfile" class="btn btn-ghost btn-sm" type="button">إلغاء</button>
-                  <button id="btnSaveHomeProfile" class="btn btn-primary btn-sm" type="submit">حفظ البيانات</button>
+                <div class="diag-mini-tile">
+                  <span class="stat-icon-chip stat-icon-chip--emerald" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.connMode">بروتوكول الاتصال</span>
+                    <span id="diagConnMode" class="diag-mini-val en-tabular" dir="ltr">offline</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile">
+                  <span class="stat-icon-chip stat-icon-chip--violet" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.ip">عنوان IP</span>
+                    <span id="diagIp" class="diag-mini-val en-tabular" dir="ltr">--</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile">
+                  <span id="diagRssiIcon" class="stat-icon-chip stat-icon-chip--muted" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.rssi">قوة الإشارة (RSSI)</span>
+                    <span id="diagRssi" class="diag-mini-val en-tabular" dir="ltr">--</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile">
+                  <span class="stat-icon-chip stat-icon-chip--indigo" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.firmware">إصدار الفيرموير</span>
+                    <span id="diagFirmware" class="diag-mini-val en-tabular" dir="ltr">--</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile">
+                  <span class="stat-icon-chip stat-icon-chip--amber" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.uptime">مدة التشغيل</span>
+                    <span id="diagUptime" class="diag-mini-val en-tabular" dir="ltr">--</span>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- ROW 2, COL 2: Smart Safety & Protection Toggles Card -->
+            <article id="smartSafetyPrefsCard" class="en-surface card settings-grid-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span data-i18n="safetyPrefs.title">الأمان والحماية الذكية</span>
+                  </h2>
+                  <p class="card-sub" data-i18n="safetyPrefs.sub">حماية إضافية ضد الإيقاف غير المقصود للأجهزة</p>
+                </div>
+              </div>
+              <div class="safety-prefs-list">
+                <div class="safety-pref-row">
+                  <div class="safety-pref-text">
+                    <div class="safety-pref-title" data-i18n="safetyPrefs.confirmMasterTitle">تأكيد قبل إيقاف المشترك بالكامل</div>
+                    <div class="card-sub" data-i18n="safetyPrefs.confirmMasterSub">عرض نافذة تأكيد قبل تنفيذ أمر «إيقاف الكل»</div>
+                  </div>
+                  <label class="en-toggle" for="swConfirmMasterOff">
+                    <input id="swConfirmMasterOff" type="checkbox" class="en-toggle-input" checked>
+                    <span class="en-toggle-track" aria-hidden="true"><span class="en-toggle-thumb"></span></span>
+                  </label>
+                </div>
+                <div class="safety-pref-row">
+                  <div class="safety-pref-text">
+                    <div class="safety-pref-title" data-i18n="safetyPrefs.confirmSingleTitle">تأكيد قبل إيقاف أي مقبس منفرد</div>
+                    <div class="card-sub" data-i18n="safetyPrefs.confirmSingleSub">عرض نافذة تأكيد قبل فصل أي جهاز يعمل حالياً</div>
+                  </div>
+                  <label class="en-toggle" for="swConfirmSingleOff">
+                    <input id="swConfirmSingleOff" type="checkbox" class="en-toggle-input">
+                    <span class="en-toggle-track" aria-hidden="true"><span class="en-toggle-thumb"></span></span>
+                  </label>
+                </div>
+              </div>
+            </article>
+
+            <!-- ROW 3, COL 1: Compact Safety Limits Overview (2-col mini tiles + 5th full-width) -->
+            <article id="safetyLimitsCard" class="en-surface card settings-grid-card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                  <span data-i18n="settings.safetyTitle">حدود الأمان والحماية</span>
+                </h2>
+              </div>
+              <div class="safety-limits-grid">
+                <div class="diag-mini-tile safety-limit-tile safety-limit-tile--blue">
+                  <span class="stat-icon-chip limit-icon-chip" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.limOutletCont">الحد المستمر للمقبس الواحد</span>
+                    <span id="limOutletContVal" class="diag-mini-val en-tabular" dir="ltr">7.0 A</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile safety-limit-tile safety-limit-tile--amber">
+                  <span class="stat-icon-chip limit-icon-chip" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.limOutletInst">الفصل الفوري للمقبس</span>
+                    <span id="limOutletInstVal" class="diag-mini-val en-tabular" dir="ltr">10.0 A</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile safety-limit-tile safety-limit-tile--orange">
+                  <span class="stat-icon-chip limit-icon-chip" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.limWarn">تحذير تخفيف الأحمال التلقائي</span>
+                    <span id="limWarnVal" class="diag-mini-val en-tabular" dir="ltr">12.8 A</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile safety-limit-tile safety-limit-tile--red">
+                  <span class="stat-icon-chip limit-icon-chip" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+                  </span>
+                  <div class="diag-mini-body">
+                    <span class="diag-mini-key" data-i18n="settings.limStripMax">الحد الإجمالي للمشترك (فصل فوري)</span>
+                    <span id="limStripMaxVal" class="diag-mini-val en-tabular" dir="ltr">16.0 A</span>
+                  </div>
+                </div>
+                <div class="diag-mini-tile safety-limit-tile safety-limit-tile--thermal safety-limit-wide">
+                  <span class="stat-icon-chip limit-icon-chip" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+                  </span>
+                  <div class="diag-mini-body safety-limit-wide-body">
+                    <span class="diag-mini-key" data-i18n="settings.limThermal">الفصل الحراري (DS18B20)</span>
+                    <span id="limThermalVal" class="diag-mini-val en-tabular" dir="ltr">65.0 °C</span>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- ROW 3, COL 2: Owner-Only Actions & OTA -->
+            <article id="ownerActionsCard" class="en-surface card settings-grid-card hidden">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg>
+                    <span data-i18n="settings.ownerTitle">إجراءات المالك فقط</span>
+                  </h2>
+                  <p class="card-sub" data-i18n="settings.ownerSub">محمية بصلاحية Owner من الباك إند</p>
+                </div>
+                <button id="btnOwnerResetEnergy" type="button" class="btn btn-danger btn-sm">
+                  <span data-i18n="settings.resetEnergy">تصفير عداد الطاقة</span>
+                </button>
+              </div>
+              <form id="otaForm" class="owner-ota-compact">
+                <div class="owner-box-title" data-i18n="settings.otaTitle">تحديث الفيرموير عن بُعد (OTA)</div>
+                <div class="pairing-inputs-row">
+                  <div class="field">
+                    <label class="field-label" for="otaUrlInput" data-i18n="settings.otaUrl">رابط ملف الفيرموير HTTPS (اختياري إذا تم ضبطه في السيرفر)</label>
+                    <input id="otaUrlInput" type="url" class="input input-compact en-tabular" dir="ltr" placeholder="https://allowed-host/firmware.bin">
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="otaVersionInput" data-i18n="settings.otaVersion">رقم الإصدار (اختياري)</label>
+                    <input id="otaVersionInput" type="text" class="input input-compact en-tabular" dir="ltr" placeholder="3.2.0-unified">
+                  </div>
+                </div>
+                <div>
+                  <button id="btnTriggerOta" type="submit" class="btn btn-primary btn-sm">
+                    <span data-i18n="settings.otaBtn">إرسال تحديث OTA</span>
+                  </button>
                 </div>
               </form>
+            </article>
+          </div>
+        </section>
 
-              <div class="section-header" style="padding:10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--hairline)">
-                <div>
-                  <div style="font-weight:700;font-size:.82rem">مظهر الواجهة</div>
-                  <div class="section-sub" id="settingsThemeText">داكن</div>
-                </div>
-                <button id="btnThemeSettings" class="btn btn-ghost btn-sm" type="button">
-                  <i class="fa-solid fa-circle-half-stroke"></i>
-                  <span>تبديل المظهر</span>
-                </button>
-              </div>
-
-              <div id="accentPickerBox" class="accent-picker-box">
-                <div class="section-header">
-                  <div>
-                    <div style="font-weight:700;font-size:.82rem">لون التمييز الأساسي</div>
-                    <div class="section-sub" id="settingsAccentText">أزرق (Cobalt)</div>
+        <!-- ══════════ TAB 6: ABOUT (عنّا) ══════════ -->
+        <section id="screen-about" class="screen" aria-label="About">
+          <!-- A) Split Hero Brand Card + SmartPower S4 Hardware Illustration -->
+          <article class="en-surface card about-hero-card">
+            <div class="about-hero-grid">
+              <div class="about-hero-content">
+                <div class="about-hero-brand">
+                  <img src="/assets/svg/electronova-emblem.svg?v=17" alt="ELECTRONOVA" width="58" height="58" class="about-emblem">
+                  <div class="about-hero-text">
+                    <div class="about-wordmark-row">
+                      <h2 class="about-brand-title" dir="ltr">ELECTRO<span>NOVA</span></h2>
+                      <span class="badge badge-accent en-tabular" dir="ltr">SmartPower S4</span>
+                      <span class="badge en-tabular" dir="ltr">v4.2.0</span>
+                    </div>
+                    <p class="about-tagline" data-i18n="about.tagline">هندسة الجيل القادم من إدارة الطاقة المنزلية الذكية</p>
                   </div>
                 </div>
-                <div id="accentPickerGroup" class="accent-swatches" role="group" aria-label="اختيار لون التمييز الأساسي">
-                  <button type="button" class="accent-swatch-btn active" data-accent-option="cobalt" aria-pressed="true">
-                    <span class="accent-dot" style="background:#5B9BFF"></span><span>أزرق</span>
-                  </button>
-                  <button type="button" class="accent-swatch-btn" data-accent-option="amber" aria-pressed="false">
-                    <span class="accent-dot" style="background:#F59E0B"></span><span>ذهبي</span>
-                  </button>
-                  <button type="button" class="accent-swatch-btn" data-accent-option="cyan" aria-pressed="false">
-                    <span class="accent-dot" style="background:#00C6FF"></span><span>سماوي</span>
-                  </button>
-                  <button type="button" class="accent-swatch-btn" data-accent-option="emerald" aria-pressed="false">
-                    <span class="accent-dot" style="background:#10B981"></span><span>زمردي</span>
-                  </button>
-                  <button type="button" class="accent-swatch-btn" data-accent-option="coral" aria-pressed="false">
-                    <span class="accent-dot" style="background:#FB923C"></span><span>مرجاني</span>
-                  </button>
-                  <button type="button" class="accent-swatch-btn" data-accent-option="violet" aria-pressed="false">
-                    <span class="accent-dot" style="background:#8B5CF6"></span><span>بنفسجي</span>
-                  </button>
+                <p class="about-desc" data-i18n="about.desc">
+                  مشترك كهربائي ذكي رباعي المخارج مبني على ESP32 مع حماية فورية متعددة المستويات للتيار والحرارة، قياس لحظي للاستهلاك والتكلفة، وتحكم سلس عبر الويب وتطبيق الموبايل والأوامر الصوتية.
+                </p>
+              </div>
+
+              <!-- SmartPower S4 Visual Showcase (Matched to Mobile App) -->
+              <div class="about-strip-showcase" aria-label="ELECTRONOVA S4 Smart Power Strip">
+                <div class="strip-showcase-badge">
+                  <span class="strip-badge-dot" aria-hidden="true"></span>
+                  <span class="en-tabular" dir="ltr">ELECTRONOVA S4</span>
+                  <span aria-hidden="true">·</span>
+                  <span data-i18n="about.stripBadge">4 مقابس ذكية</span>
                 </div>
-              </div>
+                <svg class="about-strip-svg" viewBox="0 0 460 148" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ELECTRONOVA S4 4-Outlet Smart Power Strip">
+                  <defs>
+                    <linearGradient id="aboutStripBody" x1="20" y1="22" x2="440" y2="124" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#1C2438"/>
+                      <stop offset="50%" stop-color="#111726"/>
+                      <stop offset="100%" stop-color="#0B0F1A"/>
+                    </linearGradient>
+                    <linearGradient id="aboutLedBar" x1="48" y1="30" x2="412" y2="30" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#F59E0B"/>
+                      <stop offset="50%" stop-color="#00C6FF"/>
+                      <stop offset="100%" stop-color="#10B981"/>
+                    </linearGradient>
+                    <filter id="aboutStripShadow" x="-8%" y="-10%" width="116%" height="136%">
+                      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity="0.45"/>
+                    </filter>
+                  </defs>
 
-              <div class="section-header" style="padding:10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--hairline)">
-                <div>
-                  <div style="font-weight:700;font-size:.82rem" id="settingsAccountName">زائر (غير مسجل)</div>
-                  <div class="section-sub" id="settingsAccountEmail">سجل دخولك للتحكم الآمن بالمشترك</div>
-                </div>
-                <button id="btnAuthSettings" class="btn btn-primary btn-sm" type="button">تسجيل دخول</button>
-              </div>
-            </section>
+                  <!-- Power Cable Hint -->
+                  <path d="M436 78 C448 78 454 84 456 94" stroke="#1E293B" stroke-width="9" stroke-linecap="round"/>
+                  <path d="M436 78 C448 78 454 84 456 94" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/>
 
-            <!-- Card 2: Device Status & 4-Step ESP32 Provisioning Wizard -->
-            <section class="card" id="deviceStatusWizardCard" style="display:flex;flex-direction:column;gap:14px">
-              <div class="section-header">
-                <h3 class="section-title"><i class="fa-solid fa-microchip" style="color:var(--accent)"></i><span>حالة المشترك وطريقة التشغيل</span></h3>
-                <span id="wizSummaryPill" class="badge badge-p2">بانتظار الإعداد</span>
-              </div>
-
-              <div class="cloud-path-box">
-                <svg id="cloudPathDiagram" class="cloud-path-svg" viewBox="0 0 320 68" fill="none" role="img" aria-label="مسار الاتصال من المتصفح إلى سحابة ElectroNova والمشترك">
-                  <!-- Browser node (Right in RTL) -->
-                  <g id="pathNodeBrowser" class="path-node is-ok">
-                    <rect x="250" y="12" width="50" height="38" rx="11" class="pn-box"/>
-                    <rect x="263" y="21" width="24" height="17" rx="3" class="pn-stroke" stroke-width="1.8"/>
-                    <line x1="268" y1="42" x2="282" y2="42" class="pn-stroke" stroke-width="1.8" stroke-linecap="round"/>
+                  <!-- Main Dark Obsidian Chassis -->
+                  <g filter="url(#aboutStripShadow)">
+                    <rect x="18" y="20" width="420" height="106" rx="24" fill="url(#aboutStripBody)" stroke="rgba(255,255,255,0.12)" stroke-width="1.4"/>
                   </g>
-                  <!-- Link 1: Browser <-> Cloud -->
-                  <line id="pathLineCloud" x1="246" y1="31" x2="189" y2="31" class="path-line is-ok" stroke-width="2.4" stroke-dasharray="5 5"/>
-                  <!-- Cloud node (Center) -->
-                  <g id="pathNodeCloud" class="path-node is-ok">
-                    <rect x="135" y="12" width="50" height="38" rx="11" class="pn-box"/>
-                    <path d="M151 37h19a5.5 5.5 0 0 0 .9-10.9 7.2 7.2 0 0 0-14-1.6A5 5 0 0 0 151 37z" class="pn-stroke" stroke-width="1.8" stroke-linejoin="round"/>
+
+                  <!-- Top Multi-Color Ambient LED Bar (Gold -> Cyan -> Emerald) -->
+                  <rect x="46" y="27" width="364" height="3.5" rx="2" fill="url(#aboutLedBar)"/>
+
+                  <!-- Left Master Power Button -->
+                  <g transform="translate(56, 76)">
+                    <circle cx="0" cy="0" r="20" fill="#0A0E17" stroke="rgba(245,158,11,0.55)" stroke-width="1.8"/>
+                    <circle cx="0" cy="0" r="14" fill="rgba(245,158,11,0.16)"/>
+                    <path d="M0 -7 V0" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round"/>
+                    <path d="M-5.2 -4.2 A7 7 0 1 0 5.2 -4.2" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" fill="none"/>
                   </g>
-                  <!-- Link 2: Cloud <-> ESP32 Strip -->
-                  <line id="pathLineDevice" x1="131" y1="31" x2="74" y2="31" class="path-line is-warn" stroke-width="2.4" stroke-dasharray="5 5"/>
-                  <!-- Strip node (Left in RTL) -->
-                  <g id="pathNodeDevice" class="path-node is-warn">
-                    <rect x="20" y="12" width="50" height="38" rx="11" class="pn-box"/>
-                    <circle cx="33" cy="31" r="2.6" class="pn-dot"/>
-                    <circle cx="41" cy="31" r="2.6" class="pn-dot"/>
-                    <circle cx="49" cy="31" r="2.6" class="pn-dot"/>
-                    <circle cx="57" cy="31" r="2.6" class="pn-dot"/>
+
+                  <!-- Socket 01 (Gold #F59E0B) -->
+                  <g transform="translate(142, 74)">
+                    <circle cx="0" cy="0" r="26" fill="#090D16" stroke="#F59E0B" stroke-width="2.2"/>
+                    <circle cx="0" cy="0" r="19" fill="#0E1422" stroke="rgba(245,158,11,0.28)" stroke-width="1"/>
+                    <circle cx="-7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <circle cx="7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <rect x="-2" y="-14" width="4" height="3" rx="1" fill="#F59E0B"/>
+                    <rect x="-2" y="11" width="4" height="3" rx="1" fill="#F59E0B"/>
+                    <text x="0" y="40" text-anchor="middle" fill="#F59E0B" font-size="10" font-weight="700" font-family="'IBM Plex Sans Arabic', sans-serif">01</text>
+                  </g>
+
+                  <!-- Socket 02 (Cyan #00C6FF) -->
+                  <g transform="translate(222, 74)">
+                    <circle cx="0" cy="0" r="26" fill="#090D16" stroke="#00C6FF" stroke-width="2.2"/>
+                    <circle cx="0" cy="0" r="19" fill="#0E1422" stroke="rgba(0,198,255,0.28)" stroke-width="1"/>
+                    <circle cx="-7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <circle cx="7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <rect x="-2" y="-14" width="4" height="3" rx="1" fill="#00C6FF"/>
+                    <rect x="-2" y="11" width="4" height="3" rx="1" fill="#00C6FF"/>
+                    <text x="0" y="40" text-anchor="middle" fill="#00C6FF" font-size="10" font-weight="700" font-family="'IBM Plex Sans Arabic', sans-serif">02</text>
+                  </g>
+
+                  <!-- Socket 03 (Emerald #10B981) -->
+                  <g transform="translate(302, 74)">
+                    <circle cx="0" cy="0" r="26" fill="#090D16" stroke="#10B981" stroke-width="2.2"/>
+                    <circle cx="0" cy="0" r="19" fill="#0E1422" stroke="rgba(16,185,129,0.28)" stroke-width="1"/>
+                    <circle cx="-7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <circle cx="7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <rect x="-2" y="-14" width="4" height="3" rx="1" fill="#10B981"/>
+                    <rect x="-2" y="11" width="4" height="3" rx="1" fill="#10B981"/>
+                    <text x="0" y="40" text-anchor="middle" fill="#10B981" font-size="10" font-weight="700" font-family="'IBM Plex Sans Arabic', sans-serif">03</text>
+                  </g>
+
+                  <!-- Socket 04 (Electric Blue #2997FF) -->
+                  <g transform="translate(382, 74)">
+                    <circle cx="0" cy="0" r="26" fill="#090D16" stroke="#2997FF" stroke-width="2.2"/>
+                    <circle cx="0" cy="0" r="19" fill="#0E1422" stroke="rgba(41,151,255,0.28)" stroke-width="1"/>
+                    <circle cx="-7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <circle cx="7" cy="0" r="3.2" fill="#05070D" stroke="#94A3B8" stroke-width="1"/>
+                    <rect x="-2" y="-14" width="4" height="3" rx="1" fill="#2997FF"/>
+                    <rect x="-2" y="11" width="4" height="3" rx="1" fill="#2997FF"/>
+                    <text x="0" y="40" text-anchor="middle" fill="#2997FF" font-size="10" font-weight="700" font-family="'IBM Plex Sans Arabic', sans-serif">04</text>
                   </g>
                 </svg>
-                <div class="cloud-path-labels">
-                  <span>المتصفح</span>
-                  <span>سحابة ElectroNova</span>
-                  <span>المشترك</span>
-                </div>
-                <div id="cloudPathCaption" class="cloud-path-caption">سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>) • بانتظار الإعداد</div>
               </div>
+            </div>
+          </article>
 
-              <div class="wizard-cta-box">
-                <button id="btnOpenProvisionWizard" class="btn btn-primary wizard-main-btn" type="button">
-                  <i class="fa-solid fa-wand-magic-sparkles"></i>
-                  <span>ربط مشترك جديد لأول مرة (ESP32)</span>
-                </button>
-                <p class="wizard-cta-hint">معالج الربط المباشر عبر نقطة اتصال المشترك وسحابة ElectroNova</p>
-                <button id="btnReprovisionWifi" class="btn btn-ghost btn-sm wizard-sub-btn" type="button">
-                  <i class="fa-solid fa-wifi"></i>
-                  <span>إعادة ربط / تغيير شبكة الواي فاي</span>
-                </button>
-              </div>
-
-              <div class="field">
-                <label class="field-label" for="cfgDeviceId">معرّف جهاز المشترك النشط (<bdi dir="ltr">Device ID</bdi>)</label>
-                <div class="timer-row">
-                  <input id="cfgDeviceId" class="input ltr" type="text" placeholder="EN_SIM1">
-                  <button id="btnApplyDevice" class="btn btn-ghost btn-sm" type="button" style="flex-shrink:0">تطبيق</button>
-                </div>
-              </div>
-
-              <div class="section-header" style="padding:10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--hairline);font-size:.76rem">
-                <span style="font-weight:700"><i class="fa-solid fa-bell" style="color:var(--warn)"></i> تنبيهات الطوارئ الخارجية (Telegram / Email Webhook):</span>
-                <span id="settingsNotifyBadge" class="badge badge-p2">اختياري عبر السيرفر</span>
-              </div>
-            </section>
-
-            <!-- Card 3: Smart Safety & Connection Preferences -->
-            <section class="card" id="safetyPrefsCard" style="display:flex;flex-direction:column;gap:12px">
-              <h3 class="section-title"><i class="fa-solid fa-shield-halved" style="color:var(--ok)"></i><span>الأمان والحماية الذكية وخيارات الاتصال</span></h3>
-
-              <div class="pref-switch-row">
-                <div class="pref-switch-copy">
-                  <div class="pref-switch-title">تأكيد قبل إيقاف المشترك بالكامل</div>
-                  <div class="pref-switch-sub">يطلب تأكيداً قبل تنفيذ أمر «فصل الكل» لحماية الأجهزة المتصلة</div>
-                </div>
-                <button id="swConfirmMasterOff" class="switch" type="button" role="switch" aria-checked="true" aria-label="تأكيد قبل إيقاف المشترك بالكامل">
-                  <span class="switch-track"><span class="switch-thumb"></span></span>
-                </button>
-              </div>
-
-              <div class="pref-switch-row">
-                <div class="pref-switch-copy">
-                  <div class="pref-switch-title">تأكيد قبل إيقاف أي مقبس منفرد</div>
-                  <div class="pref-switch-sub">يطلب تأكيداً عند إطفاء أي مخرج يعمل حالياً (التشغيل يعمل فوراً)</div>
-                </div>
-                <button id="swConfirmSingleOff" class="switch" type="button" role="switch" aria-checked="false" aria-label="تأكيد قبل إيقاف أي مقبس منفرد">
-                  <span class="switch-track"><span class="switch-thumb"></span></span>
-                </button>
-              </div>
-
-              <div class="pref-switch-row">
-                <div class="pref-switch-copy">
-                  <div class="pref-switch-title">استعادة الاتصال تلقائياً</div>
-                  <div class="pref-switch-sub">إعادة الاتصال بسحابة ElectroNova تلقائياً فور توفر الشبكة</div>
-                </div>
-                <button id="swAutoReconnect" class="switch" type="button" role="switch" aria-checked="true" aria-label="استعادة الاتصال تلقائياً">
-                  <span class="switch-track"><span class="switch-thumb"></span></span>
-                </button>
-              </div>
-            </section>
-
-            <!-- Card 4 (Admin Only): Users Management -->
-            <section class="card hidden" id="adminUsersCard" style="display:flex;flex-direction:column;gap:12px" aria-label="إدارة المستخدمين">
-              <div class="section-header">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                  <h3 class="section-title"><i class="fa-solid fa-users-gear" style="color:var(--accent)"></i><span>إدارة المستخدمين</span></h3>
-                  <span id="adminUsersCountBadge" class="badge badge-p1 num">0 / 0</span>
-                  <span id="adminStorageBadge" class="badge badge-p2 num">DB</span>
-                </div>
-                <button id="btnRefreshAdminUsers" class="btn btn-ghost btn-sm" type="button">
-                  <i class="fa-solid fa-arrows-rotate"></i>
-                  <span>تحديث</span>
-                </button>
-              </div>
-
-              <div class="admin-kpi-row">
-                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">إجمالي المستخدمين</span><span id="adminKpiTotal" class="admin-kpi-val num">0</span></div>
-                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">نشط (24 ساعة)</span><span id="adminKpiActive" class="admin-kpi-val num">0</span></div>
-                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">حسابات Google</span><span id="adminKpiGoogle" class="admin-kpi-val num">0</span></div>
-                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">أجهزة مربوطة</span><span id="adminKpiLinked" class="admin-kpi-val num">0</span></div>
-              </div>
-
-              <div class="admin-toolbar">
-                <input id="adminUsersSearch" type="search" class="input admin-search-input" placeholder="ابحث بالاسم أو البريد الإلكتروني...">
-                <div id="adminUsersFilterPills" class="admin-filters" role="group" aria-label="تصفية المستخدمين">
-                  <button type="button" class="range-pill active" data-admin-filter="all">الكل</button>
-                  <button type="button" class="range-pill" data-admin-filter="admin">أدمن</button>
-                  <button type="button" class="range-pill" data-admin-filter="google">Google</button>
-                  <button type="button" class="range-pill" data-admin-filter="email">بريد</button>
-                  <button type="button" class="range-pill" data-admin-filter="active">نشط</button>
-                </div>
-              </div>
-
-              <div id="adminUsersStatusBanner" class="admin-status-banner hidden"></div>
-
-              <div class="admin-table-wrap">
-                <table class="admin-users-table">
-                  <thead>
-                    <tr>
-                      <th>المستخدم</th>
-                      <th>الصلاحية</th>
-                      <th>المزود</th>
-                      <th>الجهاز</th>
-                      <th>آخر نشاط</th>
-                    </tr>
-                  </thead>
-                  <tbody id="adminUsersTableBody"></tbody>
-                </table>
-              </div>
-            </section>
+          <!-- B) 5 Core Feature Cards Grid -->
+          <div class="section-header">
+            <div class="section-header-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+            </div>
+            <div>
+              <h3 class="section-header-title" data-i18n="about.featuresHeading">لماذا ELECTRONOVA؟</h3>
+              <p class="section-header-sub" data-i18n="about.featuresSub">أهم المزايا الهندسية والأمنية المدمجة في المنظومة</p>
+            </div>
           </div>
 
-          <!-- Tab 2: Voice AI -->
-          <div id="settingsTab-voice" class="settings-grid settings-tab-panel hidden">
-            <section class="card" style="display:flex;flex-direction:column;gap:12px">
-              <div class="section-header">
-                <h3 class="section-title"><i class="fa-solid fa-microphone-lines" style="color:var(--accent)"></i><span>المساعد الصوتي الذكي (Gemini AI)</span></h3>
-                <button id="btnTestGemini" type="button" class="btn btn-ghost btn-sm">اختبار الصوت الذكي</button>
+          <div class="about-features-grid">
+            <article class="en-surface about-feature-card">
+              <div class="feature-icon-box feature-icon-box--amber" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
               </div>
+              <h4 class="about-feature-title" data-i18n="about.feat1Title">منظومة متكاملة للطاقة الذكية والأمان اليومي</h4>
+              <p class="about-feature-desc" data-i18n="about.feat1Desc">قياس دقيق للتيار والقدرة والتكلفة على كل مقبس مع معالجة فورية عبر معالج ESP32 المدمج.</p>
+            </article>
 
-              <div style="border:1px solid var(--hairline);border-radius:10px;padding:10px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:8px;font-size:.75rem">
-                <div class="section-header">
-                  <span style="font-weight:700">حالة محرك الذكاء الصوتي:</span>
-                  <span id="settingsVoiceAiBadge" class="badge badge-p2">المحلل الصوتي المدمج</span>
-                </div>
-                <div id="settingsVoiceAiHint" style="color:var(--dim);font-size:.72rem">المساعد الصوتي المتقدم غير مفعّل حالياً — يتم استخدام المحلل الصوتي المدمج.</div>
+            <article class="en-surface about-feature-card">
+              <div class="feature-icon-box feature-icon-box--blue" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
               </div>
+              <h4 class="about-feature-title" data-i18n="about.feat2Title">التحكم عن بُعد من أي مكان</h4>
+              <p class="about-feature-desc" data-i18n="about.feat2Desc">استجابة فورية عبر WebSocket والسحابة مع مزامنة لحظية مع الأزرار اليدوية وتطبيق الموبايل.</p>
+            </article>
 
-              <label class="checkbox-row">
-                <input id="cfgVoiceBeeps" type="checkbox">
-                <span>تفعيل نغمة الإنذار الصوتي للتنبيهات الأمنية الحقيقية فقط (حرارة / تيار زائد / عطل حساس)</span>
-              </label>
-              <label class="checkbox-row">
-                <input id="cfgBrowserTtsFallback" type="checkbox">
-                <span>استخدام صوت المتصفح الاحتياطي عند تعذر الصوت الطبيعي</span>
-              </label>
-            </section>
+            <article class="en-surface about-feature-card">
+              <div class="feature-icon-box feature-icon-box--green" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+              </div>
+              <h4 class="about-feature-title" data-i18n="about.feat3Title">هندسة الأمان الكهربائي أولاً</h4>
+              <p class="about-feature-desc" data-i18n="about.feat3Desc">فصل تلقائي عند تجاوز 65°C أو حمل زائد 14A+ حتى بدون إنترنت مع حماية للأجهزة الحيوية.</p>
+            </article>
+
+            <article class="en-surface about-feature-card">
+              <div class="feature-icon-box feature-icon-box--blue" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <h4 class="about-feature-title" data-i18n="about.feat4Title">خصوصية كاملة وملكية محمية</h4>
+              <p class="about-feature-desc" data-i18n="about.feat4Desc">اتصال مشفّر يربط المشترك بحسابك وحدك بصلاحيات واضحة وبدون أي تتبع خفي.</p>
+            </article>
+
+            <article class="en-surface about-feature-card">
+              <div class="feature-icon-box feature-icon-box--amber" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              </div>
+              <h4 class="about-feature-title" data-i18n="about.feat5Title">تصميم عربي سلس وعصري</h4>
+              <p class="about-feature-desc" data-i18n="about.feat5Desc">واجهة سريعة باللغتين العربية والإنجليزية مع جداول يومية وأوامر صوتية ذكية.</p>
+            </article>
+
+            <article class="en-surface about-feature-card">
+              <div class="feature-icon-box feature-icon-box--violet" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+              </div>
+              <h4 class="about-feature-title" data-i18n="about.feat6Title">مراقبة الاستهلاك والتكلفة اللحظية</h4>
+              <p class="about-feature-desc" data-i18n="about.feat6Desc">عرض حي للأمبير والواط والكيلوواط مع حساب التكلفة بالتعريفة المصرية التلقائية وتوقعات الشهر.</p>
+            </article>
           </div>
 
-          <!-- Tab 3: Diagnostics & Developer Settings -->
-          <div id="settingsTab-advanced" class="settings-grid settings-tab-panel hidden">
-            <section class="card" style="display:flex;flex-direction:column;gap:12px">
-              <h3 class="section-title"><i class="fa-solid fa-microchip" style="color:var(--accent)"></i><span>تشخيص الهاردوير والاتصال (ESP32)</span></h3>
-              <div style="display:flex;flex-direction:column;gap:8px;font-size:.78rem;background:var(--surface-subtle);border:1px solid var(--hairline);border-radius:10px;padding:12px">
-                <div class="section-header"><span style="color:var(--dim)">قناة اتصال ESP32:</span><span id="diagConnMode" class="num" style="font-weight:700">Offline</span></div>
-                <div class="section-header"><span style="color:var(--dim)">عنوان IP وإشارة Wi-Fi:</span><span class="num"><span id="diagIp">--</span> • <span id="diagRssi">--</span></span></div>
-                <div class="section-header"><span style="color:var(--dim)">إصدار البرنامج المثبت:</span><span id="diagFw" class="num">--</span></div>
-                <div class="section-header"><span style="color:var(--dim)">آخر سبب فصل أمان:</span><span id="diagLastTrip" class="num" style="color:var(--warn)">لا يوجد</span></div>
+          <!-- C) 4-Step Setup Guide -->
+          <div class="section-header section-header--spaced">
+            <div class="section-header-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+            </div>
+            <div>
+              <h3 class="section-header-title" data-i18n="about.stepsHeading">كيف تبدأ في 4 خطوات</h3>
+              <p class="section-header-sub" data-i18n="about.stepsSub">إعداد سريع لتشغيل مشترك ELECTRONOVA خلال دقيقتين</p>
+            </div>
+          </div>
+
+          <div class="about-steps-grid">
+            <article class="en-surface about-step-card">
+              <div class="about-step-top">
+                <span class="step-num-badge en-tabular" dir="ltr">1</span>
+                <svg class="step-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <a href="/api-docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
-                  <i class="fa-solid fa-book"></i>
-                  <span>توثيق واجهة البرمجة (API Docs)</span>
-                </a>
-                <button id="btnClearLogsSettings" type="button" class="btn btn-ghost btn-sm hidden">
-                  <i class="fa-solid fa-trash-can"></i>
-                  <span>مسح السجل</span>
+              <h4 class="about-step-title" data-i18n="about.step1Title">توصيل المشترك بالكهرباء</h4>
+              <p class="about-step-desc" data-i18n="about.step1Desc">وصّل مشترك SmartPower S4 بمصدر التيار وتأكد من إضاءة مؤشر التشغيل.</p>
+            </article>
+
+            <article class="en-surface about-step-card">
+              <div class="about-step-top">
+                <span class="step-num-badge en-tabular" dir="ltr">2</span>
+                <svg class="step-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
+              </div>
+              <h4 class="about-step-title" data-i18n="about.step2Title">الربط بشبكة الواي فاي</h4>
+              <p class="about-step-desc" data-i18n="about.step2Desc">اربط وحدة ESP32 بشبكة الواي فاي المنزلية لبدء المزامنة السحابية.</p>
+            </article>
+
+            <article class="en-surface about-step-card">
+              <div class="about-step-top">
+                <span class="step-num-badge en-tabular" dir="ltr">3</span>
+                <svg class="step-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              </div>
+              <h4 class="about-step-title" data-i18n="about.step3Title">إدخال معرّف الجهاز</h4>
+              <p class="about-step-desc" data-i18n="about.step3Desc">افتح الإعدادات وأدخل معرّف المشترك ورمز الأمان لربطه بحسابك.</p>
+            </article>
+
+            <article class="en-surface about-step-card">
+              <div class="about-step-top">
+                <span class="step-num-badge en-tabular" dir="ltr">4</span>
+                <svg class="step-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+              </div>
+              <h4 class="about-step-title" data-i18n="about.step4Title">التحكم والمراقبة اللحظية</h4>
+              <p class="about-step-desc" data-i18n="about.step4Desc">تحكم بالمقابس الأربعة، اضبط الجداول اليومية، وراقب الاستهلاك والحماية لحظياً.</p>
+            </article>
+          </div>
+
+          <!-- D) Compact Technical Specs Strip -->
+          <div class="en-surface about-specs-strip">
+            <div class="spec-strip-item">
+              <span class="spec-strip-val" data-i18n="about.specOutletsVal">4 مقابس مستقلة</span>
+            </div>
+            <span class="spec-strip-sep" aria-hidden="true">·</span>
+            <div class="spec-strip-item">
+              <span class="spec-strip-val" data-i18n="about.specLimitsVal">14A كلي / 9A للمقبس</span>
+            </div>
+            <span class="spec-strip-sep" aria-hidden="true">·</span>
+            <div class="spec-strip-item">
+              <span class="spec-strip-val" data-i18n="about.specThermalVal">فصل حراري 65°C</span>
+            </div>
+            <span class="spec-strip-sep" aria-hidden="true">·</span>
+            <div class="spec-strip-item">
+              <span class="spec-strip-val en-tabular" dir="ltr">WS / Cloud</span>
+            </div>
+            <span class="spec-strip-sep" aria-hidden="true">·</span>
+            <div class="spec-strip-item">
+              <span class="spec-strip-val en-tabular" dir="ltr">v4.2.0</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ══════════ TAB 7 (ADMIN ONLY): USERS (إدارة المستخدمين) ══════════ -->
+        <section id="screen-users" class="screen" aria-label="المستخدمين">
+          <article class="en-surface card admin-kpi-card">
+            <div class="card-header admin-header-row">
+              <div>
+                <h2 class="card-title">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  <span data-i18n="admin.title">لوحة إدارة المستخدمين</span>
+                  <span class="badge badge-accent en-tabular" dir="ltr">Super Admin</span>
+                </h2>
+                <p class="card-sub" data-i18n="admin.subtitle">نظرة شاملة على الحسابات المسجلة، حالة النشاط، والأجهزة المرتبطة</p>
+              </div>
+              <div class="admin-header-actions">
+                <span id="adminStorageBadge" class="badge en-tabular" dir="ltr">DB</span>
+                <button id="btnRefreshAdminUsers" type="button" class="btn btn-sm btn-ghost">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                  <span data-i18n="common.refresh">تحديث</span>
                 </button>
               </div>
-            </section>
+            </div>
 
-            <section class="card" style="display:flex;flex-direction:column;gap:12px">
-              <details class="schedule-details">
-                <summary>
-                  <span><i class="fa-solid fa-code" style="color:var(--warn)"></i> إعدادات متقدمة للمطوّرين (طريقة الاتصال بالسيرفر / المحاكي)</span>
-                  <span style="font-size:.72rem;color:var(--mute)">عرض ▾</span>
-                </summary>
-                <div class="schedule-body" style="padding-top:12px">
-                  <p class="section-sub">الوضع الافتراضي الآمن هو الاتصال بالسيرفر المحمي (Backend TLS). لا تُخزّن كلمات المرور في المتصفح.</p>
-                  <div class="field">
-                    <label class="field-label" for="cfgTransport">طريقة الاتصال بالسيرفر</label>
-                    <select id="cfgTransport" class="select">
-                      <option value="backend">السيرفر الرسمي المحمي (موصى به — Backend TLS)</option>
-                      <option value="mock">محاكي ESP32 محلي للتجربة (بيانات تجريبية)</option>
-                      <option value="mqtt">اتصال MQTT خاص مباشر (WSS مشفر)</option>
-                      <option value="ws">اتصال WebSocket خاص مخصص</option>
-                    </select>
-                  </div>
-
-                  <div id="mqttSettingsFields" style="display:flex;flex-direction:column;gap:10px">
-                    <div class="schedule-times">
-                      <div class="field">
-                        <label class="field-label" for="cfgMqttHost">عنوان الخادم الخاص (Private Host)</label>
-                        <input id="cfgMqttHost" class="input ltr" type="text" placeholder="geeae33e.ala.eu-central-1.emqxsl.com">
-                      </div>
-                      <div class="field">
-                        <label class="field-label" for="cfgMqttPort">المنفذ الآمن (WSS Port)</label>
-                        <input id="cfgMqttPort" class="input num" type="number" placeholder="8084">
-                      </div>
-                    </div>
-                    <div class="schedule-times">
-                      <div class="field">
-                        <label class="field-label" for="cfgMqttUser">اسم المستخدم</label>
-                        <input id="cfgMqttUser" class="input ltr" type="text" autocomplete="off">
-                      </div>
-                      <div class="field">
-                        <label class="field-label" for="cfgMqttPass">كلمة المرور (جلسة حالية فقط)</label>
-                        <input id="cfgMqttPass" class="input ltr" type="password" autocomplete="off">
-                      </div>
-                    </div>
-                    <div class="schedule-times">
-                      <div class="field">
-                        <label class="field-label" for="cfgTopicState">مسار قراءة الحالة (State Topic)</label>
-                        <input id="cfgTopicState" class="input ltr" type="text" placeholder="electronova/EN_SIM1/state">
-                      </div>
-                      <div class="field">
-                        <label class="field-label" for="cfgTopicCmd">مسار إرسال الأوامر (Command Topic)</label>
-                        <input id="cfgTopicCmd" class="input ltr" type="text" placeholder="electronova/EN_SIM1/cmd">
-                      </div>
-                    </div>
-                    <label class="checkbox-row">
-                      <input id="cfgMqttSsl" type="checkbox" checked>
-                      <span>تفعيل التشفير الكامل (SSL / WSS)</span>
-                    </label>
-                  </div>
-
-                  <div id="wsSettingsFields" class="hidden" style="display:flex;flex-direction:column;gap:10px">
-                    <div class="field">
-                      <label class="field-label" for="cfgWsUrl">رابط WebSocket مخصص (wss://)</label>
-                      <input id="cfgWsUrl" class="input ltr" type="text" placeholder="wss://your-server.example/ws">
-                    </div>
-                    <div class="field">
-                      <label class="field-label" for="cfgWsToken">رمز التحقق (جلسة حالية فقط)</label>
-                      <input id="cfgWsToken" class="input ltr" type="password" autocomplete="off">
-                    </div>
-                  </div>
-
-                  <div class="modal-actions">
-                    <button id="btnResetSettings" type="button" class="btn btn-ghost btn-sm">رجوع للافتراضي الآمن</button>
-                    <button id="btnSaveSettings" type="button" class="btn btn-primary btn-sm">حفظ وإعادة الاتصال</button>
+            <div class="summary-grid">
+              <div class="stat-tile stat-tile--kpi kpi-card--blue">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--blue" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="admin.kpiTotal">إجمالي المستخدمين</span>
+                    <span class="kpi-hint" data-i18n="admin.kpiTotalHint">الحسابات المسجلة</span>
                   </div>
                 </div>
-              </details>
-            </section>
-          </div>
+                <div id="adminKpiTotal" class="stat-tile-val en-tabular" dir="ltr">0</div>
+              </div>
+
+              <div class="stat-tile stat-tile--kpi kpi-card--green">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--green" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="admin.kpiActive">نشطون مؤخراً</span>
+                    <span class="kpi-hint" data-i18n="admin.kpiActiveHint">خلال آخر 24 ساعة</span>
+                  </div>
+                </div>
+                <div id="adminKpiActive" class="stat-tile-val en-tabular" dir="ltr">0</div>
+              </div>
+
+              <div class="stat-tile stat-tile--kpi kpi-card--amber">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--amber" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="admin.kpiGoogle">حسابات جوجل</span>
+                    <span class="kpi-hint" data-i18n="admin.kpiGoogleHint">تسجيل عبر Google</span>
+                  </div>
+                </div>
+                <div id="adminKpiGoogle" class="stat-tile-val kpi-val--amber en-tabular" dir="ltr">0</div>
+              </div>
+
+              <div class="stat-tile stat-tile--kpi kpi-card--violet">
+                <div class="kpi-top-row">
+                  <span class="kpi-icon-box kpi-icon-box--violet" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+                  </span>
+                  <div class="kpi-meta-col">
+                    <span class="stat-tile-lbl" data-i18n="admin.kpiLinked">الحسابات المرتبطة</span>
+                    <span class="kpi-hint" data-i18n="admin.kpiLinkedHint">المشتركات المربوطة</span>
+                  </div>
+                </div>
+                <div id="adminKpiLinked" class="stat-tile-val en-tabular" dir="ltr">0</div>
+              </div>
+            </div>
+          </article>
+
+          <article class="en-surface card admin-directory-card">
+            <div class="admin-toolbar">
+              <div class="admin-search-wrap">
+                <svg class="admin-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="adminUsersSearch" type="search" class="input admin-search-input" placeholder="ابحث بالاسم أو البريد الإلكتروني..." autocomplete="off">
+              </div>
+              <div class="admin-toolbar-right">
+                <div class="filter-pills" id="adminUsersFilterPills">
+                  <button type="button" class="filter-pill active" data-admin-filter="all" data-i18n="admin.filterAll">الكل</button>
+                  <button type="button" class="filter-pill" data-admin-filter="admin" data-i18n="admin.filterAdmin">أدمن</button>
+                  <button type="button" class="filter-pill" data-admin-filter="google" data-i18n="admin.filterGoogle">Google</button>
+                  <button type="button" class="filter-pill" data-admin-filter="email" data-i18n="admin.filterEmail">بريد</button>
+                  <button type="button" class="filter-pill" data-admin-filter="active" data-i18n="admin.filterActive">نشط مؤخراً</button>
+                </div>
+                <span id="adminUsersCountBadge" class="badge en-tabular" dir="ltr">0</span>
+              </div>
+            </div>
+
+            <div id="adminUsersStatusBanner" class="admin-status-banner hidden" role="status"></div>
+
+            <div class="admin-table-wrap">
+              <table class="admin-users-table" aria-label="Users list">
+                <thead>
+                  <tr>
+                    <th data-i18n="admin.colUser">المستخدم</th>
+                    <th data-i18n="admin.colRole">الصلاحية</th>
+                    <th data-i18n="admin.colProvider">نوع الدخول</th>
+                    <th data-i18n="admin.colDevice">المشترك المرتبط</th>
+                    <th data-i18n="admin.colCreated">تاريخ التسجيل</th>
+                    <th data-i18n="admin.colLastSeen">آخر نشاط</th>
+                    <th data-i18n="admin.colActions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="adminUsersTableBody"></tbody>
+              </table>
+            </div>
+          </article>
         </section>
       </main>
     </div>
-
-    <!-- ── Collapsible Corner Voice Circle (Desktop bottom-left compact circle; opens on click / mobile mic) ── -->
-    <aside id="voiceDock" class="voice-dock" aria-label="المساعد الصوتي الذكي">
-      <button id="btnVoiceMic" type="button" class="voice-mic-btn" title="المساعد الصوتي والكتابي" aria-label="فتح أو بدء المحادثة الذكية">
-        <i id="iconVoiceMic" class="fa-solid fa-microphone"></i>
-      </button>
-      <form id="assistantCommandForm" class="assistant-form">
-        <input id="assistantCommandInput" class="assistant-input" type="text" placeholder="قل أمراً أو اكتبه" aria-label="أمر ذكي للمشترك">
-        <button id="btnAssistantSend" type="submit" class="dock-mini-btn" title="إرسال الأمر" aria-label="تنفيذ الأمر">
-          <i class="fa-solid fa-paper-plane"></i>
-        </button>
-      </form>
-      <span id="assistantStatusHint" class="assistant-status" aria-live="polite">جاهز</span>
-      <button id="btnVoiceLangToggle" type="button" class="dock-mini-btn num" title="تبديل لغة الصوت (عربي / English)" aria-label="تبديل لغة الصوت">
-        <span id="labelVoiceLang">ع</span>
-      </button>
-      <button id="btnVoiceSpeakToggle" type="button" class="dock-mini-btn ok" title="تشغيل أو كتم الرد الصوتي" aria-label="تبديل الرد الصوتي">
-        <i id="iconVoiceSpeak" class="fa-solid fa-volume-high"></i>
-      </button>
-      <button id="btnCloseVoiceDock" type="button" class="dock-mini-btn dock-close-btn" title="تصغير المساعد" aria-label="تصغير المساعد">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    </aside>
   </div>
 
-  <!-- ── Slide-over Activity Drawer ── -->
-  <div id="activityDrawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true">
-    <aside id="activityDrawer" class="activity-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
-      <div class="drawer-head">
-        <div>
-          <h3 id="drawerTitle" class="page-title" style="font-size:1.1rem">النشاط</h3>
-          <p class="section-sub">آخر 24 ساعة</p>
+  <!-- ── Branded Login / Auth Modal (Email/Password + Google Sign-In) ── -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="en-surface modal-card">
+      <div class="row-between">
+        <div class="auth-brand-row">
+          <img src="/assets/svg/electronova-emblem.svg" alt="ELECTRONOVA" width="40" height="40">
+          <div>
+            <div class="auth-brand-name">ELECTRO<span>NOVA</span></div>
+            <div id="authModalSubtitle" class="card-sub" data-i18n="auth.subtitle">تسجيل الدخول للتحكم الآمن بالمشترك</div>
+          </div>
         </div>
-        <button id="btnCloseActivityDrawer" type="button" class="chip chip-icon" aria-label="إغلاق النشاط">
-          <i class="fa-solid fa-xmark"></i>
+        <button id="btnCloseAuthModal" type="button" class="header-ghost-btn" aria-label="إغلاق">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
 
-      <div id="activityFilterBar" class="drawer-filters" role="group" aria-label="تصفية الأحداث">
-        <button type="button" class="range-pill active" data-filter="all">الكل <span id="cntFilterAll" class="num">0</span></button>
-        <button type="button" class="range-pill" data-filter="cmd">الأوامر <span id="cntFilterCmd" class="num">0</span></button>
-        <button type="button" class="range-pill" data-filter="alert">تنبيهات الأمان <span id="cntFilterAlert" class="num">0</span></button>
-        <button type="button" class="range-pill" data-filter="sys">النظام <span id="cntFilterSys" class="num">0</span></button>
+      <div id="authTabsRow" class="filter-pills hidden">
+        <button id="tabAuthLogin" type="button" class="filter-pill active" data-i18n="auth.signIn">تسجيل الدخول</button>
+        <button id="tabAuthRegister" type="button" class="filter-pill" data-i18n="auth.register">إنشاء حساب</button>
       </div>
 
-      <div class="drawer-day-label">اليوم</div>
-      <div id="activityDrawerList" class="drawer-list" aria-live="polite"></div>
+      <div id="authFormError" class="compact-offline-bar hidden" role="alert"></div>
 
-      <div class="drawer-foot">
-        <button id="btnDrawerExportCsv" type="button" class="btn btn-ghost btn-sm">
-          <i class="fa-solid fa-download"></i>
-          <span>تصدير CSV</span>
-        </button>
-        <button id="btnClearLogs" type="button" class="btn btn-ghost btn-sm" style="border-color:transparent">
-          <span>مسح السجل</span>
-        </button>
-      </div>
-    </aside>
-  </div>
-
-  <!-- ── Auth Modal ── -->
-  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="authModalTitle">
-    <div class="modal-card">
-      <div class="section-header">
-        <h3 id="authModalTitle" class="section-title"><i class="fa-solid fa-shield-halved" style="color:var(--accent)"></i><span>تسجيل الدخول</span></h3>
-        <button id="btnCloseAuthModal" type="button" class="chip chip-icon" aria-label="إغلاق نافذة الدخول"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div id="authTabsRow" class="modal-tabs">
-        <button type="button" id="tabAuthLogin" class="modal-tab active">تسجيل دخول</button>
-        <button type="button" id="tabAuthRegister" class="modal-tab">إنشاء حساب</button>
-      </div>
-      <div id="authFormError" class="form-err hidden"></div>
-      <form id="authForm" style="display:flex;flex-direction:column;gap:12px">
+      <form id="authForm" style="display:flex;flex-direction:column;gap:10px">
         <div id="authNameWrap" class="field hidden">
-          <label class="field-label" for="authNameInput">الاسم الكامل</label>
-          <input id="authNameInput" class="input" type="text" placeholder="أدخل اسمك" autocomplete="name">
+          <label class="field-label" for="authNameInput" data-i18n="auth.name">الاسم</label>
+          <input id="authNameInput" type="text" class="input" autocomplete="name">
         </div>
         <div class="field">
-          <label class="field-label" for="authEmailInput">البريد الإلكتروني</label>
-          <input id="authEmailInput" class="input ltr" type="email" placeholder="name@example.com" autocomplete="email" required>
+          <label class="field-label" for="authEmailInput" data-i18n="auth.email">البريد الإلكتروني</label>
+          <input id="authEmailInput" type="email" class="input en-tabular" required autocomplete="email">
         </div>
         <div class="field">
-          <label class="field-label" for="authPasswordInput">كلمة المرور</label>
-          <input id="authPasswordInput" class="input ltr" type="password" placeholder="••••••••" autocomplete="current-password" minlength="6" required>
+          <label class="field-label" for="authPasswordInput" data-i18n="auth.password">كلمة المرور</label>
+          <input id="authPasswordInput" type="password" class="input" required autocomplete="current-password">
         </div>
-        <div class="modal-actions">
-          <button type="button" id="btnCancelAuth" class="btn btn-ghost btn-sm">إلغاء</button>
-          <button type="submit" id="btnSubmitAuth" class="btn btn-primary btn-sm">دخول</button>
+        <button id="btnSubmitAuth" type="submit" class="btn btn-primary" data-i18n="auth.signIn">تسجيل الدخول</button>
+      </form>
+
+      <div id="googleSignInSection" class="hidden" style="display:flex;flex-direction:column;gap:10px">
+        <div class="auth-divider"><span data-i18n="auth.or">أو</span></div>
+        <div id="googleBtnContainer" class="google-btn-wrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Outlet Customize Modal (Name + Auto/Manual 3D Icon Picker) ── -->
+  <div id="outletCustomizeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="en-surface modal-card outlet-modal-card">
+      <div class="row-between">
+        <div class="outlet-modal-head">
+          <div class="outlet-modal-preview">
+            <div class="icon-backlight"></div>
+            <img id="modalOutletPreviewImg" src="/assets/svg/devices-3d/plug-on.svg" alt="" width="48" height="48">
+          </div>
+          <div>
+            <h3 id="modalOutletTitle" class="card-title">تخصيص مقبس 01</h3>
+            <p id="modalOutletSub" class="card-sub">عدّل الاسم واختر الأيقونة المناسبة للجهاز</p>
+          </div>
+        </div>
+        <button id="btnCloseOutletModal" type="button" class="header-ghost-btn" aria-label="إغلاق">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="outletCustomizeForm" class="outlet-modal-form">
+        <div class="field">
+          <label class="field-label" for="modalOutletNameInput" data-i18n="outletModal.nameLabel">اسم المقبس / الجهاز</label>
+          <input id="modalOutletNameInput" type="text" class="input" maxlength="60" placeholder="مثال: راوتر، لابتوب، إضاءة المكتب، مروحة..." autocomplete="off" required>
+        </div>
+
+        <div class="field">
+          <div class="row-between">
+            <span class="field-label" data-i18n="outletModal.iconLabel">أيقونة الجهاز</span>
+            <button id="btnModalIconAuto" type="button" class="icon-auto-chip active" data-i18n="outletModal.autoDetect">تلقائي حسب الاسم</button>
+          </div>
+          <div id="modalIconPickerGrid" class="icon-picker-grid" role="radiogroup" aria-label="اختيار أيقونة الجهاز"></div>
+        </div>
+
+        <div class="row-gap" style="justify-content:flex-end;margin-top:4px">
+          <button id="btnCancelOutletModal" type="button" class="btn btn-sm btn-ghost" data-i18n="common.cancel">إلغاء</button>
+          <button id="btnSaveOutletModal" type="submit" class="btn btn-sm btn-primary" data-i18n="outletModal.save">حفظ التخصيص</button>
         </div>
       </form>
-      <div id="googleSignInSection" class="google-auth-section hidden">
-        <div class="auth-divider"><span>أو تسجيل الدخول عبر</span></div>
-        <div id="googleBtnContainer" class="google-btn-host"></div>
-      </div>
     </div>
   </div>
 
-  <!-- ── Account Profile Modal ── -->
-  <div id="accountModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="accountModalTitle">
-    <div class="modal-card">
-      <div class="section-header">
-        <h3 id="accountModalTitle" class="section-title"><i class="fa-solid fa-user-check" style="color:var(--accent)"></i><span>بيانات الحساب</span></h3>
-        <button id="btnCloseAccountModal" type="button" class="chip chip-icon" aria-label="إغلاق نافذة الحساب"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="kv-table" style="margin-top:0">
-        <div class="kv-row"><span class="kv-key">الاسم</span><span id="accountModalName" class="kv-val">—</span></div>
-        <div class="kv-row"><span class="kv-key">البريد</span><span id="accountModalEmail" class="kv-val ltr num">—</span></div>
-        <div class="kv-row"><span class="kv-key">الصلاحية</span><span id="accountModalRole" class="badge badge-p1">—</span></div>
-        <div class="kv-row"><span class="kv-key">الجهاز النشط</span><span id="accountModalDevice" class="badge badge-p2 num">EN_SIM1</span></div>
-      </div>
-      <div class="modal-actions">
-        <button type="button" id="btnConfirmLogout" class="btn btn-ghost btn-sm"><i class="fa-solid fa-right-from-bracket"></i><span>تسجيل خروج</span></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── Switch Device ID Modal ── -->
-  <div id="deviceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="deviceModalTitle">
-    <div class="modal-card">
-      <div class="section-header">
-        <h3 id="deviceModalTitle" class="section-title"><i class="fa-solid fa-microchip" style="color:var(--accent)"></i><span>تبديل معرّف الجهاز (Device ID)</span></h3>
-        <button id="btnCloseDeviceModal" type="button" class="chip chip-icon" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div id="deviceFormError" class="form-err hidden"></div>
-      <form id="deviceForm" style="display:flex;flex-direction:column;gap:12px">
-        <div class="field">
-          <label class="field-label" for="deviceIdModalInput">Device ID المطلوب (مثل EN_SIM1 أو EN_XXXX)</label>
-          <input id="deviceIdModalInput" class="input ltr num" type="text" pattern="[A-Za-z0-9_-]{1,64}" placeholder="EN_SIM1" required>
+  <!-- ── Add / Pair Smart Strip Modal ── -->
+  <div id="addStripModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="en-surface modal-card">
+      <div class="row-between">
+        <div>
+          <h3 class="card-title" data-i18n="pairing.modalTitle">إضافة وربط مشترك ذكي</h3>
+          <p class="card-sub" data-i18n="pairing.cardSub">أدخل معرّف المشترك الذكي ورمز الأمان للربط المباشر</p>
         </div>
-        <div class="modal-actions">
-          <button type="button" id="btnCancelDevice" class="btn btn-ghost btn-sm">إلغاء</button>
-          <button type="submit" class="btn btn-primary btn-sm">حفظ وتبديل</button>
+        <button id="btnCloseAddStripModal" type="button" class="header-ghost-btn" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form id="pairingForm" class="pairing-form">
+        <div class="field">
+          <label class="field-label" for="pairDeviceIdInput" data-i18n="pairing.deviceIdLabel">معرّف المشترك (Device ID)</label>
+          <input id="pairDeviceIdInput" type="text" class="input input-compact en-tabular" dir="ltr" placeholder="EN_SIM1" maxlength="40" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label class="field-label" for="pairTokenInput" data-i18n="pairing.tokenLabel">رمز الأمان / التوكن (اختياري)</label>
+          <input id="pairTokenInput" type="password" class="input input-compact en-tabular" dir="ltr" placeholder="••••••••" maxlength="128" autocomplete="off">
+        </div>
+        <div class="row-gap" style="justify-content:flex-end;margin-top:4px">
+          <button id="btnCancelAddStripModal" type="button" class="btn btn-sm btn-ghost" data-i18n="common.cancel">إلغاء</button>
+          <button id="btnPairConnect" type="submit" class="btn btn-sm btn-primary" data-i18n="pairing.saveConnect">حفظ والاتصال بالمشترك</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ── Confirm Reset Energy Modal ── -->
-  <div id="resetEnergyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="resetModalTitle">
-    <div class="modal-card">
-      <div class="section-header">
-        <h3 id="resetModalTitle" class="section-title"><i class="fa-solid fa-rotate-left" style="color:var(--danger)"></i><span>تصفير عداد الطاقة</span></h3>
-        <button id="btnCloseResetModal" type="button" class="chip chip-icon" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+  <!-- ── Edit Strip Name Modal (Direct Rename from Header Pencil) ── -->
+  <div id="stripNameModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="en-surface modal-card">
+      <div class="row-between">
+        <h3 id="stripNameModalTitle" class="card-title" data-i18n="stripModal.title">تعديل اسم المشترك</h3>
+        <button id="btnCloseStripNameModal" type="button" class="header-ghost-btn" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
-      <p style="font-size:.8rem;color:var(--dim)">هل أنت متأكد من تصفير عداد الطاقة التراكمية (<span class="num">kWh</span>) والتكلفة؟</p>
-      <div class="kv-row" style="border:1px solid var(--hairline);border-radius:9px;padding:8px 12px">
-        <span class="kv-key">القراءة الحالية</span>
-        <span id="resetPreviewVal" class="kv-val num" style="color:var(--warn)">0.000 kWh • 0.00 EGP</span>
+      <form id="stripNameForm" style="display:flex;flex-direction:column;gap:12px">
+        <div class="field">
+          <label class="field-label" for="stripNameInput" data-i18n="stripModal.label">اسم المشترك</label>
+          <input id="stripNameInput" type="text" class="input" maxlength="60" placeholder="مثال: مشترك مكتب الاستوديو" autocomplete="off" required>
+        </div>
+        <div class="row-gap" style="justify-content:flex-end">
+          <button id="btnCancelStripName" type="button" class="btn btn-sm btn-ghost" data-i18n="common.cancel">إلغاء</button>
+          <button id="btnSaveStripName" type="submit" class="btn btn-sm btn-primary" data-i18n="stripModal.save">حفظ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── Total Strip Current Details Modal (14A Gauge + 4 KPIs + 4-Outlet Load Distribution) ── -->
+  <div id="totalCurrentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="totalModalTitle">
+    <div class="en-surface modal-card modal-card--total-current">
+      <div class="total-modal-header">
+        <div class="total-modal-heading-wrap">
+          <div class="total-modal-title-row">
+            <h3 id="totalModalTitle" class="card-title" data-i18n="totalModal.title">التيار الكلي للمشترك</h3>
+            <span id="totalModalMaxBadge" class="badge badge-accent en-tabular" dir="ltr">MAX 16A</span>
+          </div>
+          <p class="card-sub" data-i18n="totalModal.sub">مراقبة التيار والقدرة وتوزيع الحمل على المقابس الـ 4 مع حماية 16A</p>
+        </div>
+        <div class="total-modal-header-actions">
+          <button id="btnBackTotalCurrentModal" type="button" class="btn btn-sm btn-ghost">
+            <span data-i18n="totalModal.backHome">العودة للرئيسية</span>
+          </button>
+          <button id="btnCloseTotalCurrentModal" type="button" class="header-ghost-btn" aria-label="Close">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
       </div>
-      <div class="modal-actions">
-        <button type="button" id="btnCancelReset" class="btn btn-ghost btn-sm">إلغاء</button>
-        <button type="button" id="btnConfirmReset" class="btn btn-danger btn-sm">نعم، صفّر العداد</button>
+
+      <div class="total-modal-top-grid">
+        <!-- SVG Semicircle Gauge Panel -->
+        <div class="total-gauge-panel">
+          <div class="total-gauge-svg-wrap">
+            <svg class="total-gauge-svg" viewBox="0 0 220 124" aria-hidden="true">
+              <path class="total-gauge-track" d="M 22 108 A 88 88 0 0 1 198 108" pathLength="100" fill="none" stroke-width="14" stroke-linecap="round"/>
+              <path id="totalModalGaugeArc" class="total-gauge-arc is-safe" d="M 22 108 A 88 88 0 0 1 198 108" pathLength="100" fill="none" stroke-width="14" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100"/>
+            </svg>
+            <div class="total-gauge-center">
+              <div class="total-gauge-value en-tabular" dir="ltr">
+                <span id="totalModalAmpsVal">0.0</span><span class="total-gauge-unit"> A</span>
+              </div>
+              <div id="totalModalAmpsMax" class="total-gauge-max en-tabular" dir="ltr">/ 16.0 A</div>
+              <span id="totalModalStatusBadge" class="badge badge-ok">آمن</span>
+            </div>
+          </div>
+
+          <div class="total-gauge-legend">
+            <span class="gauge-legend-item">
+              <span class="gauge-legend-dot gauge-legend-dot--safe"></span>
+              <span class="en-tabular" dir="ltr">&lt; 12.8A</span>
+              <span data-i18n="totalModal.zoneSafe">آمن</span>
+            </span>
+            <span class="gauge-legend-item">
+              <span class="gauge-legend-dot gauge-legend-dot--warn"></span>
+              <span class="en-tabular" dir="ltr">12.8–16A</span>
+              <span data-i18n="totalModal.zoneWarn">تحذير</span>
+            </span>
+            <span class="gauge-legend-item">
+              <span class="gauge-legend-dot gauge-legend-dot--danger"></span>
+              <span class="en-tabular" dir="ltr">&gt; 16A</span>
+              <span data-i18n="totalModal.zoneTrip">فصل</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- 4 Live Telemetry KPIs (2×2) -->
+        <div class="total-modal-kpis">
+          <div class="total-modal-kpi">
+            <span class="stat-icon-chip stat-icon-chip--cyan" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </span>
+            <div class="diag-mini-body">
+              <span class="diag-mini-key" data-i18n="totalModal.kpiKwh">استهلاك اليوم</span>
+              <span id="totalModalKwh" class="total-modal-kpi-val en-tabular" dir="ltr">0.00 kWh</span>
+            </div>
+          </div>
+
+          <div class="total-modal-kpi">
+            <span class="stat-icon-chip stat-icon-chip--amber" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+            </span>
+            <div class="diag-mini-body">
+              <span class="diag-mini-key" data-i18n="totalModal.kpiWatts">إجمالي القدرة</span>
+              <span id="totalModalWatts" class="total-modal-kpi-val en-tabular" dir="ltr">0 W</span>
+            </div>
+          </div>
+
+          <div class="total-modal-kpi">
+            <span class="stat-icon-chip stat-icon-chip--emerald" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <div class="diag-mini-body">
+              <span class="diag-mini-key" data-i18n="totalModal.kpiMargin">الهامش الآمن المتبقي</span>
+              <span id="totalModalMargin" class="total-modal-kpi-val en-tabular" dir="ltr">14.0 A</span>
+            </div>
+          </div>
+
+          <div class="total-modal-kpi">
+            <span class="stat-icon-chip stat-icon-chip--violet" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+            </span>
+            <div class="diag-mini-body">
+              <span class="diag-mini-key" data-i18n="totalModal.kpiVoltage">الجهد الكهربائي</span>
+              <span id="totalModalVoltage" class="total-modal-kpi-val en-tabular" dir="ltr">220 V</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Section: 14A Strip Protection & 4-Outlet Load Distribution -->
+      <div class="total-modal-dist-panel">
+        <div class="total-modal-dist-head">
+          <div class="total-modal-dist-title-row">
+            <span class="stat-icon-chip stat-icon-chip--danger" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+            </span>
+            <div>
+              <div id="totalModalProtTitle" class="total-modal-dist-title" data-i18n="totalModal.protTitle">حماية المشترك الرئيسية (14A) وتوزيع الحمل</div>
+              <p id="totalModalProtDesc" class="card-sub" data-i18n="totalModal.protDesc">يفصل المشترك تلقائياً عند تجاوز 14.0A لحماية الدوائر، مع تخفيف أحمال ذكي عند الاقتراب من الحد الآمن.</p>
+            </div>
+          </div>
+        </div>
+        <div id="totalModalOutletsDist" class="total-modal-outlets-grid"></div>
       </div>
     </div>
   </div>
 
-  <!-- ── Confirm Action Modal ── -->
-  <div id="confirmActionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="confirmActionTitle">
-    <div class="modal-card">
-      <div class="section-header">
-        <h3 id="confirmActionTitle" class="section-title"><i class="fa-solid fa-triangle-exclamation" style="color:var(--warn)"></i><span id="confirmActionHeading">تأكيد الإجراء</span></h3>
-        <button id="btnCloseConfirmModal" type="button" class="chip chip-icon" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+  <!-- ── Admin User Details Modal ── -->
+  <div id="userDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="userDetailName">
+    <div class="en-surface modal-card admin-user-modal">
+      <div class="row-between">
+        <div class="admin-user-modal-head">
+          <span id="userDetailAvatar" class="avatar-circle avatar-circle--lg"></span>
+          <div class="admin-user-modal-title-col">
+            <div class="admin-user-modal-name-row">
+              <h3 id="userDetailName" class="card-title">--</h3>
+              <span id="userDetailRoleBadge" class="badge">User</span>
+            </div>
+            <div id="userDetailEmail" class="card-sub en-tabular" dir="ltr">--</div>
+          </div>
+        </div>
+        <button id="btnCloseUserDetailModal" type="button" class="header-ghost-btn" aria-label="إغلاق">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
-      <p id="confirmActionMessage" style="font-size:.82rem;color:var(--dim)">هل أنت متأكد؟</p>
-      <div class="modal-actions">
-        <button type="button" id="btnCancelConfirmAction" class="btn btn-ghost btn-sm">إلغاء</button>
-        <button type="button" id="btnDoConfirmAction" class="btn btn-danger btn-sm">نعم، نفّذ الآن</button>
+
+      <div class="admin-user-detail-grid">
+        <div class="admin-detail-item">
+          <span class="admin-detail-lbl" data-i18n="admin.detailId">معرّف المستخدم</span>
+          <span id="userDetailId" class="admin-detail-val en-tabular" dir="ltr">--</span>
+        </div>
+        <div class="admin-detail-item">
+          <span class="admin-detail-lbl" data-i18n="admin.colProvider">نوع الدخول</span>
+          <span id="userDetailProvider" class="admin-detail-val">--</span>
+        </div>
+        <div class="admin-detail-item">
+          <span class="admin-detail-lbl" data-i18n="admin.colDevice">المشترك المرتبط</span>
+          <span id="userDetailDevice" class="admin-detail-val en-tabular" dir="ltr">--</span>
+        </div>
+        <div class="admin-detail-item">
+          <span class="admin-detail-lbl" data-i18n="admin.detailActivities">عدد الأنشطة</span>
+          <span id="userDetailActivities" class="admin-detail-val en-tabular" dir="ltr">0</span>
+        </div>
+        <div class="admin-detail-item">
+          <span class="admin-detail-lbl" data-i18n="admin.colCreated">تاريخ التسجيل</span>
+          <span id="userDetailCreated" class="admin-detail-val en-tabular" dir="ltr">--</span>
+        </div>
+        <div class="admin-detail-item">
+          <span class="admin-detail-lbl" data-i18n="admin.colLastSeen">آخر نشاط</span>
+          <span id="userDetailLastSeen" class="admin-detail-val en-tabular" dir="ltr">--</span>
+        </div>
+      </div>
+
+      <div class="admin-user-recent-wrap">
+        <div class="field-label" data-i18n="admin.detailRecent">أحدث الأنشطة</div>
+        <div id="userDetailRecentList" class="admin-user-recent-list"></div>
+      </div>
+
+      <div class="row-gap" style="justify-content:flex-end;margin-top:4px">
+        <button id="btnCopyUserEmail" type="button" class="btn btn-sm btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span data-i18n="admin.copyEmail">نسخ البريد</span>
+        </button>
+        <button id="btnCloseUserDetailDone" type="button" class="btn btn-sm btn-ghost" data-i18n="common.close">إغلاق</button>
       </div>
     </div>
   </div>
 
   <!-- ── ESP32 4-Step Provisioning Wizard Modal ── -->
   <div id="provisioningWizardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="wizModalTitle">
-    <div class="modal-card wiz-modal-card">
-      <div class="section-header">
-        <h3 id="wizModalTitle" class="section-title"><i class="fa-solid fa-wifi" style="color:var(--accent)"></i><span>معالج ربط مشترك ElectroNova (ESP32)</span></h3>
-        <button id="btnCloseProvisionWizard" type="button" class="chip chip-icon" aria-label="إغلاق معالج الربط"><i class="fa-solid fa-xmark"></i></button>
+    <div class="en-surface modal-card wiz-modal-card">
+      <div class="row-between">
+        <h3 id="wizModalTitle" class="card-title">معالج ربط مشترك ElectroNova (ESP32)</h3>
+        <button id="btnCloseProvisionWizard" type="button" class="header-ghost-btn" aria-label="إغلاق معالج الربط">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
 
       <div id="wizStepBar" class="wiz-steps" role="tablist" aria-label="خطوات الربط">
-        <button type="button" class="wiz-step active" data-wiz-step="1"><span class="wiz-snum">1</span><span class="wiz-slbl">الاقتران</span></button>
-        <button type="button" class="wiz-step" data-wiz-step="2"><span class="wiz-snum">2</span><span class="wiz-slbl">الشبكة</span></button>
-        <button type="button" class="wiz-step" data-wiz-step="3"><span class="wiz-snum">3</span><span class="wiz-slbl">الإعداد</span></button>
-        <button type="button" class="wiz-step" data-wiz-step="4"><span class="wiz-snum">4</span><span class="wiz-slbl">التحقق</span></button>
+        <button type="button" class="wiz-step active" data-wiz-step="1"><span class="wiz-snum">1</span><span>الاقتران</span></button>
+        <button type="button" class="wiz-step" data-wiz-step="2"><span class="wiz-snum">2</span><span>الشبكة</span></button>
+        <button type="button" class="wiz-step" data-wiz-step="3"><span class="wiz-snum">3</span><span>الإعداد</span></button>
+        <button type="button" class="wiz-step" data-wiz-step="4"><span class="wiz-snum">4</span><span>التحقق</span></button>
       </div>
 
-      <!-- Step 1 -->
       <div id="wizStep1" class="wiz-pane active">
         <div class="wiz-svg-box">
-          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
-            <rect x="16" y="20" width="96" height="34" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
-            <circle cx="40" cy="37" r="10" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.8"/>
-            <circle cx="40" cy="37" r="4" fill="var(--accent)"/>
-            <circle cx="64" cy="37" r="3" fill="var(--ok)"/>
-            <circle cx="78" cy="37" r="3" fill="var(--dim)"/>
-            <circle cx="92" cy="37" r="3" fill="var(--dim)"/>
-            <path d="M126 30a10 10 0 0 1 12 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-            <path d="M122 24a16 16 0 0 1 20 0" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="132" cy="38" r="2.5" fill="var(--accent)"/>
-          </svg>
           <div class="wiz-svg-badges">
-            <span class="badge badge-p2">Reset • 5 ثوانٍ</span>
-            <span class="badge badge-ok"><bdi dir="ltr">ElectroNova-XXXX</bdi></span>
+            <span class="badge badge-accent">BOOT / Reset • 5 ثوانٍ</span>
+            <span class="badge badge-ok" dir="ltr">ElectroNova-XXXX</span>
           </div>
         </div>
         <h4 class="wiz-pane-title">1. تفعيل وضع الاقتران على المشترك</h4>
-        <p class="wiz-pane-desc">اضغط مطولاً على زر <strong>Reset / الاقتران</strong> في مشترك ElectroNova لمدة <strong>5 ثوانٍ</strong> حتى يومض مؤشر الواي فاي وتبدأ شبكة <bdi dir="ltr">ElectroNova-XXXX</bdi> بالظهور.</p>
+        <p class="wiz-pane-desc">اضغط مطولاً على زر <strong>BOOT / Reset</strong> في مشترك ElectroNova لمدة <strong>5 ثوانٍ</strong> حتى يومض مؤشر الواي فاي وتبدأ شبكة <bdi dir="ltr" class="wiz-code-inline">ElectroNova-XXXX</bdi> بالظهور.</p>
       </div>
 
-      <!-- Step 2 -->
       <div id="wizStep2" class="wiz-pane">
         <div class="wiz-svg-box">
-          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
-            <rect x="34" y="10" width="92" height="52" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
-            <path d="M67 28a18 18 0 0 1 26 0M72 34a11 11 0 0 1 16 0M77 40a4 4 0 0 1 6 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="80" cy="46" r="2.4" fill="var(--ok)"/>
-          </svg>
           <div class="wiz-svg-badges">
-            <span class="badge badge-p1"><bdi dir="ltr">ElectroNova-XXXX</bdi></span>
+            <span class="badge badge-accent" dir="ltr">ElectroNova-XXXX</span>
           </div>
         </div>
         <h4 class="wiz-pane-title">2. الاتصال بشبكة المشترك المحلية</h4>
-        <p class="wiz-pane-desc">افتح إعدادات الواي فاي على هاتفك أو اللابتوب واتصل بالشبكة <bdi dir="ltr" class="wiz-code-inline">ElectroNova-XXXX</bdi>. لا تقلق إذا ظهرت رسالة «لا يوجد إنترنت» لأن هذه الشبكة محلية للإعداد فقط.</p>
+        <p class="wiz-pane-desc">افتح إعدادات الواي فاي على هاتفك أو اللابتوب واتصل بالشبكة <bdi dir="ltr" class="wiz-code-inline">ElectroNova-XXXX</bdi>. لا تقلق إذا ظهرت رسالة «لا يوجد إنترنت» لأنها شبكة محلية للإعداد فقط.</p>
       </div>
 
-      <!-- Step 3 -->
       <div id="wizStep3" class="wiz-pane">
         <div class="wiz-svg-box">
-          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
-            <rect x="20" y="12" width="120" height="48" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
-            <line x1="20" y1="26" x2="140" y2="26" stroke="var(--hairline)" stroke-width="1.5"/>
-            <circle cx="32" cy="19" r="2.2" fill="var(--ok)"/>
-            <circle cx="40" cy="19" r="2.2" fill="var(--warn)"/>
-            <rect x="52" y="15.5" width="76" height="7" rx="3.5" fill="var(--surface-subtle)"/>
-            <path d="M68 41a16 16 0 0 1 24 0M73 46a9 9 0 0 1 14 0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="80" cy="51" r="2.2" fill="var(--ok)"/>
-          </svg>
           <div class="wiz-svg-badges">
-            <span class="badge badge-p2"><bdi dir="ltr">http://192.168.4.1</bdi></span>
+            <span class="badge badge-accent" dir="ltr">http://192.168.4.1</span>
           </div>
         </div>
         <h4 class="wiz-pane-title">3. إعداد شبكة الواي فاي داخل المشترك</h4>
-        <div class="wiz-note">بعد اتصالك بشبكة <bdi dir="ltr">ElectroNova-XXXX</bdi> على الهاردوير الفعلي، ستفتح صفحة اختيار الواي فاي تلقائياً على هاتفك. استخدم الزر التالي فقط إذا لم تفتح تلقائياً (لن يعمل وأنت متصل بإنترنت المنزل العادي أو على <bdi dir="ltr">Wokwi</bdi>).</div>
+        <div class="wiz-note">عند اتصالك بشبكة <bdi dir="ltr">ElectroNova-XXXX</bdi> على الهاردوير الحقيقي ستفتح صفحة الإعداد تلقائياً على هاتفك. استخدم الزر الثانوي التالي فقط إذا لم تفتح تلقائياً (لا يعمل على إنترنت المنزل العادي).</div>
         <div class="wiz-portal-actions">
-          <a id="btnOpenPortalLink" href="http://192.168.4.1" target="_blank" rel="noopener" class="btn btn-ghost">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
-            <span>فتح صفحة إعداد المشترك (<bdi dir="ltr">192.168.4.1</bdi>)</span>
+          <a id="btnOpenPortalLink" href="http://192.168.4.1" target="_blank" rel="noopener" class="btn btn-sm btn-soft-accent">
+            <span>فتح صفحة الإعداد (192.168.4.1)</span>
           </a>
-          <button id="btnCopyPortalUrl" type="button" class="btn btn-ghost">
-            <i class="fa-regular fa-copy"></i>
+          <button id="btnCopyPortalUrl" type="button" class="btn btn-sm btn-ghost">
             <span>نسخ العنوان</span>
           </button>
         </div>
       </div>
 
-      <!-- Step 4 -->
       <div id="wizStep4" class="wiz-pane">
         <div class="wiz-svg-box">
-          <svg width="160" height="72" viewBox="0 0 160 72" fill="none" aria-hidden="true">
-            <rect x="18" y="20" width="42" height="32" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.8"/>
-            <circle cx="31" cy="36" r="2.4" fill="var(--ok)"/>
-            <circle cx="39" cy="36" r="2.4" fill="var(--ok)"/>
-            <circle cx="47" cy="36" r="2.4" fill="var(--accent)"/>
-            <line x1="64" y1="36" x2="96" y2="36" stroke="var(--ok)" stroke-width="2" stroke-dasharray="4 4"/>
-            <rect x="100" y="20" width="42" height="32" rx="9" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.8"/>
-            <path d="M113 41h16a4.5 4.5 0 0 0 .8-8.9 6 6 0 0 0-11.6-1.3A4.2 4.2 0 0 0 113 41z" stroke="var(--ok)" stroke-width="1.8" stroke-linejoin="round"/>
-          </svg>
           <div class="wiz-svg-badges">
-            <span class="badge badge-ok">سحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>)</span>
+            <span class="badge badge-ok">سحابة ElectroNova (WSS TLS)</span>
           </div>
         </div>
         <h4 class="wiz-pane-title">4. التحقق من الاتصال بسحابة ElectroNova</h4>
-        <p class="wiz-pane-desc">بعد حفظ شبكة الواي فاي وإعادة اتصالك بالإنترنت، اضغط للتحقق من ظهور المشترك متصلاً بسحابة ElectroNova (<bdi dir="ltr">WSS TLS</bdi>).</p>
+        <p class="wiz-pane-desc">بعد حفظ شبكة الواي فاي وإعادة اتصالك بالإنترنت، اضغط للتحقق من ظهور المشترك متصلاً بسحابة ElectroNova.</p>
         <button id="btnVerifyCloudConn" type="button" class="btn btn-primary" style="width:100%">
-          <i class="fa-solid fa-cloud-arrow-up"></i>
           <span>التحقق من الاتصال بالسحابة</span>
         </button>
         <div id="wizVerifyResult" class="wiz-verify-res hidden" aria-live="polite"></div>
       </div>
 
-      <div class="modal-actions wiz-footer">
-        <button id="btnWizPrev" type="button" class="btn btn-ghost btn-sm" disabled>السابق</button>
-        <button id="btnWizNext" type="button" class="btn btn-primary btn-sm">التالي</button>
-        <button id="btnWizDone" type="button" class="btn btn-primary btn-sm hidden">إنهاء</button>
+      <div class="wiz-footer">
+        <button id="btnWizPrev" type="button" class="btn btn-sm btn-ghost" disabled>السابق</button>
+        <div class="row-gap">
+          <button id="btnWizNext" type="button" class="btn btn-sm btn-primary">التالي</button>
+          <button id="btnWizDone" type="button" class="btn btn-sm btn-primary hidden">إنهاء</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- ── ESP32 Connection Guide Modal ── -->
-  <div id="connGuideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="connGuideTitle">
-    <div class="modal-card">
-      <div class="section-header">
-        <h3 id="connGuideTitle" class="section-title"><i class="fa-solid fa-plug-circle-check" style="color:var(--accent)"></i><span>دليل توصيل ESP32</span></h3>
-        <button id="btnCloseConnGuide" type="button" class="chip chip-icon" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+  <!-- ── Confirmation Modal ── -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="en-surface modal-card">
+      <div class="row-between">
+        <h3 id="confirmHeading" class="card-title" data-i18n="common.confirmTitle">تأكيد الإجراء</h3>
+        <button id="btnCloseConfirm" type="button" class="header-ghost-btn" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
-      <div style="display:flex;flex-direction:column;gap:8px;font-size:.78rem;color:var(--dim)">
-        <p>1. تأكد من توصيل المشترك بالكهرباء وشبكة الواي فاي بنجاح.</p>
-        <p>2. اضبط معرّف الجهاز داخل الفيرموير مطابقاً للمعرّف النشط (<strong id="guideDevId" class="num" style="color:var(--text)">EN_SIM1</strong>).</p>
-        <p>3. رابط السحابة المباشر (Port 443 WSS):<br><code class="ltr" style="font-size:.72rem;color:var(--accent)" id="guideWsUrl">wss://electronova-smart-strip.up.railway.app/ws/device</code></p>
-        <p>4. في Wokwi Simulator: اكتب <code class="ltr">help</code> في Serial Monitor لاختبار الحرارة والأحمال والأعطال.</p>
-      </div>
-      <div class="modal-actions">
-        <button type="button" id="btnDoneConnGuide" class="btn btn-primary btn-sm">حسناً</button>
+      <p id="confirmMessage" class="card-sub" style="font-size:.9rem;color:var(--color-text-secondary)"></p>
+      <div class="row-gap" style="justify-content:flex-end">
+        <button id="btnCancelConfirm" type="button" class="btn btn-sm btn-ghost" data-i18n="common.cancel">إلغاء</button>
+        <button id="btnAcceptConfirm" type="button" class="btn btn-sm btn-danger" data-i18n="common.confirm">تأكيد</button>
       </div>
     </div>
   </div>
 
-  <!-- ── Add Custom Scene Modal ── -->
-  <div id="sceneModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="sceneModalTitle">
-    <div class="modal-card">
-      <div class="section-header">
-        <h3 id="sceneModalTitle" class="section-title"><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--accent)"></i><span>إنشاء مشهد جديد</span></h3>
-        <button id="btnCloseSceneModal" type="button" class="chip chip-icon" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <form id="sceneForm" style="display:flex;flex-direction:column;gap:10px">
-        <div class="field">
-          <label class="field-label" for="sceneNameInput">اسم المشهد</label>
-          <input id="sceneNameInput" class="input" type="text" maxlength="28" placeholder="مثلاً: وضع المذاكرة" required>
-        </div>
-        <div class="kv-table" style="margin-top:0">
-          <div class="kv-row"><span>مخرج 1 (P1)</span><input id="sceneO1" type="checkbox" checked></div>
-          <div class="kv-row"><span>مخرج 2 (P2)</span><input id="sceneO2" type="checkbox" checked></div>
-          <div class="kv-row"><span>مخرج 3 (P3)</span><input id="sceneO3" type="checkbox"></div>
-          <div class="kv-row"><span>مخرج 4 (P4)</span><input id="sceneO4" type="checkbox"></div>
-        </div>
-        <div class="modal-actions">
-          <button type="button" id="btnCancelScene" class="btn btn-ghost btn-sm">إلغاء</button>
-          <button type="submit" class="btn btn-primary btn-sm">حفظ المشهد</button>
-        </div>
-      </form>
-    </div>
+  <!-- ── Floating Circular Voice Command Button (FAB) ── -->
+  <div id="voiceFabWrap" class="voice-fab-wrap">
+    <span id="voiceFabStatus" class="voice-fab-status hidden" role="status" aria-live="polite">جاري الاستماع...</span>
+    <button id="btnVoiceFab" type="button" class="voice-fab-btn" title="أمر صوتي (اضغط للتحدث)" aria-label="Voice Command">
+      <span class="voice-fab-pulse" aria-hidden="true"></span>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+    </button>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261209a"></script>
+  <script type="module" src="/js/main.js?v=20261209b"></script>
 </body>
 </html>

@@ -1,18 +1,14 @@
 /**
- * ElectroNova Smart Power Strip — Frontend Bootstrap (ES Module Entry)
+ * ElectroNova Smart Power Strip — Unified Frontend Bootstrap (ES Module Entry)
  */
 
 import { createTransport } from './transport/index.js';
 import { createController } from './core/controller.js';
 import { showToast } from './ui/toast.js';
 import { initRouter } from './ui/router.js';
-import { initOutletCards } from './ui/outletCards.js';
-import { initVoiceDock } from './ui/voiceDock.js';
-import { initSettingsAndModals } from './ui/settings.js';
-import { initRenderer, triggerShake } from './ui/render.js';
+import { initUnifiedApp, triggerShake } from './ui/unifiedApp.js';
 
 let authOpener = null;
-let confirmOpener = null;
 
 const controller = createController({
   createTransport,
@@ -22,7 +18,7 @@ const controller = createController({
 });
 
 window.addEventListener('DOMContentLoaded', () => {
-  // Ensure no stale legacy service worker caches outdated HTML/assets
+  // Unregister any stale legacy service worker so updated unified assets load cleanly
   try {
     if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistrations) {
       navigator.serviceWorker.getRegistrations().then((regs) => {
@@ -31,19 +27,14 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   } catch (_) {}
 
-  const requestConfirm = (opts) => confirmOpener?.(opts);
-  initOutletCards(controller, { openConfirmModal: requestConfirm });
-  const modals = initSettingsAndModals(controller, { showToast });
-  authOpener = modals.openAuthModal;
-  confirmOpener = modals.openConfirmModal;
+  const ui = initUnifiedApp(controller, { showToast });
+  authOpener = ui.openAuthModal;
 
-  initVoiceDock(controller);
-  initRenderer(controller, { openConfirmModal: requestConfirm });
   initRouter((route) => {
-    if (route === 'energy') {
+    if (route === 'activity') {
       controller.refreshAnalytics();
-    } else if (route === 'logs') {
-      controller.setActivityDrawerOpen(true);
+    } else if (route === 'users') {
+      controller.refreshAdminUsers();
     }
   });
 

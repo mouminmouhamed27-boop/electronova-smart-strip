@@ -37,10 +37,10 @@ export function createMockTransport(config, handlers) {
     alert: 'OK',
     overheatLocked: false,
     schedules: [
-      { enabled: false, on: '08:00', off: '23:00', days: [0, 1, 2, 3, 4, 5, 6] },
-      { enabled: false, on: '08:00', off: '23:00', days: [0, 1, 2, 3, 4, 5, 6] },
-      { enabled: false, on: '08:00', off: '23:00', days: [0, 1, 2, 3, 4, 5, 6] },
-      { enabled: false, on: '08:00', off: '23:00', days: [0, 1, 2, 3, 4, 5, 6] }
+      { enabled: false, on: '08:00', off: '23:00' },
+      { enabled: false, on: '08:00', off: '23:00' },
+      { enabled: false, on: '08:00', off: '23:00' },
+      { enabled: false, on: '08:00', off: '23:00' }
     ],
     timers: new Map()
   };
@@ -126,7 +126,7 @@ export function createMockTransport(config, handlers) {
       outlets: [...sim.outlets],
       outletAmps: ampsArr,
       outletKwh: sim.outletKwh.map((v) => Number(v.toFixed(4))),
-      sch: sim.schedules.map((s) => [s.enabled, s.on, s.off, s.days || [0, 1, 2, 3, 4, 5, 6]])
+      sch: sim.schedules.map((s) => [s.enabled, s.on, s.off])
     };
   }
 
@@ -140,17 +140,9 @@ export function createMockTransport(config, handlers) {
     if (hhmm === lastScheduleMin) return;
     lastScheduleMin = hhmm;
 
-    let cairoDay = new Date().getDay();
-    try {
-      const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date()).toLowerCase();
-      const wdMap = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
-      if (wd in wdMap) cairoDay = wdMap[wd];
-    } catch (_) {}
-
     let changed = false;
     sim.schedules.forEach((sch, idx) => {
       if (!sch.enabled) return;
-      if (Array.isArray(sch.days) && !sch.days.includes(cairoDay)) return;
       if (sch.on === hhmm && !sim.overheatLocked && !sim.outlets[idx]) {
         sim.outlets[idx] = true;
         changed = true;
@@ -255,8 +247,7 @@ export function createMockTransport(config, handlers) {
           sim.schedules[idx] = {
             enabled: Boolean(cmdObj.enabled),
             on: cmdObj.on || '08:00',
-            off: cmdObj.off || '23:00',
-            days: Array.isArray(cmdObj.days) ? [...cmdObj.days] : (sim.schedules[idx]?.days || [0, 1, 2, 3, 4, 5, 6])
+            off: cmdObj.off || '23:00'
           };
           emitTelemetry('sch');
         }

@@ -2,11 +2,10 @@ const fs = require("fs");
 const { test, expect } = require("@playwright/test");
 
 const BASE_URL = (process.env.SITE_BASE_URL || "https://electronova-smart-strip.up.railway.app").replace(/\/+$/, "");
-const SITE_URL = `${BASE_URL}/#home`;
-// عدّل الرقم ده لآخر ?v= مرفوع في public/index.html (مثلاً 20261205g أو 20261209a)
+const SITE_URL = `${BASE_URL}/#outlets`;
+const VERSION = process.env.SITE_VERSION || "20261209b";
 
-const VERSION = process.env.SITE_VERSION || "20261209a";
-test("وسوم CSS/JS الرئيسية في الصفحة بالإصدار الصحيح وبدون أخطاء تحميل", async ({
+test("وسوم CSS/JS والأصول في الصفحة بالإصدار الصحيح وبدون أخطاء تحميل أو 404", async ({
   page,
 }) => {
   const failedAssets = [];
@@ -14,11 +13,7 @@ test("وسوم CSS/JS الرئيسية في الصفحة بالإصدار الص
 
   page.on("response", (res) => {
     const u = new globalThis.URL(res.url());
-    if (
-      u.host === host &&
-      /\.(css|js)$/.test(u.pathname) &&
-      res.status() >= 400
-    ) {
+    if (u.host === host && res.status() >= 400) {
       failedAssets.push(`${res.status()} ${res.url()}`);
     }
   });
@@ -39,17 +34,17 @@ test("وسوم CSS/JS الرئيسية في الصفحة بالإصدار الص
   expect(failedAssets).toEqual([]);
 });
 
-test("مفيش أخطاء Console ولا 401 للضيف", async ({ page }) => {
+test("مفيش أخطاء Console ولا 401/404 للضيف", async ({ page }) => {
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
   page.on(
     "response",
-    (r) => r.status() === 401 && errors.push(`401 ${r.url()}`),
+    (r) => (r.status() === 401 || r.status() === 404) && errors.push(`${r.status()} ${r.url()}`),
   );
 
   await page.goto(SITE_URL, { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(6000);
+  await page.waitForTimeout(4500);
   expect(errors).toEqual([]);
 });
 
@@ -58,23 +53,21 @@ test("الضيف لا يستطيع التحكم (تعطيل وقت Offline أو 
 }) => {
   await page.goto(SITE_URL, { waitUntil: "networkidle" });
 
-  const btn = page
-    .getByRole("button", { name: /فصل كل المخارج|فصل الكل/ })
-    .first();
+  const btn = page.locator("#btnMasterToggle");
   await expect(btn).toBeVisible();
 
   if (await btn.isDisabled()) {
-    await expect(page.getByText(/غير متصل/).first()).toBeVisible();
+    await expect(page.locator("#stripStatusText")).toContainText(/غير متصل|Offline/);
     return;
   }
 
   await btn.click();
-  await expect(page.getByText("سجّل الدخول للتحكم").first()).toBeVisible();
+  await expect(page.locator("#authModal")).toBeVisible();
 });
 
-test("تبديل المظهر Dark / Light يعمل بدون أخطاء", async ({ page }) => {
+test("تبديل المظهر Dark / Light وتبديل الـ Accent يعملان بدون أخطاء", async ({ page }) => {
   await page.goto(SITE_URL, { waitUntil: "networkidle" });
-  const toggle = page.locator('button[aria-label*="المظهر"]').first();
+  const toggle = page.locator("#btnThemeToggle");
   await expect(toggle).toBeVisible();
 
   const before = await page.evaluate(
@@ -85,22 +78,17 @@ test("تبديل المظهر Dark / Light يعمل بدون أخطاء", async 
     () => document.documentElement.getAttribute("data-theme") || "dark",
   );
   expect(after).not.toBe(before);
-});
 
-test("الموبايل 360px من غير سكرول أفقي", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto(SITE_URL, { waitUntil: "networkidle" });
-  await page.waitForTimeout(1500);
+  await page.goto(`${BASE_URL}/#appearance`, { waitUntil: "networkidle" });
+  await page.locator('#accentSwatches [data-accent-pick="cobalt"]').click();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute("data-accent")))
+    .toBe("cobalt");
 
-  const overflow = await page.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-
-  fs.mkdirSync("test-results", { recursive: true });
-  await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
+  await page.locator('#accentSwatches [data-accent-pick="emerald"]').click();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute("data-accent")))
+    .toBe("emerald");
 });
 
 test("التنقل عبر كل الصفحات على الموبايل 360x740 بدون أخطاء أو سكرول أفقي", async ({
@@ -111,11 +99,10 @@ test("التنقل عبر كل الصفحات على الموبايل 360x740 ب
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.setViewportSize({ width: 360, height: 740 });
-  const baseUrl = `${BASE_URL}/`;
 
-  for (const hash of ["#home", "#outlets", "#energy", "#settings"]) {
-    await page.goto(`${baseUrl}${hash}`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(800);
+  for (const hash of ["#outlets", "#routines", "#activity", "#appearance", "#settings", "#about"]) {
+    await page.goto(`${BASE_URL}/${hash}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(500);
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
@@ -124,6 +111,8 @@ test("التنقل عبر كل الصفحات على الموبايل 360x740 ب
     expect(overflow, `Horizontal overflow on ${hash}`).toBeLessThanOrEqual(0);
   }
 
+  fs.mkdirSync("test-results", { recursive: true });
+  await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
   expect(errors).toEqual([]);
 });
 
@@ -148,7 +137,7 @@ test("تسجيل الدخول الحقيقي وفتح نافذة الحساب ب
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto(SITE_URL, { waitUntil: "networkidle" });
-  await page.locator("#btnAuthTopbar").click();
+  await page.locator("#btnHeaderAuth").click();
   await expect(page.locator("#authModal")).toBeVisible();
 
   await page.locator("#authEmailInput").fill(email);
@@ -159,10 +148,8 @@ test("تسجيل الدخول الحقيقي وفتح نافذة الحساب ب
     timeout: 15000,
   });
 
-  await page.locator("#btnAuthTopbar").click();
-  await expect(page.locator("#accountModal")).toBeVisible();
-  await expect(page.locator("#accountModal")).toContainText("المالك");
-
+  await page.goto(`${BASE_URL}/#settings`, { waitUntil: "networkidle" });
+  await expect(page.locator("#settingsUserEmail")).toContainText(email);
   expect(errors).toEqual([]);
 });
 
@@ -171,40 +158,22 @@ test("تفعيل وضع المحاكاة المحلي وتبديل مخرج بد
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
 
-  await page.goto(
-    `${BASE_URL}/#settings`,
-    { waitUntil: "networkidle" },
-  );
+  await page.goto(`${BASE_URL}/#settings`, { waitUntil: "networkidle" });
+  await page.locator("#btnToggleMockMode").click();
 
-  await page.locator('button.settings-tab-btn[data-tab="advanced"]').click();
-
-  const details = page.locator("#settingsTab-advanced details.schedule-details").first();
-  if (!(await details.evaluate((el) => el.open))) {
-    await details.locator("summary").click();
-  }
-
-  await page.locator("#cfgTransport").selectOption("mock");
-  await page.locator("#btnSaveSettings").click();
-
-  await expect(page.getByText(/بيانات تجريبية/).first()).toBeVisible({
-    timeout: 10000,
-  });
-
-  await page.locator('aside nav a[href="#home"]').click();
-  const firstSwitch = page
-    .locator('#quickTiles button[role="switch"]')
-    .first();
+  await page.locator('aside nav a[href="#outlets"]').click();
+  const firstSwitch = page.locator("#outletSwitch1");
   await expect(firstSwitch).toBeVisible();
-  await expect(firstSwitch).toBeEnabled();
+  await expect(firstSwitch).toBeEnabled({ timeout: 10000 });
 
   const before = await firstSwitch.getAttribute("aria-checked");
   await firstSwitch.click();
-  await expect(firstSwitch).not.toHaveAttribute("aria-checked", before);
+  await expect(firstSwitch).not.toHaveAttribute("aria-checked", String(before));
 
   expect(errors).toEqual([]);
 });
 
-test("شاشة الإعدادات تعرض كارت المنزل ومسار السحابة ومعالج الربط وسويتشات الأمان بدون overflow على 360px", async ({
+test("ظهور أيقونات 3D ومعالج ربط ESP32 ذو الـ 4 خطوات بدون أخطاء Console أو Overflow على 360px", async ({
   page,
 }) => {
   const errors = [];
@@ -212,22 +181,18 @@ test("شاشة الإعدادات تعرض كارت المنزل ومسار ال
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto(
-    `${BASE_URL}/#settings`,
-    { waitUntil: "networkidle" },
-  );
+  await page.goto(SITE_URL, { waitUntil: "networkidle" });
 
-  await expect(page.locator("#homeProfileCard")).toBeVisible();
-  await expect(page.locator("#homeNameDisplay")).toHaveText("منزلي الذكي");
-  await expect(page.locator("#cloudPathDiagram")).toBeVisible();
-  await expect(page.locator("#swConfirmMasterOff")).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator("#swAutoReconnect")).toHaveAttribute("aria-checked", "true");
+  for (const id of [1, 2, 3, 4]) {
+    const img = page.locator(`#outletDeviceImg${id}`);
+    await expect(img).toBeVisible();
+    const loaded = await img.evaluate(
+      (el) => el.complete && el.naturalWidth > 0 && /\/assets\/svg\/devices-3d\/.+-(on|off)\.svg$/.test(el.getAttribute("src") || ""),
+    );
+    expect(loaded, `3D icon #outletDeviceImg${id} failed to load`).toBe(true);
+  }
 
-  const swSingle = page.locator("#swConfirmSingleOff");
-  const beforeSingle = await swSingle.getAttribute("aria-checked");
-  await swSingle.click();
-  await expect(swSingle).not.toHaveAttribute("aria-checked", beforeSingle);
-
+  await page.goto(`${BASE_URL}/#settings`, { waitUntil: "networkidle" });
   await page.locator("#btnOpenProvisionWizard").click();
   const wizModal = page.locator("#provisioningWizardModal");
   await expect(wizModal).toBeVisible();
@@ -246,48 +211,6 @@ test("شاشة الإعدادات تعرض كارت المنزل ومسار ال
 
   await page.locator("#btnWizDone").click();
   await expect(wizModal).toHaveClass(/hidden/);
-
-  const overflow = await page.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-  expect(errors).toEqual([]);
-});
-
-test("ظهور أيقونات الأجهزة الـ 3D وتبديل الـ Accent بدون أخطاء Console أو Overflow على 360px", async ({
-  page,
-}) => {
-  const errors = [];
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  page.on("pageerror", (e) => errors.push(e.message));
-
-  await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto(`${BASE_URL}/#outlets`, { waitUntil: "networkidle" });
-
-  for (const id of [1, 2, 3, 4]) {
-    const img = page.locator(`#imgOutlet${id}`);
-    await expect(img).toBeVisible();
-    const loaded = await img.evaluate(
-      (el) => el.complete && el.naturalWidth > 0 && /\/assets\/svg\/devices-3d\/(router|cpu|lamp|fan|plug)-(on|off)\.svg$/.test(el.getAttribute("src") || ""),
-    );
-    expect(loaded, `3D icon #imgOutlet${id} failed to load`).toBe(true);
-  }
-
-  await page.goto(`${BASE_URL}/#settings`, { waitUntil: "networkidle" });
-  await page.locator('#accentPickerGroup button[data-accent-option="amber"]').click();
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.getAttribute("data-accent")))
-    .toBe("amber");
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("electronova_accent")))
-    .toBe("amber");
-
-  await page.locator('#accentPickerGroup button[data-accent-option="emerald"]').click();
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.getAttribute("data-accent")))
-    .toBe("emerald");
 
   const overflow = await page.evaluate(
     () =>

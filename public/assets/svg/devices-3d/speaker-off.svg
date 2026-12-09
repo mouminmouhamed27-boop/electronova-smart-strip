@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="62" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <radialGradient id="glow_speaker_off" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="78%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal_speaker_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#434B5C"/>
+      <stop offset="50%" stop-color="#282D3A"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="metalh_speaker_off" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#282D3A"/>
+      <stop offset="45%" stop-color="#434B5C"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="scr_speaker_off" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1C2029" stop-opacity="1"/>
+      <stop offset="55%" stop-color="#14171F" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#0D0F14" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="acc_speaker_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3C4352" stop-opacity="1"/>
+      <stop offset="45%" stop-color="#282E3A" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#1A1E26" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  
+  <ellipse cx="24" cy="41.5" rx="13" ry="2.6" fill="rgba(0,0,0,0.45)"/>
+  <rect x="12" y="7.5" width="24" height="33" rx="4.2" fill="url(#metal_speaker_off)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+      <rect x="14.5" y="10" width="19" height="28" rx="2.6" fill="#12151C" stroke="rgba(255,255,255,0.08)" stroke-width="0.7"/>
+      <circle cx="24" cy="15.5" r="3.2" fill="url(#metalh_speaker_off)" stroke="rgba(255,255,255,0.15)" stroke-width="0.8"/>
+      <circle cx="24" cy="15.5" r="1.2" fill="#1D222C"/>
+      <circle cx="24" cy="28" r="7.4" fill="#181C24" stroke="rgba(255,255,255,0.14)" stroke-opacity="1" stroke-width="1.2"/>
+      <circle cx="24" cy="28" r="5.2" fill="url(#metal_speaker_off)"/>
+      <circle cx="24" cy="28" r="2.2" fill="#2E3440" opacity="1"/>
+</svg>

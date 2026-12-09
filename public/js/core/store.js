@@ -3,20 +3,15 @@
  */
 
 function createInitialState() {
-  let savedAccent = 'cobalt';
-  try {
-    const a = typeof localStorage !== 'undefined' ? localStorage.getItem('electronova_accent') : null;
-    if (['cobalt', 'amber', 'cyan', 'emerald', 'coral', 'violet'].includes(a)) savedAccent = a;
-  } catch (_) {}
-
   return {
-    route: 'home',
+    route: 'outlets',
     theme: 'dark',
-    accent: savedAccent,
+    accent: 'amber',
+    lang: 'ar',
+    authConfig: { googleEnabled: false, googleWebClientId: null, allowRegistration: false },
     transportType: 'backend',
     cloudStatus: 'connecting', // 'connecting' | 'connected' | 'disconnected'
     deviceId: 'EN_SIM1',
-    deviceName: null,
     isOnline: false,
     connectionMode: 'offline', // 'ws' | 'mqtt' | 'offline'
     lastHeartbeatMs: 0,
@@ -28,10 +23,6 @@ function createInitialState() {
     notifications: { telegramEnabled: false, webhookEnabled: false, anyEnabled: false },
     user: null,
     token: null,
-    authConfig: { googleEnabled: false, googleWebClientId: null, allowRegistration: true },
-    adminUsers: null,
-    adminUsersLoading: false,
-    adminUsersError: null,
     diagnostics: {
       ip: null,
       rssi: null,
@@ -60,16 +51,16 @@ function createInitialState() {
       fallbackEngine: 'dual-language-nlp-v2'
     },
     outlets: [
-      { id: 1, name: 'راوتر / جهاز أساسي', priority: 1, isProtected: true, maxAmps: 10.0, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
-      { id: 2, name: 'كمبيوتر / محطة عمل', priority: 2, isProtected: false, maxAmps: 10.0, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
-      { id: 3, name: 'إضاءة المعمل / طرفيات', priority: 3, isProtected: false, maxAmps: 10.0, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
-      { id: 4, name: 'مروحة المكتب', priority: 4, isProtected: false, maxAmps: 10.0, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 }
+      { id: 1, name: 'راوتر / جهاز أساسي', priority: 1, isProtected: true, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
+      { id: 2, name: 'كمبيوتر / محطة عمل', priority: 2, isProtected: false, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
+      { id: 3, name: 'إضاءة المعمل / طرفيات', priority: 3, isProtected: false, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 },
+      { id: 4, name: 'مروحة المكتب', priority: 4, isProtected: false, state: false, currentAmps: 0.0, currentWatts: 0, totalKwh: 0.0 }
     ],
     schedules: [
-      { outletId: 1, enabled: false, onTime: '08:00', offTime: '23:00', days: [0, 1, 2, 3, 4, 5, 6] },
-      { outletId: 2, enabled: false, onTime: '08:00', offTime: '23:00', days: [0, 1, 2, 3, 4, 5, 6] },
-      { outletId: 3, enabled: false, onTime: '08:00', offTime: '23:00', days: [0, 1, 2, 3, 4, 5, 6] },
-      { outletId: 4, enabled: false, onTime: '08:00', offTime: '23:00', days: [0, 1, 2, 3, 4, 5, 6] }
+      { outletId: 1, enabled: false, onTime: '08:00', offTime: '23:00' },
+      { outletId: 2, enabled: false, onTime: '08:00', offTime: '23:00' },
+      { outletId: 3, enabled: false, onTime: '08:00', offTime: '23:00' },
+      { outletId: 4, enabled: false, onTime: '08:00', offTime: '23:00' }
     ],
     safety: {
       temperatureC: 25.0,
@@ -90,9 +81,21 @@ function createInitialState() {
       isContinuousWarning: false,
       isVoltageFault: false,
       alert: 'OK',
-      thresholds: null
+      thresholds: {
+        overheatTripTempC: 65.0,
+        overheatResetTempC: 60.0,
+        maxRatedAmps: 16.0,
+        totalMaxAmps: 16.0,
+        perOutletMaxAmps: 10.0,
+        safeContinuousAmps: 12.8,
+        perOutletSafeAmps: 7.0,
+        loadShedThresholdAmps: 12.8
+      }
     },
     analytics: null,
+    adminUsers: null,
+    adminUsersLoading: false,
+    adminUsersError: null,
     timers: {},        // { [outletId]: remainingSec }
     pendingUntil: {},  // { [outletId]: timestampMs }
     pendingState: {},  // { [outletId]: boolean }

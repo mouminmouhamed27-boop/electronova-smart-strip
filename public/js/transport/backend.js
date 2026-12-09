@@ -26,6 +26,11 @@ export function createBackendTransport(_config, handlers) {
       if (token) localStorage.setItem(TOKEN_KEY, token);
       else localStorage.removeItem(TOKEN_KEY);
     } catch (_) {}
+
+    if (!manuallyClosed) {
+      backoffMs = 3000;
+      openWs();
+    }
   }
 
   async function api(endpoint, method = 'GET', body = null) {
@@ -43,7 +48,13 @@ export function createBackendTransport(_config, handlers) {
     } catch (_) {}
 
     if (!res.ok) {
-      if (res.status === 401 && !endpoint.startsWith('/auth/login') && !endpoint.startsWith('/auth/register')) {
+      if (
+        res.status === 401 &&
+        !endpoint.startsWith('/auth/login') &&
+        !endpoint.startsWith('/auth/register') &&
+        !endpoint.startsWith('/auth/google') &&
+        !endpoint.startsWith('/auth/config')
+      ) {
         setToken(null);
         handlers.onAuthRequired?.();
       }
@@ -64,6 +75,7 @@ export function createBackendTransport(_config, handlers) {
 
   function openWs() {
     if (manuallyClosed) return;
+    const tok = getToken();
     if (ws) {
       try { ws.close(); } catch (_) {}
       ws = null;
@@ -71,7 +83,9 @@ export function createBackendTransport(_config, handlers) {
 
     handlers.onStatus?.('connecting');
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}/ws/telemetry`;
+    const wsUrl = tok
+      ? `${proto}//${window.location.host}/ws/telemetry?token=${encodeURIComponent(tok)}`
+      : `${proto}//${window.location.host}/ws/telemetry`;
 
     try {
       ws = new WebSocket(wsUrl);
@@ -158,8 +172,7 @@ export function createBackendTransport(_config, handlers) {
           await api(`/schedules/${cmdObj.id}`, 'POST', {
             enabled: Boolean(cmdObj.enabled),
             onTime: cmdObj.on,
-            offTime: cmdObj.off,
-            ...(Array.isArray(cmdObj.days) ? { days: cmdObj.days } : {})
+            offTime: cmdObj.off
           });
           return true;
         case 'timer':
@@ -189,6 +202,8 @@ export function createBackendTransport(_config, handlers) {
     fetchAdminUsers: () => api('/admin/users'),
     switchDevice: (deviceId) => api('/telemetry/device', 'POST', { deviceId }),
     updateTariff: (payload) => api('/telemetry/tariff', 'POST', payload),
+    fetchFirmwareInfo: () => api('/telemetry/firmware'),
+    triggerOtaUpdate: (payload = {}) => api('/telemetry/ota', 'POST', payload),
     unlockSafety: () => api('/safety/unlock', 'POST'),
     acknowledgeSafety: () => api('/safety/acknowledge', 'POST'),
     sequentialRestore: (delayMs = 3000) => api('/safety/sequential-restore', 'POST', { delayMs }),

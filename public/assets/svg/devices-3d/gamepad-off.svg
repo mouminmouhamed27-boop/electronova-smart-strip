@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="62" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <radialGradient id="glow_gamepad_off" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="78%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal_gamepad_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#434B5C"/>
+      <stop offset="50%" stop-color="#282D3A"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="metalh_gamepad_off" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#282D3A"/>
+      <stop offset="45%" stop-color="#434B5C"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="scr_gamepad_off" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1C2029" stop-opacity="1"/>
+      <stop offset="55%" stop-color="#14171F" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#0D0F14" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="acc_gamepad_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3C4352" stop-opacity="1"/>
+      <stop offset="45%" stop-color="#282E3A" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#1A1E26" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  
+  <ellipse cx="24" cy="41.5" rx="13" ry="2.6" fill="rgba(0,0,0,0.45)"/>
+  <path d="M13 17.5 C10 17.5, 8 21, 7.5 28.5 C7.2 32.5, 10.5 34.5, 13.5 31.5 L17 27.5 L31 27.5 L34.5 31.5 C37.5 34.5, 40.8 32.5, 40.5 28.5 C40 21, 38 17.5, 35 17.5 Z" fill="url(#metal_gamepad_off)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+      <rect x="13.5" y="21" width="5" height="1.8" rx="0.9" fill="rgba(255,255,255,0.15)"/>
+      <rect x="15.1" y="19.4" width="1.8" height="5" rx="0.9" fill="rgba(255,255,255,0.15)"/>
+      <circle cx="32.5" cy="20.5" r="1.4" fill="#333A4B"/>
+      <circle cx="35" cy="23" r="1.4" fill="#2E3440"/>
+      <circle cx="24" cy="22.5" r="1.6" fill="#333A4B"/>
+</svg>

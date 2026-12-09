@@ -1,22 +1,27 @@
 /**
- * Hash Router for 4 Screens (#home, #outlets, #energy, #settings)
- * Legacy #logs opens the Slide-Over Activity Drawer cleanly on #home.
+ * 5-Tab Hash Router matching ElectroNova Mobile App:
+ * #outlets, #routines, #activity, #appearance, #settings
+ * Legacy aliases: #home -> #outlets, #energy -> #activity, #logs -> #activity
  */
 
 import { store } from '../core/store.js';
 
-const VALID_ROUTES = ['home', 'outlets', 'energy', 'settings'];
+const VALID_ROUTES = ['outlets', 'routines', 'activity', 'appearance', 'settings', 'about', 'users'];
+const ROUTE_ALIASES = {
+  home: 'outlets',
+  energy: 'activity',
+  logs: 'activity'
+};
 
 function parseHash() {
-  const raw = (window.location.hash || '#home').replace('#', '').trim().toLowerCase();
-  if (raw === 'logs') return 'logs';
-  return VALID_ROUTES.includes(raw) ? raw : 'home';
+  const raw = (window.location.hash || '#outlets').replace('#', '').trim().toLowerCase();
+  const mapped = ROUTE_ALIASES[raw] || raw;
+  return VALID_ROUTES.includes(mapped) ? mapped : 'outlets';
 }
 
 export function initRouter(onRouteChange) {
   const applyRoute = () => {
-    const parsed = parseHash();
-    const route = parsed === 'logs' ? 'home' : parsed;
+    const route = parseHash();
     store.patch({ route });
 
     VALID_ROUTES.forEach((r) => {
@@ -25,10 +30,12 @@ export function initRouter(onRouteChange) {
     });
 
     document.querySelectorAll('.nav-item[data-route]').forEach((link) => {
-      link.classList.toggle('active', link.getAttribute('data-route') === route);
+      const active = link.getAttribute('data-route') === route;
+      link.classList.toggle('active', active);
+      link.setAttribute('aria-selected', String(active));
     });
 
-    onRouteChange?.(parsed);
+    onRouteChange?.(route);
   };
 
   window.addEventListener('hashchange', applyRoute);

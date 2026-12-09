@@ -193,34 +193,15 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const clean = theme === 'light' ? 'light' : 'dark';
     config.theme = clean;
     saveConfig(config);
-    if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-theme', clean);
-      document.documentElement.style.colorScheme = clean;
-    }
+    document.documentElement.setAttribute('data-theme', clean);
+    document.documentElement.style.colorScheme = clean;
+    const metaTheme = document.getElementById('metaThemeColor');
+    if (metaTheme) metaTheme.content = clean === 'light' ? '#F2F5FA' : '#080A0F';
     store.patch({ theme: clean });
   }
 
   function toggleTheme() {
     applyTheme(store.getState().theme === 'dark' ? 'light' : 'dark');
-  }
-
-  function applyAccent(accentId) {
-    const valid = ['cobalt', 'amber', 'cyan', 'emerald', 'coral', 'violet'];
-    const resolved = valid.includes(accentId) ? accentId : 'cobalt';
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem('electronova_accent', resolved);
-    } catch (_) {}
-    if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-accent', resolved);
-    }
-    store.patch({ accent: resolved });
-    return resolved;
-  }
-
-  function isCurrentUserAdmin(user = store.getState().user) {
-    if (!user || typeof user !== 'object') return false;
-    const role = String(user.role || '').trim().toLowerCase();
-    return Boolean(user.isAdmin === true || role === 'owner' || role === 'admin');
   }
 
   function formatServerLog(evt) {
@@ -315,8 +296,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         transport.fetchHistory().catch(() => null),
         transport.fetchLive().catch(() => null),
         transport.fetchAssistantsStatus().catch(() => null),
-        transport.fetchVoiceStatus().catch(() => null),
-        fetchAuthConfig().catch(() => null)
+        transport.fetchVoiceStatus().catch(() => null)
       ]);
       if (histRes && Array.isArray(histRes.history) && histRes.history.length > 0) {
         const points = histRes.history.slice(-500).map((h) => ({
@@ -339,9 +319,21 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     } catch (_) {}
 
     if (tok) {
+      // Optimistically restore cached user profile so brief dev server restarts never flash Guest
+      try {
+        const cachedUserRaw = localStorage.getItem('electronova_user');
+        if (cachedUserRaw && !store.getState().user) {
+          const cachedUser = JSON.parse(cachedUserRaw);
+          if (cachedUser && cachedUser.email) {
+            store.patch({ user: cachedUser, token: tok });
+          }
+        }
+      } catch (_) {}
+
       try {
         const me = await transport.getMe();
         store.patch({ user: me.user, token: tok });
+        try { localStorage.setItem('electronova_user', JSON.stringify(me.user)); } catch (_) {}
         addLog(`تسجيل دخول: ${me.user.name}`, {
           level: 'ok',
           category: 'info',
@@ -350,12 +342,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           countAsUnread: false
         });
         loadBackendLogsAndAnalytics();
-        if (isCurrentUserAdmin(me.user)) {
+        if (store.getState().route === 'users' && isCurrentUserAdmin(me.user)) {
           refreshAdminUsers({ silent: true });
         }
-      } catch (_) {
-        transport.setToken(null);
-        store.patch({ user: null, token: null });
+      } catch (err) {
+        // ONLY clear session on an actual HTTP 401; preserve token on transient network/5xx server restarts
+        if (err?.status === 401) {
+          transport.setToken(null);
+          try { localStorage.removeItem('electronova_user'); } catch (_) {}
+          store.patch({ user: null, token: null });
+        }
       }
     }
   }
@@ -554,8 +550,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       lastHeartbeatMs: 0,
       history: config.transport === 'backend' ? store.getState().history : [],
       outlets: baseState.outlets,
-      safety: baseState.safety,
-      diagnostics: baseState.diagnostics
+      safety: baseState.safety
     });
 
     const nextTransport = createTransport(config, {
@@ -575,6 +570,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       },
       onAuthRequired() {
         if (transport !== nextTransport) return;
+        try { localStorage.removeItem('electronova_user'); } catch (_) {}
         store.patch({ user: null, token: null });
         onAuthRequired?.(STRINGS.authRequired);
       }
@@ -732,17 +728,32 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
   }
 
+  async function updateDeviceName(name) {
+    const clean = String(name || '').trim().slice(0, 60);
+    if (!clean) return false;
+    try { localStorage.setItem('electronova_device_name', clean); } catch (_) {}
+    store.patch({ deviceName: clean });
+    if (transport?.isBackend && transport.getToken()) {
+      try {
+        const res = await transport.updateDeviceMeta({ name: clean });
+        if (res?.device?.name) {
+          store.patch({ deviceName: res.device.name });
+          try { localStorage.setItem('electronova_device_name', res.device.name); } catch (_) {}
+        }
+        return true;
+      } catch (err) {
+        onToast?.(err.message || 'تعذر حفظ اسم المشترك في السيرفر', 'warn');
+        return false;
+      }
+    }
+    return true;
+  }
+
   async function updateOutletMeta(id, meta) {
-    const payload = {
-      ...meta,
-      ...(meta?.isProtected !== undefined && meta?.protectedFromAllOff === undefined
-        ? { protectedFromAllOff: Boolean(meta.isProtected) }
-        : {})
-    };
     if (transport?.isBackend) {
       if (!ensureAuthIfBackend()) return false;
       try {
-        const res = await transport.updateOutletMeta(id, payload);
+        const res = await transport.updateOutletMeta(id, meta);
         if (res?.outlet) {
           store.setState((prev) => ({
             ...prev,
@@ -759,23 +770,21 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
     store.setState((prev) => ({
       ...prev,
-      outlets: prev.outlets.map((o) => (o.id === id ? { ...o, ...payload } : o))
+      outlets: prev.outlets.map((o) => (o.id === id ? { ...o, ...meta } : o))
     }));
     onToast?.(`تم تحديث بيانات مخرج ${id} محلياً`, 'ok');
     return true;
   }
 
-  async function setSchedule(id, enabled, onTime, offTime, days) {
+  async function setSchedule(id, enabled, onTime, offTime) {
     if (!requireOnlineDevice(`outlet-${id}`).ok) return false;
     if (!ensureAuthIfBackend()) return false;
-    const prevSch = store.getState().schedules?.find((s) => s.outletId === id);
-    const resolvedDays = Array.isArray(days) ? [...days] : (Array.isArray(prevSch?.days) ? [...prevSch.days] : [0, 1, 2, 3, 4, 5, 6]);
     try {
-      await transport.publish(buildCommand({ type: 'schedule', id, enabled, onTime, offTime, days: resolvedDays }));
+      await transport.publish(buildCommand({ type: 'schedule', id, enabled, onTime, offTime }));
       store.setState((prev) => ({
         ...prev,
         schedules: prev.schedules.map((s) =>
-          s.outletId === id ? { ...s, enabled: Boolean(enabled), onTime, offTime, days: resolvedDays } : s
+          s.outletId === id ? { ...s, enabled: Boolean(enabled), onTime, offTime } : s
         )
       }));
       addLog(`حفظ جدول مخرج ${id} (${onTime}–${offTime})`, { level: 'cmd', category: 'cmd', source: 'web' });
@@ -1833,21 +1842,113 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   }
 
   async function fetchAuthConfig() {
-    if (!transport?.isBackend || typeof transport.fetchAuthConfig !== 'function') {
-      return store.getState().authConfig;
+    if (!transport?.isBackend || !transport.fetchAuthConfig) {
+      return { googleEnabled: false, googleWebClientId: null, allowRegistration: false };
     }
     try {
       const cfg = await transport.fetchAuthConfig();
       const normalized = {
         googleEnabled: Boolean(cfg?.googleEnabled),
-        googleWebClientId: cfg?.googleWebClientId ? String(cfg.googleWebClientId).trim() : null,
-        allowRegistration: cfg?.allowRegistration !== false
+        googleWebClientId: cfg?.googleWebClientId || null,
+        allowRegistration: Boolean(cfg?.allowRegistration)
       };
       store.patch({ authConfig: normalized });
       return normalized;
     } catch (_) {
       return store.getState().authConfig;
     }
+  }
+
+  async function login(email, password) {
+    if (!transport?.isBackend) throw new Error('تسجيل الدخول متاح في وضع Backend فقط.');
+    const res = await transport.login(email, password);
+    transport.setToken(res.token);
+    try { localStorage.setItem('electronova_user', JSON.stringify(res.user)); } catch (_) {}
+    store.patch({ user: res.user, token: res.token });
+    addLog(`تسجيل الدخول: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
+    loadBackendLogsAndAnalytics();
+    if (isCurrentUserAdmin(res.user)) {
+      refreshAdminUsers({ silent: true });
+    }
+    return res;
+  }
+
+  async function googleLogin(idToken) {
+    if (!transport?.isBackend) throw new Error('تسجيل الدخول بـ Google متاح في وضع Backend فقط.');
+    const res = await transport.googleLogin(idToken);
+    transport.setToken(res.token);
+    try { localStorage.setItem('electronova_user', JSON.stringify(res.user)); } catch (_) {}
+    store.patch({ user: res.user, token: res.token });
+    addLog(`تسجيل الدخول عبر Google: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
+    loadBackendLogsAndAnalytics();
+    if (isCurrentUserAdmin(res.user)) {
+      refreshAdminUsers({ silent: true });
+    }
+    return res;
+  }
+
+  async function triggerOtaUpdate(payload = {}) {
+    if (!transport?.isBackend) {
+      onToast?.('تحديث OTA متاح في وضع Backend فقط.', 'warn');
+      return null;
+    }
+    if (!ensureAuthIfBackend()) return null;
+    try {
+      const res = await transport.triggerOtaUpdate(payload);
+      onToast?.(res?.message || 'تم إرسال أمر تحديث الفيرموير OTA للمشترك', 'ok');
+      addLog('إرسال أمر تحديث فيرموير OTA', { level: 'cmd', category: 'sys', source: 'web' });
+      return res;
+    } catch (err) {
+      onToast?.(err.message || 'فشل إرسال تحديث OTA', 'bad');
+      return null;
+    }
+  }
+
+  function applyAccent(accentId) {
+    const valid = ['amber', 'cobalt', 'cyan', 'emerald', 'coral', 'violet'];
+    const resolved = valid.includes(accentId) ? accentId : 'amber';
+    try {
+      localStorage.setItem('electronova_accent', resolved);
+    } catch (_) {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-accent', resolved);
+    }
+    store.patch({ accent: resolved });
+    return resolved;
+  }
+
+  function setLanguage(lang) {
+    const resolved = lang === 'en' ? 'en' : 'ar';
+    try {
+      localStorage.setItem('electronova_lang', resolved);
+    } catch (_) {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = resolved;
+      document.documentElement.dir = resolved === 'en' ? 'ltr' : 'rtl';
+    }
+    store.patch({ lang: resolved });
+    return resolved;
+  }
+
+  async function register(name, email, password) {
+    if (!transport?.isBackend) throw new Error('إنشاء الحساب متاح في وضع Backend فقط.');
+    const res = await transport.register(name, email, password);
+    transport.setToken(res.token);
+    try { localStorage.setItem('electronova_user', JSON.stringify(res.user)); } catch (_) {}
+    store.patch({ user: res.user, token: res.token });
+    addLog(`إنشاء حساب جديد: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
+    loadBackendLogsAndAnalytics();
+    return res;
+  }
+
+  function isCurrentUserAdmin(user = store.getState().user) {
+    if (!user || typeof user !== 'object') return false;
+    const role = String(user.role || '').trim().toLowerCase();
+    return Boolean(
+      user.isAdmin === true ||
+      role === 'owner' ||
+      role === 'admin'
+    );
   }
 
   async function refreshAdminUsers({ silent = false } = {}) {
@@ -1872,50 +1973,10 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
   }
 
-  async function login(email, password) {
-    if (!transport?.isBackend) throw new Error('تسجيل الدخول متاح في وضع Backend فقط.');
-    const res = await transport.login(email, password);
-    transport.setToken(res.token);
-    store.patch({ user: res.user, token: res.token });
-    addLog(`تسجيل الدخول: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
-    loadBackendLogsAndAnalytics();
-    if (isCurrentUserAdmin(res.user)) {
-      refreshAdminUsers({ silent: true });
-    }
-    return res;
-  }
-
-  async function googleLogin(idToken) {
-    if (!transport?.isBackend || typeof transport.googleLogin !== 'function') {
-      throw new Error('تسجيل الدخول عبر Google متاح في وضع Backend فقط.');
-    }
-    const res = await transport.googleLogin(idToken);
-    transport.setToken(res.token);
-    store.patch({ user: res.user, token: res.token });
-    addLog(`تسجيل الدخول عبر Google: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
-    loadBackendLogsAndAnalytics();
-    if (isCurrentUserAdmin(res.user)) {
-      refreshAdminUsers({ silent: true });
-    }
-    return res;
-  }
-
-  async function register(name, email, password) {
-    if (!transport?.isBackend) throw new Error('إنشاء الحساب متاح في وضع Backend فقط.');
-    const res = await transport.register(name, email, password);
-    transport.setToken(res.token);
-    store.patch({ user: res.user, token: res.token });
-    addLog(`إنشاء حساب جديد: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
-    loadBackendLogsAndAnalytics();
-    if (isCurrentUserAdmin(res.user)) {
-      refreshAdminUsers({ silent: true });
-    }
-    return res;
-  }
-
   function logout() {
     const prevName = store.getState().user?.name || null;
     if (transport?.setToken) transport.setToken(null);
+    try { localStorage.removeItem('electronova_user'); } catch (_) {}
     store.patch({ user: null, token: null, adminUsers: null, adminUsersLoading: false, adminUsersError: null });
     addLog('تم تسجيل الخروج', { level: 'info', category: 'info', source: 'system', userName: prevName });
   }
@@ -1984,7 +2045,6 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       }
     }
     store.patch({ logs: [], unreadLogs: 0 });
-    onToast?.('تم مسح السجل بنجاح', 'ok');
     return true;
   }
 
@@ -2096,23 +2156,6 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     return { ...uiPrefs };
   }
 
-  async function saveHomeProfile({ homeName, homeDesc }) {
-    const nextPrefs = updateUiPrefs({ homeName, homeDesc });
-    if (transport?.isBackend && transport.getToken() && typeof transport.updateDeviceMeta === 'function') {
-      try {
-        const res = await transport.updateDeviceMeta({ name: nextPrefs.homeName });
-        if (res?.device?.name) {
-          store.patch({ deviceName: res.device.name });
-        }
-        return { prefs: nextPrefs, synced: true };
-      } catch (err) {
-        onToast?.(err.message || 'تم الحفظ محلياً فقط — تعذر المزامنة مع السيرفر', 'warn');
-        return { prefs: nextPrefs, synced: false };
-      }
-    }
-    return { prefs: nextPrefs, synced: false };
-  }
-
   function setConfirmHandler(fn) {
     confirmHandler = typeof fn === 'function' ? fn : null;
   }
@@ -2137,7 +2180,13 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   function start() {
     applyTheme(config.theme);
-    applyAccent(store.getState().accent);
+    try {
+      applyAccent(localStorage.getItem('electronova_accent') || 'amber');
+      setLanguage(localStorage.getItem('electronova_lang') || 'ar');
+    } catch (_) {
+      applyAccent('amber');
+      setLanguage('ar');
+    }
     const initLang = config.voiceLang || 'ar-EG';
     if (Array.isArray(config.customScenes) && config.customScenes.length > 0) {
       store.setState((prev) => ({
@@ -2151,6 +2200,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       statusText: initLang.startsWith('en') ? 'Ready' : 'جاهز'
     });
     connectTransport();
+    fetchAuthConfig();
 
     clearInterval(watchdogTimer);
     watchdogTimer = setInterval(() => {
@@ -2191,22 +2241,17 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     getConfig: () => config,
     getUiPrefs: () => ({ ...uiPrefs }),
     updateUiPrefs,
-    saveHomeProfile,
     setConfirmHandler,
     checkCloudConnection,
     applyTheme,
     toggleTheme,
-    applyAccent,
-    isCurrentUserAdmin,
-    fetchAuthConfig,
-    googleLogin,
-    refreshAdminUsers,
     reconnect: connectTransport,
     updateConfigAndReconnect,
     resetToDefaults,
     setVoiceConfig,
     setOutlet,
     setAll,
+    updateDeviceName,
     updateOutletMeta,
     setSchedule,
     setTimer,
@@ -2219,11 +2264,17 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     sequentialRestore,
     executeSmartCommand,
     toggleMic,
+    toggleLiveVoice: toggleMic,
     toggleVoiceReply,
     toggleVoiceLang,
     testVoiceAi,
     simulateAssistant,
     login,
+    googleLogin,
+    fetchAuthConfig,
+    triggerOtaUpdate,
+    applyAccent,
+    setLanguage,
     register,
     logout,
     clearLogs,
@@ -2232,6 +2283,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     applyScene,
     addCustomScene,
     refreshAnalytics,
+    refreshAdminUsers,
     updateBillingConfig,
     setChartRange,
     exportEnergyCsv,
