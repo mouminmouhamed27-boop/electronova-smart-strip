@@ -160,7 +160,8 @@ module.exports = {
     thinkingLevel: (process.env.GEMINI_THINKING_LEVEL || 'low').trim(),
     timeoutMs: Math.max(800, parseInt(process.env.GEMINI_TIMEOUT_MS || '10000', 10) || 10000),
     ttsTimeoutMs: Math.max(800, parseInt(process.env.GEMINI_TTS_TIMEOUT_MS || '9000', 10) || 9000),
-    cooldownMs: Math.max(3000, parseInt(process.env.GEMINI_COOLDOWN_MS || '15000', 10) || 15000)
+    cooldownMs: Math.max(3000, parseInt(process.env.GEMINI_COOLDOWN_MS || '15000', 10) || 15000),
+    enableTtsPrewarm: process.env.ENABLE_TTS_PREWARM === 'true'
   },
   assistants: {
     oauthClientId: (process.env.ASSISTANT_OAUTH_CLIENT_ID || '').trim(),

@@ -600,4 +600,58 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   assert.equal(energyRes.status, 200);
   assert.equal(energyRes.body.data.billingMode, 'egypt_tiers');
   assert.ok(energyRes.body.data.slabLabel);
+
+  // ── 11. Startup TTS pre-warm disabled by default & 429 TTS circuit breaker cooldown ──
+  assert.equal(config.gemini.enableTtsPrewarm, false);
+  let prewarmCalls = 0;
+  voiceService.ttsCooldownUntil = 0;
+  voiceService.geminiCooldownUntil = 0;
+  config.gemini.apiKey = 'test_tts_429_key';
+  voiceService._clientKey = 'test_tts_429_key';
+  voiceService._client = {
+    interactions: {
+      create: async () => {
+        prewarmCalls += 1;
+        return { id: 'unexpected_prewarm' };
+      }
+    }
+  };
+  await voiceService.prewarmCommonTts();
+  assert.equal(prewarmCalls, 0, 'prewarmCommonTts must not call Gemini TTS when ENABLE_TTS_PREWARM is false');
+
+  let tts429Attempts = 0;
+  voiceService._client = {
+    interactions: {
+      create: async () => {
+        tts429Attempts += 1;
+        const err = new Error('Resource exhausted: quota exceeded. Please retry in 45s.');
+        err.status = 429;
+        throw err;
+      }
+    }
+  };
+
+  const first429 = await jsonReq(baseUrl, '/api/voice/converse', 'POST', {
+    transcript: 'الحالة ايه',
+    language: 'ar',
+    speak: true,
+    fastFirst: true
+  }, adminToken);
+  assert.equal(first429.status, 200);
+  assert.equal(first429.body.success, true);
+  assert.ok(first429.body.feedbackSpeech, 'Text reply must still succeed when TTS hits 429');
+  assert.equal(first429.body.replyAudioBase64, null);
+  assert.equal(tts429Attempts, 1, '429 must immediately stop without retrying fallback TTS model');
+  assert.ok(voiceService.ttsCooldownUntil > Date.now(), 'ttsCooldownUntil must be set after 429');
+
+  const secondDuringCooldown = await jsonReq(baseUrl, '/api/voice/tts', 'POST', {
+    text: 'اختبار الكول داون',
+    language: 'ar'
+  }, adminToken);
+  assert.equal(secondDuringCooldown.status, 200);
+  assert.equal(secondDuringCooldown.body.success, true);
+  assert.equal(secondDuringCooldown.body.fallbackToBrowserTts, true);
+  assert.equal(secondDuringCooldown.body.audioBase64, null);
+  assert.equal(tts429Attempts, 1, 'Subsequent TTS calls during 429 cooldown must not hit Gemini API');
+  voiceService.ttsCooldownUntil = 0;
 });

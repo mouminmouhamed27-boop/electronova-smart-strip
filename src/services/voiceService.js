@@ -19,6 +19,7 @@ class VoiceService {
     this._ttsCaches = new WeakMap();
     this._prewarmPromise = null;
     this.geminiCooldownUntil = 0;
+    this.ttsCooldownUntil = 0;
     this.lastFallbackReason = null;
     this.lastGeminiError = null;
 
@@ -592,6 +593,38 @@ class VoiceService {
     return false;
   }
 
+  _parseRetryAfterMs(err, defaultMs = 60 * 60 * 1000, maxMs = 60 * 60 * 1000) {
+    const headerVal = err?.headers?.['retry-after'] || err?.response?.headers?.['retry-after'];
+    if (headerVal !== undefined && headerVal !== null) {
+      const sec = Number(headerVal);
+      if (Number.isFinite(sec) && sec > 0) {
+        return Math.min(maxMs, Math.max(1000, Math.round(sec * 1000)));
+      }
+    }
+    const rawMsg = String(err?.message || '');
+    const match = rawMsg.match(/retry(?:\s+in|\s*after|\s*delay)?\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds|m|min|minutes|h|hr|hours)?/i);
+    if (match) {
+      const num = parseFloat(match[1]);
+      const unit = (match[2] || 's').toLowerCase();
+      if (Number.isFinite(num) && num > 0) {
+        let ms = num * 1000;
+        if (unit === 'ms') ms = num;
+        else if (unit.startsWith('m')) ms = num * 60 * 1000;
+        else if (unit.startsWith('h')) ms = num * 60 * 60 * 1000;
+        return Math.min(maxMs, Math.max(1000, Math.round(ms)));
+      }
+    }
+    return defaultMs;
+  }
+
+  _activateTtsCooldown(err, modelName, info) {
+    const cooldownMs = this._parseRetryAfterMs(err);
+    this.ttsCooldownUntil = Date.now() + cooldownMs;
+    this.lastTtsError = `[${modelName}] status=${info.status || 429} (${info.reason}): ${info.message}`;
+    console.warn(`⚠️ [Gemini TTS] 429 rate limit/quota reached; pausing TTS for ${Math.round(cooldownMs / 1000)}s and falling back to browser TTS.`);
+    return null;
+  }
+
   /**
    * Synthesize spoken audio reply using Gemini Interactions API TTS (`gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`).
    * Uses native Egyptian Arabic voices (`ar-eg-*`) when speaking Arabic, with LRU caching for instant repeats.
@@ -604,12 +637,6 @@ class VoiceService {
       this.lastTtsError = 'no_api_key: GEMINI_API_KEY missing';
       return null;
     }
-    if (Date.now() < this.geminiCooldownUntil) {
-      this.lastTtsError = `circuit_cooldown: ${this.lastGeminiError || 'Gemini in cooldown'}`;
-      console.error(`❌ [Gemini TTS] Skipped (circuit_cooldown): ${this.lastTtsError}`);
-      return null;
-    }
-    this.lastTtsError = null;
 
     const timeoutMs = config.gemini?.ttsTimeoutMs || 9000;
     const hasArabicScript = /[\u0600-\u06FF]/.test(cleanText);
@@ -619,14 +646,26 @@ class VoiceService {
       ? 'Sulafat'
       : configuredVoice;
 
+    const normalizedCacheText = cleanText.replace(/\s+/g, ' ').trim();
     const cache = this._getTtsCache(client);
-    const cacheKey = `${selectedVoice}:${resolvedLang}:${cleanText}`;
+    const cacheKey = `${selectedVoice}:${resolvedLang}:${normalizedCacheText}`;
     if (cache?.has(cacheKey)) {
       const cached = cache.get(cacheKey);
       cache.delete(cacheKey);
       cache.set(cacheKey, cached);
       return cached;
     }
+
+    const now = Date.now();
+    if (now < this.ttsCooldownUntil) {
+      this.lastTtsError = `tts_rate_limit_cooldown: ${this.lastTtsError || 'Gemini TTS in 429 cooldown'}`;
+      return null;
+    }
+    if (now < this.geminiCooldownUntil) {
+      this.lastTtsError = `circuit_cooldown: ${this.lastGeminiError || 'Gemini in cooldown'}`;
+      return null;
+    }
+    this.lastTtsError = null;
 
     const primaryTtsModel = config.gemini.ttsModel || 'gemini-3.8-flash-lite-tts';
     const tryTtsVoice = async (voiceName, modelName = primaryTtsModel) => {
@@ -666,7 +705,7 @@ class VoiceService {
 
     const storeTtsCache = (audio) => {
       if (audio?.data && cache) {
-        if (cache.size >= 50) {
+        if (cache.size >= 60) {
           const oldestKey = cache.keys().next().value;
           if (oldestKey !== undefined) cache.delete(oldestKey);
         }
@@ -679,11 +718,19 @@ class VoiceService {
       return storeTtsCache(await tryTtsVoice(selectedVoice, primaryTtsModel));
     } catch (err) {
       const info = this._classifyGeminiError(err);
+      if (info.status === 429 || info.reason === 'rate_limit') {
+        return this._activateTtsCooldown(err, primaryTtsModel, info);
+      }
       const fallbackVoice = resolvedLang === 'en' ? 'Puck' : 'Sulafat';
       if ((info.status === 400 || info.status === 404) && selectedVoice !== fallbackVoice) {
         try {
           return storeTtsCache(await tryTtsVoice(fallbackVoice, primaryTtsModel));
-        } catch (_) {}
+        } catch (voiceErr) {
+          const vInfo = this._classifyGeminiError(voiceErr);
+          if (vInfo.status === 429 || vInfo.reason === 'rate_limit') {
+            return this._activateTtsCooldown(voiceErr, primaryTtsModel, vInfo);
+          }
+        }
       }
       const fallbackTtsModel = primaryTtsModel === 'gemini-3.8-flash-lite-tts' ? 'gemini-3.8-flash-tts' : null;
       if (fallbackTtsModel && info.reason !== 'auth_error') {
@@ -691,6 +738,9 @@ class VoiceService {
           return storeTtsCache(await tryTtsVoice(selectedVoice, fallbackTtsModel));
         } catch (fallbackErr) {
           const fbInfo = this._classifyGeminiError(fallbackErr);
+          if (fbInfo.status === 429 || fbInfo.reason === 'rate_limit') {
+            return this._activateTtsCooldown(fallbackErr, fallbackTtsModel, fbInfo);
+          }
           this.lastTtsError = `[${fallbackTtsModel}] status=${fbInfo.status || 'none'} (${fbInfo.reason}): ${fbInfo.message}`;
           console.error(`❌ [Gemini TTS] Failed ${this.lastTtsError}`);
           return null;
@@ -703,6 +753,10 @@ class VoiceService {
   }
 
   async prewarmCommonTts() {
+    if (config.gemini?.enableTtsPrewarm !== true) {
+      console.info('ℹ️ [Gemini TTS] Startup pre-warm disabled (on-demand caching active to preserve daily quota).');
+      return;
+    }
     if (config.nodeEnv === 'test' || !this._getClient() || this._prewarmPromise) {
       return;
     }
@@ -1186,6 +1240,8 @@ class VoiceService {
       timeoutMs: config.gemini?.timeoutMs || 10000,
       circuitOpen: Date.now() < this.geminiCooldownUntil,
       cooldownRemainingMs: Math.max(0, this.geminiCooldownUntil - Date.now()),
+      ttsCircuitOpen: Date.now() < this.ttsCooldownUntil,
+      ttsCooldownRemainingMs: Math.max(0, this.ttsCooldownUntil - Date.now()),
       lastFallbackReason: this.lastFallbackReason,
       lastError: this.lastGeminiError,
       fallbackEngine: 'dual-language-nlp-v2'

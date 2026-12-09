@@ -225,7 +225,11 @@ async function startServer() {
       smartnestBridge.start({ deviceRouter: mqttService, storage });
       cronService.start();
       keepAliveService.start();
-      setTimeout(() => voiceService.prewarmCommonTts(), 4000).unref();
+      if (config.gemini?.enableTtsPrewarm === true) {
+        setTimeout(() => voiceService.prewarmCommonTts(), 4000).unref();
+      } else {
+        console.info('ℹ️ [Gemini TTS] Startup pre-warm disabled (on-demand caching active to preserve daily quota).');
+      }
     });
   } catch (err) {
     console.error(`❌ [Server] Startup aborted: ${err.message}`);
