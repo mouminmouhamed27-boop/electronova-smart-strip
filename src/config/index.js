@@ -5,7 +5,10 @@ require('dotenv').config();
 
 const WEAK_JWT_SECRETS = new Set(['dev_secret_key_123', 'secret', 'changeme', '123456', 'password', 'jwt_secret']);
 const isProductionEnv = (process.env.NODE_ENV || 'development') === 'production';
-const JWT_SECRET_FILE = path.resolve(__dirname, '../../data/.jwt_secret');
+const dataDir = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(__dirname, '../../data');
+const JWT_SECRET_FILE = path.join(dataDir, '.jwt_secret');
 
 function resolveJwtSecret() {
   const raw = (process.env.JWT_SECRET || '').trim();
@@ -73,10 +76,50 @@ const smartnestDeviceIds = (process.env.SMARTNEST_DEVICE_IDS || '')
 
 const hasSmartnestCreds = Boolean(smartnestUser && smartnestKey && smartnestDeviceIds.length > 0);
 
+const rawRequireDeviceAuth = (process.env.REQUIRE_DEVICE_AUTH || '').trim().toLowerCase();
+const requireDeviceAuth = rawRequireDeviceAuth
+  ? rawRequireDeviceAuth === 'true'
+  : isProductionEnv;
+
+const googleWebClientId = (process.env.GOOGLE_WEB_CLIENT_ID || '').trim();
+const googleClientIds = Array.from(new Set([
+  ...(process.env.GOOGLE_CLIENT_IDS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  ...(googleWebClientId ? [googleWebClientId] : [])
+]));
+
+const primaryAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const adminEmails = Array.from(new Set([
+  ...(primaryAdminEmail ? [primaryAdminEmail] : []),
+  ...(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+]));
+
 module.exports = {
-  port: process.env.PORT || 5000,
+  port: parseInt(process.env.PORT || '5000', 10) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   timezone: process.env.TZ || process.env.APP_TIMEZONE || 'Africa/Cairo',
+  dataDir,
+  mongodb: {
+    uri: (process.env.MONGODB_URI || '').trim(),
+    dbName: (process.env.MONGODB_DB_NAME || 'electronova').trim() || 'electronova',
+    collectionName: (process.env.MONGODB_COLLECTION || 'app_state').trim() || 'app_state'
+  },
+  googleAuth: {
+    webClientId: googleWebClientId || null,
+    clientIds: googleClientIds
+  },
+  allowRegistration: process.env.ALLOW_REGISTRATION === 'true',
+  requireTelemetryWsAuth: process.env.REQUIRE_TELEMETRY_WS_AUTH === 'true',
+  admin: {
+    email: (process.env.ADMIN_EMAIL || '').trim(),
+    password: process.env.ADMIN_PASSWORD || '',
+    emails: adminEmails
+  },
   jwtSecret: resolveJwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   keepAlive: {
@@ -86,9 +129,13 @@ module.exports = {
   },
   deviceGateway: {
     authToken: (process.env.DEVICE_AUTH_TOKEN || '').trim(),
-    requireAuthToken: process.env.REQUIRE_DEVICE_AUTH === 'true',
+    requireAuthToken: requireDeviceAuth,
     firmwareVersion: (process.env.OTA_FIRMWARE_VERSION || '3.2.0-unified').trim(),
     firmwareUrl: (process.env.OTA_FIRMWARE_URL || '').trim(),
+    otaAllowedHosts: (process.env.OTA_ALLOWED_HOSTS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
     heartbeatTimeoutMs: Math.max(5000, parseInt(process.env.DEVICE_HEARTBEAT_TIMEOUT_MS || '25000', 10) || 25000)
   },
   smartnest: {
@@ -118,8 +165,9 @@ module.exports = {
   assistants: {
     oauthClientId: (process.env.ASSISTANT_OAUTH_CLIENT_ID || '').trim(),
     oauthClientSecret: (process.env.ASSISTANT_OAUTH_CLIENT_SECRET || '').trim(),
+    enableAlexaWebhook: process.env.ENABLE_ALEXA_WEBHOOK === 'true',
     alexaSkillId: (process.env.ALEXA_SKILL_ID || '').trim(),
-    alexaVerifySignature: process.env.ALEXA_VERIFY_SIGNATURE === 'true',
+    alexaVerifySignature: process.env.ALEXA_VERIFY_SIGNATURE !== 'false',
     includeMasterSwitch: process.env.ASSISTANT_INCLUDE_MASTER !== 'false'
   },
   mqtt: {

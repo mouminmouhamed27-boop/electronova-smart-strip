@@ -6,6 +6,14 @@ const storage = require('./storageService');
 
 const AUTH_CODE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_AUDIENCE = 'electronova_assistant';
+const ALLOWED_REDIRECT_HOSTS = new Set([
+  'oauth-redirect.googleusercontent.com',
+  'oauth-redirect-sandbox.googleusercontent.com',
+  'pitangui.amazon.com',
+  'layla.amazon.com',
+  'alexa.amazon.co.jp',
+  'skills-store.amazon.com'
+]);
 
 /**
  * Lightweight OAuth 2.0 Service for direct Google Home & Amazon Alexa Account Linking.
@@ -25,14 +33,35 @@ class AssistantOAuthService {
     }
   }
 
-  validateClientCredentials(clientId, clientSecret, { requireSecret = false } = {}) {
-    const expectedId = config.assistants?.oauthClientId;
-    const expectedSecret = config.assistants?.oauthClientSecret;
+  isConfigured() {
+    return Boolean(
+      (config.assistants?.oauthClientId || '').trim() &&
+      (config.assistants?.oauthClientSecret || '').trim()
+    );
+  }
 
-    if (expectedId && clientId !== expectedId) {
+  isAllowedRedirectUri(rawUri) {
+    if (!rawUri || typeof rawUri !== 'string') return false;
+    try {
+      const parsed = new URL(rawUri.trim());
+      if (parsed.protocol !== 'https:') return false;
+      return ALLOWED_REDIRECT_HOSTS.has(parsed.hostname.toLowerCase());
+    } catch (_) {
       return false;
     }
-    if (requireSecret && expectedSecret && clientSecret !== expectedSecret) {
+  }
+
+  validateClientCredentials(clientId, clientSecret, { requireSecret = false } = {}) {
+    const expectedId = (config.assistants?.oauthClientId || '').trim();
+    const expectedSecret = (config.assistants?.oauthClientSecret || '').trim();
+
+    if (!expectedId || !expectedSecret) {
+      return false;
+    }
+    if (!clientId || clientId !== expectedId) {
+      return false;
+    }
+    if (requireSecret && (!clientSecret || clientSecret !== expectedSecret)) {
       return false;
     }
     return true;
@@ -61,7 +90,7 @@ class AssistantOAuthService {
   async authenticateUser(email, password) {
     if (typeof email !== 'string' || typeof password !== 'string') return null;
     const user = storage.findUserByEmail(email);
-    if (!user) return null;
+    if (!user || !user.passwordHash) return null;
     const match = await bcrypt.compare(password, user.passwordHash);
     if (!match) return null;
     return {

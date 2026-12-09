@@ -10,6 +10,8 @@ import { createRequire } from 'node:module';
 process.env.KEEPALIVE_ENABLED = 'false';
 process.env.SMARTNEST_ENABLED = 'false';
 process.env.NODE_ENV = 'test';
+process.env.ADMIN_EMAIL = 'owner@electronova.test';
+process.env.ADMIN_PASSWORD = 'TestOwnerPassword123!';
 
 const require = createRequire(import.meta.url);
 const STORE_PATH = path.resolve(process.cwd(), 'data/store.json');
@@ -58,14 +60,14 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   config.deviceGateway.authToken = 'test_tok_assistants';
   config.assistants.oauthClientId = 'test_client_id';
   config.assistants.oauthClientSecret = 'test_client_secret';
-  config.assistants.alexaVerifySignature = false;
-  config.assistants.alexaSkillId = '';
+  config.assistants.enableAlexaWebhook = true;
+  config.assistants.alexaSkillId = 'amzn1.ask.skill.test-skill-id';
 
   const origApiKey = config.gemini.apiKey;
   const origTimeout = config.gemini.timeoutMs;
   const origClient = voiceService._client;
 
-  const adminToken = jwt.sign({ id: 'admin_1', email: 'admin@electronova.local', role: 'owner' }, config.jwtSecret);
+  const adminToken = jwt.sign({ id: 'admin_1', email: 'owner@electronova.test', role: 'owner' }, config.jwtSecret);
 
   const server = http.createServer(app);
   deviceGateway.init({
@@ -358,12 +360,13 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   assert.match(capturedLivePrompt, /ALWAYS reply in natural, friendly, conversational English/);
 
   // ── 4. Direct OAuth 2.0 Flow (/oauth/authorize -> /oauth/token) ──
+  const allowedRedirectUri = 'https://oauth-redirect.googleusercontent.com/r/electronova-test';
   const missingRedir = await fetch(`${baseUrl}/oauth/authorize`);
   assert.equal(missingRedir.status, 400);
   const missingRedirHtml = await missingRedir.text();
   assert.match(missingRedirHtml, /OAuth 2\.0/);
 
-  const authPage = await fetch(`${baseUrl}/oauth/authorize?client_id=test_client_id&redirect_uri=https://oauth-redirect.example.com/cb&state=xyz&response_type=code`);
+  const authPage = await fetch(`${baseUrl}/oauth/authorize?client_id=test_client_id&redirect_uri=${encodeURIComponent(allowedRedirectUri)}&state=xyz&response_type=code`);
   assert.equal(authPage.status, 200);
   const authPageHtml = await authPage.text();
   assert.match(authPageHtml, /ربط حساب ElectroNova/);
@@ -373,10 +376,10 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
     redirect: 'manual',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      email: 'admin@electronova.local',
-      password: '123456',
+      email: 'owner@electronova.test',
+      password: 'TestOwnerPassword123!',
       client_id: 'test_client_id',
-      redirect_uri: 'https://oauth-redirect.example.com/cb',
+      redirect_uri: allowedRedirectUri,
       state: 'xyz'
     })
   });
@@ -391,7 +394,7 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
     code: authCode,
     client_id: 'test_client_id',
     client_secret: 'test_client_secret',
-    redirect_uri: 'https://oauth-redirect.example.com/cb'
+    redirect_uri: allowedRedirectUri
   });
   assert.equal(tokenRes.status, 200);
   assert.ok(tokenRes.body.access_token);
@@ -456,21 +459,24 @@ test('Voice AI Conversation + Instant Zero-Latency Fallback + Direct Google/Alex
   assert.equal(aTurnOff.body.context.properties[0].value, 'OFF');
   await aTurnOffPromise;
 
-  // Alexa Custom Skill HTTPS (no Lambda)
+  // Alexa Custom Skill HTTPS via authenticated /api/assistants/simulate (direct webhook requires verified Amazon signature)
   const aCustomPromise = waitForMsg(espWs, (m) => m.type === 'outlet' && m.id === 1 && m.state === false);
-  const aCustom = await jsonReq(baseUrl, '/api/assistants/alexa', 'POST', {
-    version: '1.0',
-    request: {
-      type: 'IntentRequest',
-      locale: 'en-US',
-      intent: {
-        name: 'ControlOutletIntent',
-        slots: { command: { name: 'command', value: 'turn off router' } }
+  const aCustomSim = await jsonReq(baseUrl, '/api/assistants/simulate', 'POST', {
+    platform: 'alexa',
+    payload: {
+      version: '1.0',
+      request: {
+        type: 'IntentRequest',
+        locale: 'en-US',
+        intent: {
+          name: 'ControlOutletIntent',
+          slots: { command: { name: 'command', value: 'turn off router' } }
+        }
       }
     }
-  });
-  assert.equal(aCustom.status, 200);
-  assert.match(aCustom.body.response.outputSpeech.text, /OFF|outlet/i);
+  }, adminToken);
+  assert.equal(aCustomSim.status, 200);
+  assert.match(aCustomSim.body.response.response.outputSpeech.text, /OFF|outlet/i);
   await aCustomPromise;
 
   // ── 7. Smartnest priority queue ordering ──

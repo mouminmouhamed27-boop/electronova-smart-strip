@@ -12,10 +12,12 @@ exports.getSafetyStatus = (req, res) => {
         overheatTripTempC: safetyService.OVERHEAT_TRIP_TEMP,
         overheatResetTempC: safetyService.OVERHEAT_RESET_TEMP,
         maxRatedAmps: safetyService.MAX_RATED_AMPS,
+        totalMaxAmps: safetyService.MAX_RATED_AMPS,
         perOutletMaxAmps: safetyService.PER_OUTLET_MAX_AMPS,
         safeContinuousAmps: safetyService.SAFE_CONTINUOUS_AMPS,
         perOutletSafeAmps: safetyService.PER_OUTLET_SAFE_AMPS,
         loadShedThresholdAmps: safetyService.LOAD_SHED_THRESHOLD,
+        urgentShedAmps: safetyService.URGENT_SHED_AMPS,
         minSafeVolts: safetyService.MIN_SAFE_VOLTS,
         maxSafeVolts: safetyService.MAX_SAFE_VOLTS
       }

@@ -11,6 +11,8 @@ import { createRequire } from 'node:module';
 process.env.KEEPALIVE_ENABLED = 'false';
 process.env.SMARTNEST_ENABLED = 'false';
 process.env.NODE_ENV = 'test';
+process.env.ADMIN_EMAIL = 'owner@electronova.test';
+process.env.ADMIN_PASSWORD = 'TestOwnerPassword123!';
 
 const require = createRequire(import.meta.url);
 const STORE_PATH = path.resolve(process.cwd(), 'data/store.json');
@@ -55,7 +57,7 @@ function waitForMsg(ws, predicate, timeoutMs = 3000) {
 
 test('Protection Trip Pipeline: Level 1 (>7A), Level 2 (>12.8A Shedding), Level 3 (>16A All), Persistence & Ack', async (t) => {
   config.deviceGateway.authToken = 'test_prot_tok';
-  const adminToken = jwt.sign({ id: 'admin_1', email: 'admin@electronova.local', role: 'owner' }, config.jwtSecret);
+  const adminToken = jwt.sign({ id: 'admin_1', email: 'owner@electronova.test', role: 'owner' }, config.jwtSecret);
 
   const server = http.createServer(app);
   const telemetryWss = new WebSocketServer({ noServer: true });

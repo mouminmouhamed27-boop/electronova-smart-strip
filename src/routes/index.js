@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const authRoutes = require('./auth.routes');
+const adminRoutes = require('./admin.routes');
 const outletRoutes = require('./outlet.routes');
 const telemetryRoutes = require('./telemetry.routes');
 const scheduleRoutes = require('./schedule.routes');
@@ -9,8 +10,11 @@ const voiceRoutes = require('./voice.routes');
 const safetyRoutes = require('./safety.routes');
 const analyticsRoutes = require('./analytics.routes');
 const assistantRoutes = require('./assistant.routes');
+const authMiddleware = require('../middlewares/auth.middleware');
+const telemetryController = require('../controllers/telemetryController');
 
 router.use('/auth', authRoutes);
+router.use('/admin', adminRoutes);
 router.use('/outlets', outletRoutes);
 router.use('/telemetry', telemetryRoutes);
 router.use('/schedules', scheduleRoutes);
@@ -18,6 +22,8 @@ router.use('/voice', voiceRoutes);
 router.use('/safety', safetyRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/assistants', assistantRoutes);
+router.patch('/device', authMiddleware, telemetryController.updateDeviceMeta);
+router.delete('/logs', authMiddleware, telemetryController.clearLogs);
 
 // Health check & API Overview
 router.get('/', (req, res) => {
@@ -27,7 +33,8 @@ router.get('/', (req, res) => {
     documentation: '/api-docs',
     university: 'Al-Azhar University, Faculty of Engineering',
     modules: {
-      auth: ['POST /api/auth/login', 'POST /api/auth/register', 'GET /api/auth/me'],
+      auth: ['GET /api/auth/config', 'POST /api/auth/login', 'POST /api/auth/google', 'POST /api/auth/register', 'GET /api/auth/me'],
+      admin: ['GET /api/admin/users (Admin/Owner only)'],
       outlets: ['GET /api/outlets', 'POST /api/outlets/:id', 'POST /api/outlets/all', 'POST /api/outlets/:id/timer'],
       voice: [
         'GET /api/voice/status',

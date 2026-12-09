@@ -43,6 +43,7 @@ class SafetyService {
     this.SAFE_CONTINUOUS_AMPS = 12.8;    // Amperes (Level 2: 80% continuous safe current)
     this.PER_OUTLET_SAFE_AMPS = 7.0;     // Amperes (Level 1: continuous per-outlet cutoff)
     this.LOAD_SHED_THRESHOLD = 12.8;     // Amperes threshold to initiate Level 2 warning & shedding
+    this.URGENT_SHED_AMPS = 15.5;        // Amperes threshold for immediate Level 2 shedding near 16A
     this.MIN_SAFE_VOLTS = 190.0;
     this.MAX_SAFE_VOLTS = 250.0;
     this.isRestoring = false;
@@ -284,20 +285,26 @@ class SafetyService {
       dev.safety.alert = 'OVERHEAT';
     }
 
-    // 2. Level 1: Per-Outlet Relay Current Protection (> 7.0A sustained or > 10.0A immediate)
+    // 2. Level 1: Per-Outlet Relay Current Protection (> 7.0A sustained or > outlet maxAmps, ceiling 10.0A immediate)
     let cutAnyInStep2 = false;
     if (!dev.safety.isOverheatLocked && !dev.safety.isOvercurrentLatched) {
       dev.outlets.forEach((outlet) => {
-        if (outlet.state && outlet.currentAmps > this.PER_OUTLET_SAFE_AMPS) {
-          const ampsNow = Number(outlet.currentAmps || 0);
+        const rawOutletMax = Number(outlet.maxAmps);
+        const outletMaxAmps = Number.isFinite(rawOutletMax) && rawOutletMax > 0
+          ? Math.min(this.PER_OUTLET_MAX_AMPS, rawOutletMax)
+          : this.PER_OUTLET_MAX_AMPS;
+        const outletSafeAmps = Math.min(this.PER_OUTLET_SAFE_AMPS, outletMaxAmps);
+        const ampsNow = Number(outlet.currentAmps || 0);
+
+        if (outlet.state && ampsNow > outletSafeAmps) {
           const firstSeen = this._perOutletOver7Ms.get(outlet.id) || nowMs;
           if (!this._perOutletOver7Ms.has(outlet.id)) {
             this._perOutletOver7Ms.set(outlet.id, nowMs);
           }
-          const isInstantCeiling = ampsNow > this.PER_OUTLET_MAX_AMPS;
-          const sustainedOver7 = (nowMs - firstSeen) >= 1500;
-          if (isInstantCeiling || sustainedOver7) {
-            const limitUsed = isInstantCeiling ? this.PER_OUTLET_MAX_AMPS : this.PER_OUTLET_SAFE_AMPS;
+          const isInstantCeiling = ampsNow > outletMaxAmps;
+          const sustainedOverSafe = (nowMs - firstSeen) >= 1500;
+          if (isInstantCeiling || sustainedOverSafe) {
+            const limitUsed = isInstantCeiling ? outletMaxAmps : outletSafeAmps;
             console.warn(`⚡ [Safety Engine] Level 1: Outlet ${outlet.id} exceeded ${limitUsed}A (${ampsNow}A)! Cutting Outlet ${outlet.id}.`);
             this._perOutletOver7Ms.delete(outlet.id);
             cutAnyInStep2 = true;

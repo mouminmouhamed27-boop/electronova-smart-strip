@@ -1,5 +1,6 @@
 const { WebSocketServer } = require('ws');
 const config = require('../config');
+const { ALL_WEEKDAYS, normalizeScheduleDays } = require('../utils/validators');
 
 /**
  * ESP32 WebSocket Device Gateway (/ws/device on HTTPS/WSS Port 443)
@@ -174,12 +175,39 @@ class DeviceGateway {
     return Boolean(ws && ws.readyState === 1);
   }
 
+  _normalizeOutgoingCommand(cmdObj) {
+    if (!cmdObj || typeof cmdObj !== 'object') return cmdObj;
+    if (cmdObj.type === 'schedule') {
+      const rawDays = cmdObj.days !== undefined ? cmdObj.days : cmdObj.weekdays;
+      const parsedDays = normalizeScheduleDays(rawDays);
+      return {
+        ...cmdObj,
+        days: parsedDays.valid ? parsedDays.days : [...ALL_WEEKDAYS]
+      };
+    }
+    if (cmdObj.type === 'config' && Array.isArray(cmdObj.schedules)) {
+      return {
+        ...cmdObj,
+        schedules: cmdObj.schedules.map((sch) => {
+          const rawDays = sch?.days !== undefined ? sch.days : sch?.weekdays;
+          const parsedDays = normalizeScheduleDays(rawDays);
+          return {
+            ...sch,
+            days: parsedDays.valid ? parsedDays.days : [...ALL_WEEKDAYS]
+          };
+        })
+      };
+    }
+    return cmdObj;
+  }
+
   sendCommand(deviceId, cmdObj) {
     const ws = this.sockets.get(deviceId);
     if (!ws || ws.readyState !== 1) return false;
     try {
-      ws.send(JSON.stringify(cmdObj));
-      console.log(`📤 [DeviceGW -> ${deviceId}]`, JSON.stringify(cmdObj));
+      const payload = this._normalizeOutgoingCommand(cmdObj);
+      ws.send(JSON.stringify(payload));
+      console.log(`📤 [DeviceGW -> ${deviceId}]`, JSON.stringify(payload));
       return true;
     } catch (err) {
       console.error(`❌ [DeviceGW] Failed sending command to ${deviceId}:`, err.message);

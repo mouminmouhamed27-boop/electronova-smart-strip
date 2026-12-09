@@ -30,15 +30,25 @@ function buildPublicBaseUrl(req) {
 }
 
 exports.renderAuthorizePage = (req, res) => {
+  if (!assistantOAuth.isConfigured()) {
+    return res.status(503).json({
+      error: 'oauth_not_configured',
+      message: 'OAuth is disabled. Set ASSISTANT_OAUTH_CLIENT_ID and ASSISTANT_OAUTH_CLIENT_SECRET.'
+    });
+  }
+
   const { client_id = '', redirect_uri = '', state = '', response_type = 'code' } = req.query || {};
   const errorMsg = req.query?.error ? String(req.query.error) : '';
 
   if (response_type !== 'code') {
     return res.status(400).send('Unsupported response_type (expected "code").');
   }
-  if (!redirect_uri || !/^https?:\/\//i.test(String(redirect_uri))) {
+  if (!assistantOAuth.isAllowedRedirectUri(String(redirect_uri || ''))) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(400).send(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>ElectroNova OAuth 2.0</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#060b16;color:#eef3fb;font-family:system-ui,sans-serif;padding:16px}.card{max-width:460px;background:rgba(18,27,46,.92);border:1px solid rgba(34,211,238,.3);border-radius:16px;padding:24px}h1{margin:0 0 10px;font-size:1.15rem;color:#22d3ee}p{font-size:.88rem;color:#cbd5e1;line-height:1.6}code{display:block;direction:ltr;background:#0b1324;padding:10px;border-radius:8px;color:#34d399;font-size:.78rem;overflow-x:auto;margin-top:10px}</style></head><body><div class="card"><h1>⚡ مسار OAuth 2.0 شغّال على السيرفر</h1><p>الـ Endpoint يعمل بنجاح، لكن ينقصه معامل <code>redirect_uri</code> الذي يرسله Google Home أو Alexa تلقائياً (أو أضفه للاختبار يدوياً):</p><code>/oauth/authorize?client_id=test&amp;redirect_uri=https://example.com/cb&amp;response_type=code&amp;state=123</code></div></body></html>`);
+    return res.status(400).send(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>ElectroNova OAuth 2.0</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#060b16;color:#eef3fb;font-family:system-ui,sans-serif;padding:16px}.card{max-width:460px;background:rgba(18,27,46,.92);border:1px solid rgba(34,211,238,.3);border-radius:16px;padding:24px}h1{margin:0 0 10px;font-size:1.15rem;color:#22d3ee}p{font-size:.88rem;color:#cbd5e1;line-height:1.6}</style></head><body><div class="card"><h1>⚡ ElectroNova OAuth 2.0</h1><p>معامل <code>redirect_uri</code> مفقود أو غير مسموح به. يجب أن يكون رابط HTTPS من Google Home أو Amazon Alexa.</p></div></body></html>`);
+  }
+  if (!assistantOAuth.validateClientCredentials(String(client_id || ''), '', { requireSecret: false })) {
+    return res.status(400).json({ error: 'unauthorized_client', message: 'Invalid client_id.' });
   }
 
   const html = `<!DOCTYPE html>
@@ -83,10 +93,17 @@ exports.renderAuthorizePage = (req, res) => {
 
 exports.handleAuthorizeSubmit = async (req, res, next) => {
   try {
+    if (!assistantOAuth.isConfigured()) {
+      return res.status(503).json({
+        error: 'oauth_not_configured',
+        message: 'OAuth is disabled. Set ASSISTANT_OAUTH_CLIENT_ID and ASSISTANT_OAUTH_CLIENT_SECRET.'
+      });
+    }
+
     const { email, password, client_id = '', redirect_uri = '', state = '' } = req.body || {};
 
-    if (!redirect_uri || !/^https?:\/\//i.test(String(redirect_uri))) {
-      return res.status(400).json({ error: 'invalid_request', message: 'Valid redirect_uri is required.' });
+    if (!assistantOAuth.isAllowedRedirectUri(String(redirect_uri || ''))) {
+      return res.status(400).json({ error: 'invalid_request', message: 'Valid HTTPS Google/Alexa redirect_uri is required.' });
     }
     if (!assistantOAuth.validateClientCredentials(client_id, '', { requireSecret: false })) {
       return res.status(400).json({ error: 'unauthorized_client', message: 'Invalid client_id.' });
@@ -119,6 +136,13 @@ exports.handleAuthorizeSubmit = async (req, res, next) => {
 };
 
 exports.handleTokenExchange = (req, res) => {
+  if (!assistantOAuth.isConfigured()) {
+    return res.status(503).json({
+      error: 'oauth_not_configured',
+      error_description: 'OAuth is disabled. Set ASSISTANT_OAUTH_CLIENT_ID and ASSISTANT_OAUTH_CLIENT_SECRET.'
+    });
+  }
+
   const { grant_type, code, refresh_token, redirect_uri } = req.body || {};
   const { clientId, clientSecret } = assistantOAuth.extractClientCredentials(req);
 
@@ -127,10 +151,14 @@ exports.handleTokenExchange = (req, res) => {
   }
 
   if (grant_type === 'authorization_code') {
+    const cleanRedirectUri = String(redirect_uri || '').trim();
+    if (cleanRedirectUri && !assistantOAuth.isAllowedRedirectUri(cleanRedirectUri)) {
+      return res.status(400).json({ error: 'invalid_request', error_description: 'Invalid redirect_uri.' });
+    }
     const result = assistantOAuth.exchangeAuthorizationCode({
       code: String(code || '').trim(),
       clientId,
-      redirectUri: String(redirect_uri || '').trim()
+      redirectUri: cleanRedirectUri
     });
     if (result.error) {
       return res.status(400).json({ error: result.error, error_description: result.message });
@@ -170,31 +198,74 @@ exports.handleGoogleWebhook = async (req, res, next) => {
 
 exports.handleAlexaWebhook = async (req, res, next) => {
   try {
+    if (!config.assistants?.enableAlexaWebhook) {
+      return res.status(503).json({ error: 'Alexa webhook is disabled. Set ENABLE_ALEXA_WEBHOOK=true to enable.' });
+    }
+
     const body = req.body || {};
 
-    if (config.assistants?.alexaSkillId) {
+    if (body.directive) {
+      const authHeader = req.headers.authorization || '';
+      const headerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const scopeToken = body.directive?.endpoint?.scope?.token
+        || body.directive?.payload?.scope?.token
+        || body.directive?.payload?.grantee?.token
+        || headerToken;
+
+      const user = assistantOAuth.verifyAccessToken(scopeToken);
+      if (!user) {
+        const header = body.directive?.header || {};
+        return res.status(401).json({
+          event: {
+            header: {
+              namespace: 'Alexa',
+              name: 'ErrorResponse',
+              payloadVersion: '3',
+              messageId: header.messageId || `msg_${Date.now()}`,
+              ...(header.correlationToken ? { correlationToken: header.correlationToken } : {})
+            },
+            payload: { type: 'INVALID_AUTHORIZATION_CREDENTIAL', message: 'Missing, invalid, or expired OAuth token.' }
+          }
+        });
+      }
+
+      const response = await assistantWebhook.handleAlexaRequest(body, {
+        resolveAuthToken: (tok) => assistantOAuth.verifyAccessToken(tok || scopeToken)
+      });
+      return res.json(response);
+    }
+
+    if (body.request) {
+      const expectedSkillId = (config.assistants?.alexaSkillId || '').trim();
+      if (!expectedSkillId) {
+        return res.status(503).json({ error: 'Alexa Custom Skill is not configured (ALEXA_SKILL_ID is required).' });
+      }
+
       const appId = body?.session?.application?.applicationId || body?.context?.System?.application?.applicationId;
-      if (body.request && appId !== config.assistants.alexaSkillId) {
+      if (appId !== expectedSkillId) {
         return res.status(403).json({ error: 'Forbidden: Alexa Skill ID mismatch.' });
       }
-    }
 
-    if (config.assistants?.alexaVerifySignature && body.request) {
-      const certUrl = req.headers['signaturecertchainurl'];
-      const signature = req.headers['signature'];
-      const rawBody = req.rawBody || JSON.stringify(body);
-      try {
-        const alexaVerifier = await getAlexaVerifier();
-        await alexaVerifier(certUrl, signature, rawBody);
-      } catch (verifyErr) {
-        return res.status(401).json({ error: 'Invalid Alexa request signature.', details: verifyErr?.message || String(verifyErr) });
+      if (config.assistants?.alexaVerifySignature !== false) {
+        const certUrl = req.headers['signaturecertchainurl'];
+        const signature = req.headers['signature'];
+        const rawBody = req.rawBody || JSON.stringify(body);
+        if (!certUrl || !signature) {
+          return res.status(401).json({ error: 'Missing Alexa request signature headers.' });
+        }
+        try {
+          const alexaVerifier = await getAlexaVerifier();
+          await alexaVerifier(certUrl, signature, rawBody);
+        } catch (verifyErr) {
+          return res.status(401).json({ error: 'Invalid Alexa request signature.', details: verifyErr?.message || String(verifyErr) });
+        }
       }
+
+      const response = await assistantWebhook.handleAlexaRequest(body);
+      return res.json(response);
     }
 
-    const response = await assistantWebhook.handleAlexaRequest(body, {
-      resolveAuthToken: (tok) => assistantOAuth.verifyAccessToken(tok)
-    });
-    return res.json(response);
+    return res.status(400).json({ error: 'Invalid Alexa payload.' });
   } catch (err) {
     next(err);
   }
@@ -213,8 +284,9 @@ exports.getAssistantsStatus = (req, res) => {
         oauthTokenUrl: `${baseUrl}/oauth/token`,
         googleFulfillmentUrl: `${baseUrl}/api/assistants/google`,
         alexaFulfillmentUrl: `${baseUrl}/api/assistants/alexa`,
-        oauthClientProtected: Boolean(config.assistants?.oauthClientId && config.assistants?.oauthClientSecret),
-        alexaSignatureVerification: Boolean(config.assistants?.alexaVerifySignature)
+        oauthClientProtected: assistantOAuth.isConfigured(),
+        alexaWebhookEnabled: Boolean(config.assistants?.enableAlexaWebhook),
+        alexaSignatureVerification: config.assistants?.alexaVerifySignature !== false
       }
     }
   });

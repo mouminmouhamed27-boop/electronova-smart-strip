@@ -27,6 +27,20 @@ class CronService {
     }
   }
 
+  getCurrentWeekday(now = new Date()) {
+    const map = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+    try {
+      const short = new Intl.DateTimeFormat('en-US', {
+        timeZone: config.timezone || 'Africa/Cairo',
+        weekday: 'short'
+      }).format(now).slice(0, 3).toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(map, short)) {
+        return map[short];
+      }
+    } catch (_) {}
+    return now.getDay();
+  }
+
   start() {
     if (this.task) return;
     const tz = config.timezone || 'Africa/Cairo';
@@ -43,10 +57,12 @@ class CronService {
   checkSchedules(now = new Date()) {
     const dev = storage.getDeviceState();
     const currentHHMM = this.getCurrentHHMM(now);
+    const currentWeekday = this.getCurrentWeekday(now);
     const minuteBucket = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}-${currentHHMM}`;
 
     dev.schedules.forEach((sch) => {
       if (!sch.enabled) return;
+      if (Array.isArray(sch.days) && !sch.days.includes(currentWeekday)) return;
 
       const outlet = dev.outlets.find(o => o.id === sch.outletId);
       if (!outlet) return;

@@ -359,52 +359,83 @@ class MqttService extends EventEmitter {
 
   setAllOutlets(state, source = 'api_backend', userName = null) {
     const dev = this.requireDeviceConnected();
-    if (state) this._assertSafeToTurnOn(dev);
+    const boolState = Boolean(state);
+    if (boolState) this._assertSafeToTurnOn(dev);
 
-    const ok = this.publishCommand({ type: 'all', state: Boolean(state) });
-    if (!ok) {
-      const err = new Error('🚫 Action rejected: Failed to dispatch command to ESP32.');
-      err.status = 503;
-      throw err;
+    const protectedOutlets = !boolState
+      ? (dev.outlets || []).filter((o) => Boolean(o.isProtected || o.protectedFromAllOff))
+      : [];
+    const protectedOutletIds = protectedOutlets.map((o) => o.id);
+
+    let ok = true;
+    let affectedOutletIds = [];
+
+    if (!boolState && protectedOutletIds.length > 0) {
+      const unprotectedOutlets = (dev.outlets || []).filter((o) => !Boolean(o.isProtected || o.protectedFromAllOff));
+      affectedOutletIds = unprotectedOutlets.map((o) => o.id);
+      for (const outlet of unprotectedOutlets) {
+        const sent = this.publishCommand({ type: 'outlet', id: outlet.id, state: false });
+        if (!sent) {
+          ok = false;
+          break;
+        }
+        storage.updateOutletState(outlet.id, false);
+      }
+      if (!ok) {
+        const err = new Error('🚫 Action rejected: Failed to dispatch command to ESP32.');
+        err.status = 503;
+        throw err;
+      }
+    } else {
+      ok = this.publishCommand({ type: 'all', state: boolState });
+      if (!ok) {
+        const err = new Error('🚫 Action rejected: Failed to dispatch command to ESP32.');
+        err.status = 503;
+        throw err;
+      }
+      storage.updateAllOutlets(boolState);
+      affectedOutletIds = (dev.outlets || []).map((o) => o.id);
+      if (boolState) {
+        storage.clearAllOutletTrips();
+      }
     }
-    storage.updateAllOutlets(state);
-    if (state) {
-      storage.clearAllOutletTrips();
-    }
+
     storage.logEvent({
       source,
       userName,
-      action: `master_${state ? 'on' : 'off'}`,
-      details: { state: Boolean(state), mqttDispatched: ok }
+      action: `master_${boolState ? 'on' : 'off'}`,
+      details: { state: boolState, mqttDispatched: ok, protectedOutletIds, affectedOutletIds }
     });
     smartnestBridge.syncFullState();
     this.emit('telemetry', storage.getDeviceState());
-    return { ok: true, mqttDispatched: ok };
+    return { ok: true, mqttDispatched: ok, protectedOutletIds, affectedOutletIds };
   }
 
-  setSchedule(outletId, enabled, onTime, offTime, userName = null) {
+  setSchedule(outletId, enabled, onTime, offTime, userName = null, days = [0, 1, 2, 3, 4, 5, 6]) {
     this.requireDeviceConnected();
+    const normalizedDays = Array.isArray(days) ? days : [0, 1, 2, 3, 4, 5, 6];
     const ok = this.publishCommand({
       type: 'schedule',
       id: outletId,
       enabled: Boolean(enabled),
       on: onTime,
-      off: offTime
+      off: offTime,
+      days: normalizedDays
     });
     if (!ok) {
       const err = new Error('🚫 Action rejected: Failed to dispatch schedule command to ESP32.');
       err.status = 503;
       throw err;
     }
-    storage.updateSchedule(outletId, { enabled: Boolean(enabled), onTime, offTime });
+    const saved = storage.updateSchedule(outletId, { enabled: Boolean(enabled), onTime, offTime, days: normalizedDays });
     storage.logEvent({
       source: 'api_backend',
       userName,
       action: 'schedule_update',
-      details: { outletId, enabled: Boolean(enabled), onTime, offTime, mqttDispatched: ok }
+      details: { outletId, enabled: Boolean(enabled), onTime, offTime, days: saved.days, mqttDispatched: ok }
     });
     this.emit('telemetry', storage.getDeviceState());
-    return { ok: true, mqttDispatched: ok };
+    return { ok: true, mqttDispatched: ok, schedule: saved };
   }
 
   setTimer(outletId, delaySec, userName = null) {

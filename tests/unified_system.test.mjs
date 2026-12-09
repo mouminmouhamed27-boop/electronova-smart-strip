@@ -10,6 +10,8 @@ import jwt from 'jsonwebtoken';
 process.env.KEEPALIVE_ENABLED = 'false';
 process.env.SMARTNEST_ENABLED = 'false';
 process.env.NODE_ENV = 'test';
+process.env.ADMIN_EMAIL = 'owner@electronova.test';
+process.env.ADMIN_PASSWORD = 'TestOwnerPassword123!';
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -60,7 +62,7 @@ test('Unified System E2E: /ws/device (Port 443 gateway) + 4x ACS712 + Safety + S
   config.deviceGateway.authToken = 'test_secret_dev_tok';
   config.smartnest.deviceIds = ['sn_out_1', 'sn_out_2', 'sn_out_3', 'sn_out_4'];
 
-  const adminToken = jwt.sign({ id: 'admin_1', email: 'admin@electronova.local', role: 'owner' }, config.jwtSecret);
+  const adminToken = jwt.sign({ id: 'admin_1', email: 'owner@electronova.test', role: 'owner' }, config.jwtSecret);
 
   const server = http.createServer(app);
   const telemetryWss = new WebSocketServer({ noServer: true });

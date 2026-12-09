@@ -240,8 +240,8 @@ class AssistantWebhookService {
       };
     }
 
-    if (typeof resolveAuthToken === 'function' && scopeToken) {
-      const user = resolveAuthToken(scopeToken);
+    if (typeof resolveAuthToken === 'function') {
+      const user = scopeToken ? resolveAuthToken(scopeToken) : null;
       if (!user) {
         return {
           event: {

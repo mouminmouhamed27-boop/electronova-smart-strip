@@ -9,6 +9,7 @@ const voiceService = require('./services/voiceService');
 const storage = require('./services/storageService');
 const cronService = require('./services/cronService');
 const keepAliveService = require('./services/keepAliveService');
+const authMiddleware = require('./middlewares/auth.middleware');
 
 const server = http.createServer(app);
 
@@ -61,6 +62,13 @@ server.on('upgrade', (req, socket, head) => {
   try {
     const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
     if (pathname === '/ws/telemetry') {
+      const user = authMiddleware.verifyWsJwt(req);
+      if (config.requireTelemetryWsAuth && !user) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      req.user = user || null;
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req);
       });
@@ -151,9 +159,13 @@ deviceGateway.init({
       ws.send(JSON.stringify({
         type: 'config',
         tariffEgp: dev.tariffEgp,
-        schedules: dev.schedules,
+        schedules: (dev.schedules || []).map((sch) => ({
+          ...sch,
+          days: Array.isArray(sch.days) ? sch.days : [0, 1, 2, 3, 4, 5, 6]
+        })),
         priorities: (dev.outlets || []).map((o) => o.priority || o.id),
-        protectedFlags: (dev.outlets || []).map((o) => Boolean(o.isProtected))
+        protectedFlags: (dev.outlets || []).map((o) => Boolean(o.isProtected)),
+        outletMaxAmps: (dev.outlets || []).map((o) => Number(o.maxAmps ?? 10.0))
       }));
       ws.send(JSON.stringify({ type: 'sync' }));
     } catch (_) {}
@@ -190,9 +202,12 @@ deviceGateway.init({
   }
 });
 
-// Start Server, MQTT, Smartnest Cloud Bridge, Cron Scheduler & Keep-Alive
-server.listen(config.port, () => {
-  console.log(`
+// Start Storage, Server, MQTT, Smartnest Cloud Bridge, Cron Scheduler & Keep-Alive
+async function startServer() {
+  try {
+    const storageInfo = await storage.init();
+    server.listen(config.port, '0.0.0.0', () => {
+      console.log(`
 ======================================================
 ⚡ ElectroNova IoT Smart Power Strip Backend Server
 ======================================================
@@ -200,19 +215,27 @@ server.listen(config.port, () => {
 📖 Swagger UI Docs: http://localhost:${config.port}/api-docs
 🌐 App/Web WS:      ws://localhost:${config.port}/ws/telemetry
 🔌 ESP32 Device WS: ws://localhost:${config.port}/ws/device
+🗄️ Storage Mode:    ${storageInfo.mode}
 ⚙️ Environment:     ${config.nodeEnv} (${config.timezone})
 🎓 Team:            Al-Azhar University Engineering
 ======================================================
-  `);
+      `);
 
-  mqttService.connect();
-  smartnestBridge.start({ deviceRouter: mqttService, storage });
-  cronService.start();
-  keepAliveService.start();
-  setTimeout(() => voiceService.prewarmCommonTts(), 4000).unref();
-});
+      mqttService.connect();
+      smartnestBridge.start({ deviceRouter: mqttService, storage });
+      cronService.start();
+      keepAliveService.start();
+      setTimeout(() => voiceService.prewarmCommonTts(), 4000).unref();
+    });
+  } catch (err) {
+    console.error(`❌ [Server] Startup aborted: ${err.message}`);
+    process.exit(1);
+  }
+}
 
-function gracefulShutdown(signal) {
+startServer();
+
+async function gracefulShutdown(signal) {
   console.log(`🛑 [Server] Received ${signal}, shutting down cleanly...`);
   clearInterval(wsHeartbeat);
   keepAliveService.stop();
@@ -220,9 +243,12 @@ function gracefulShutdown(signal) {
   smartnestBridge.stop();
   deviceGateway.stop();
   mqttService.disconnect();
+  try {
+    await storage.close();
+  } catch (_) {}
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 5000).unref();
 }
 
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => { void gracefulShutdown('SIGTERM'); });
+process.on('SIGINT', () => { void gracefulShutdown('SIGINT'); });
