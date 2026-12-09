@@ -3,7 +3,7 @@ const { test, expect } = require("@playwright/test");
 
 const BASE_URL = (process.env.SITE_BASE_URL || "https://electronova-smart-strip.up.railway.app").replace(/\/+$/, "");
 const SITE_URL = `${BASE_URL}/#outlets`;
-const VERSION = process.env.SITE_VERSION || "20261209b";
+const VERSION = process.env.SITE_VERSION || "20261209c";
 
 test("وسوم CSS/JS والأصول في الصفحة بالإصدار الصحيح وبدون أخطاء تحميل أو 404", async ({
   page,
@@ -218,5 +218,69 @@ test("ظهور أيقونات 3D ومعالج ربط ESP32 ذو الـ 4 خطو�
       document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test("بطاقة حساب جوجل والمزامنة السحابية في أعلى الإعدادات (وضع الضيف + تفعيل Google)", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  // 1) Guest mode when GOOGLE_WEB_CLIENT_ID is not set (googleEnabled: false)
+  await page.route("**/api/auth/config", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        googleEnabled: false,
+        googleWebClientId: null,
+        allowRegistration: false,
+      }),
+    }),
+  );
+
+  await page.goto(`${BASE_URL}/#settings`, { waitUntil: "networkidle" });
+  const card = page.locator("#googleCloudSyncCard");
+  await expect(card).toBeVisible();
+  await expect(page.locator("#googleSyncCardTitle")).toHaveText(
+    "حساب جوجل والمزامنة السحابية",
+  );
+  await expect(page.locator("#googleSyncStatusBadge")).toHaveText(
+    "وضع الضيف • محفوظ محلياً فقط",
+  );
+  await expect(page.locator("#btnSettingsGoogleSignIn")).toBeHidden();
+  await expect(page.locator("#settingsGoogleNotice")).toContainText(
+    "GOOGLE_WEB_CLIENT_ID",
+  );
+
+  // Verify card is the first child at the top of .settings-bento-grid
+  const firstCardId = await page.evaluate(
+    () =>
+      document.querySelector("#screen-settings .settings-bento-grid")
+        ?.firstElementChild?.id || "",
+  );
+  expect(firstCardId).toBe("googleCloudSyncCard");
+
+  // 2) Guest mode when googleEnabled: true -> prominent Google Sign-In button is shown
+  await page.unroute("**/api/auth/config");
+  await page.route("**/api/auth/config", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        googleEnabled: true,
+        googleWebClientId: "1234567890-test.apps.googleusercontent.com",
+        allowRegistration: false,
+      }),
+    }),
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  const googleBtn = page.locator("#btnSettingsGoogleSignIn");
+  await expect(googleBtn).toBeVisible();
+  await expect(googleBtn).toContainText("تسجيل الدخول بحساب جوجل");
+  await expect(page.locator("#settingsGoogleNotice")).toBeHidden();
+
   expect(errors).toEqual([]);
 });

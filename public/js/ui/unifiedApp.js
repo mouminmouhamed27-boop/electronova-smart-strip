@@ -88,6 +88,12 @@ const I18N = {
     'appearance.outletsTitle': 'تخصيص المقابس',
     'appearance.outletsSub': 'تعديل الاسم والأولوية وحماية المقبس (يتزامن مع تطبيق الموبايل)',
     'settings.accountTitle': 'حساب المستخدم',
+    'settings.googleSyncTitle': 'حساب جوجل والمزامنة السحابية',
+    'settings.guestBadge': 'وضع الضيف • محفوظ محلياً فقط',
+    'settings.syncedBadge': 'متصل ومُزامن سحابياً',
+    'settings.googleSignInBtn': 'تسجيل الدخول بحساب جوجل',
+    'settings.googleGuestSub': 'سجّل دخولك بحساب جوجل لمزامنة أجهزتك وإعداداتك سحابياً',
+    'settings.googleNotConfigured': 'تسجيل الدخول بحساب جوجل غير مُفعّل حالياً (لم يتم ضبط GOOGLE_WEB_CLIENT_ID على السيرفر).',
     'settings.diagTitle': 'اتصال وتشخيص المشترك',
     'settings.deviceId': 'معرف الجهاز',
     'settings.connMode': 'بروتوكول الاتصال',
@@ -298,6 +304,12 @@ const I18N = {
     'appearance.outletsTitle': 'Outlet Customization',
     'appearance.outletsSub': 'Edit name, priority (1–4), and critical protection (synced with Mobile App)',
     'settings.accountTitle': 'User Account',
+    'settings.googleSyncTitle': 'Google Account & Cloud Sync',
+    'settings.guestBadge': 'Guest Mode • Saved locally only',
+    'settings.syncedBadge': 'Connected & Cloud Synced',
+    'settings.googleSignInBtn': 'Sign in with Google',
+    'settings.googleGuestSub': 'Sign in with Google to sync your devices and settings to the cloud',
+    'settings.googleNotConfigured': 'Google Sign-In is currently unavailable (GOOGLE_WEB_CLIENT_ID is not configured on the server).',
     'settings.diagTitle': 'Strip Connection & Diagnostics',
     'settings.deviceId': 'Device ID',
     'settings.connMode': 'Connection Mode',
@@ -850,6 +862,39 @@ export function initUnifiedApp(controller, { showToast }) {
     document.getElementById('authFormError')?.classList.add('hidden');
   }
 
+  function ensureGoogleIdInitialized(clientId) {
+    if (!clientId || !window.google?.accounts?.id) return false;
+    if (googleInitializedClientId !== clientId) {
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response) => {
+          const errBox = document.getElementById('authFormError');
+          const noticeBox = document.getElementById('settingsGoogleNotice');
+          errBox?.classList.add('hidden');
+          try {
+            if (!response?.credential) throw new Error('Missing Google credential');
+            await controller.googleLogin(response.credential);
+            closeModal(authModal);
+            showToast?.(store.getState().lang === 'en' ? 'Signed in with Google' : 'تم تسجيل الدخول بحساب Google', 'ok');
+          } catch (err) {
+            const msg = err.message || 'فشل تسجيل الدخول عبر Google';
+            if (errBox && !authModal?.classList.contains('hidden')) {
+              errBox.textContent = msg;
+              errBox.classList.remove('hidden');
+            }
+            if (noticeBox) {
+              noticeBox.textContent = msg;
+              noticeBox.classList.remove('hidden');
+            }
+            showToast?.(msg, 'err');
+          }
+        }
+      });
+      googleInitializedClientId = clientId;
+    }
+    return true;
+  }
+
   function renderGoogleSignInButton(authConfig) {
     const section = document.getElementById('googleSignInSection');
     const container = document.getElementById('googleBtnContainer');
@@ -861,28 +906,7 @@ export function initUnifiedApp(controller, { showToast }) {
 
     const clientId = authConfig.googleWebClientId;
     const tryMount = (attemptsLeft = 10) => {
-      if (window.google?.accounts?.id) {
-        if (googleInitializedClientId !== clientId) {
-          window.google.accounts.id.initialize({
-            client_id: clientId,
-            callback: async (response) => {
-              const errBox = document.getElementById('authFormError');
-              errBox?.classList.add('hidden');
-              try {
-                if (!response?.credential) throw new Error('Missing Google credential');
-                await controller.googleLogin(response.credential);
-                closeModal(authModal);
-                showToast?.(store.getState().lang === 'en' ? 'Signed in with Google' : 'تم تسجيل الدخول بحساب Google', 'ok');
-              } catch (err) {
-                if (errBox) {
-                  errBox.textContent = err.message || 'فشل تسجيل الدخول عبر Google';
-                  errBox.classList.remove('hidden');
-                }
-              }
-            }
-          });
-          googleInitializedClientId = clientId;
-        }
+      if (ensureGoogleIdInitialized(clientId)) {
         container.textContent = '';
         window.google.accounts.id.renderButton(container, {
           theme: store.getState().theme === 'light' ? 'outline' : 'filled_black',
@@ -897,6 +921,92 @@ export function initUnifiedApp(controller, { showToast }) {
       }
     };
     tryMount();
+  }
+
+  function triggerGoogleSignIn(authConfig) {
+    const lang = store.getState().lang === 'en' ? 'en' : 'ar';
+    const enabled = Boolean(authConfig?.googleEnabled && authConfig?.googleWebClientId);
+    if (!enabled) {
+      const msg = t(lang, 'settings.googleNotConfigured');
+      const notice = document.getElementById('settingsGoogleNotice');
+      if (notice) {
+        notice.textContent = msg;
+        notice.classList.remove('hidden');
+      }
+      showToast?.(msg, 'warn');
+      return;
+    }
+
+    if (ensureGoogleIdInitialized(authConfig.googleWebClientId)) {
+      try {
+        window.google.accounts.id.prompt((notification) => {
+          if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+            openAuthModal();
+          }
+        });
+        return;
+      } catch (_) {
+        // Fallback to auth modal with rendered Google button
+      }
+    }
+    openAuthModal();
+  }
+
+  function ensureGoogleCloudSyncCard() {
+    let card = document.getElementById('googleCloudSyncCard');
+    if (card) return card;
+
+    const grid = document.querySelector('#screen-settings .settings-bento-grid');
+    if (!grid) return null;
+
+    card = document.createElement('article');
+    card.id = 'googleCloudSyncCard';
+    card.className = 'en-surface card settings-grid-card google-sync-card';
+    card.innerHTML = `
+      <div class="card-header">
+        <h2 class="card-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3c-1.07.72-2.44 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.09A12 12 0 0 0 12 24z"/>
+            <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.89 12c0-.79.14-1.56.38-2.28V6.63H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l4-3.09z"/>
+            <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.63l4 3.09C6.22 6.87 8.87 4.76 12 4.76z"/>
+          </svg>
+          <span id="googleSyncCardTitle">حساب جوجل والمزامنة السحابية</span>
+        </h2>
+        <span id="googleSyncStatusBadge" class="badge google-sync-badge">وضع الضيف • محفوظ محلياً فقط</span>
+      </div>
+      <div class="google-sync-body">
+        <div class="google-sync-profile">
+          <span id="googleSyncAvatar" class="avatar-circle google-sync-avatar"></span>
+          <div class="google-sync-info">
+            <div id="googleSyncUserName" class="google-sync-name">وضع الضيف</div>
+            <div id="googleSyncUserMeta" class="google-sync-meta">سجّل دخولك بحساب جوجل لمزامنة أجهزتك وإعداداتك سحابياً</div>
+          </div>
+        </div>
+        <div class="google-sync-actions">
+          <button id="btnSettingsGoogleSignIn" type="button" class="btn google-signin-cta hidden">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3c-1.07.72-2.44 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.09A12 12 0 0 0 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.89 12c0-.79.14-1.56.38-2.28V6.63H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l4-3.09z"/>
+              <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.63l4 3.09C6.22 6.87 8.87 4.76 12 4.76z"/>
+            </svg>
+            <span id="btnSettingsGoogleSignInLabel">تسجيل الدخول بحساب جوجل</span>
+          </button>
+          <button id="btnSettingsGoogleLogout" type="button" class="btn btn-sm btn-danger hidden">تسجيل الخروج</button>
+        </div>
+      </div>
+      <div id="settingsGoogleNotice" class="google-sync-notice hidden" role="status"></div>
+    `;
+    grid.prepend(card);
+
+    card.querySelector('#btnSettingsGoogleSignIn')?.addEventListener('click', () => {
+      triggerGoogleSignIn(store.getState().authConfig || {});
+    });
+    card.querySelector('#btnSettingsGoogleLogout')?.addEventListener('click', () => {
+      controller.logout();
+    });
+    return card;
   }
 
   function openAuthModal(hint = null) {
@@ -2708,6 +2818,53 @@ export function initUnifiedApp(controller, { showToast }) {
         lbl.textContent = isMock
           ? (lang === 'en' ? 'Exit Mock Mode' : 'إيقاف المحاكاة (العودة للسيرفر)')
           : (lang === 'en' ? 'Mock Mode' : 'وضع المحاكاة (Mock)');
+      }
+    }
+
+    ensureGoogleCloudSyncCard();
+    const syncTitle = document.getElementById('googleSyncCardTitle');
+    const syncBadge = document.getElementById('googleSyncStatusBadge');
+    const syncAvatar = document.getElementById('googleSyncAvatar');
+    const syncName = document.getElementById('googleSyncUserName');
+    const syncMeta = document.getElementById('googleSyncUserMeta');
+    const syncGoogleBtn = document.getElementById('btnSettingsGoogleSignIn');
+    const syncGoogleBtnLabel = document.getElementById('btnSettingsGoogleSignInLabel');
+    const syncLogoutBtn = document.getElementById('btnSettingsGoogleLogout');
+    const syncNotice = document.getElementById('settingsGoogleNotice');
+    if (syncTitle) syncTitle.textContent = t(lang, 'settings.googleSyncTitle');
+    if (syncGoogleBtnLabel) syncGoogleBtnLabel.textContent = t(lang, 'settings.googleSignInBtn');
+
+    if (user) {
+      const roleLabel = isAdmin
+        ? (lang === 'en' ? 'Admin' : 'مدير')
+        : (isOwner ? (lang === 'en' ? 'Owner' : 'المالك') : (lang === 'en' ? 'Member' : 'عضو'));
+      if (syncBadge) {
+        syncBadge.textContent = t(lang, 'settings.syncedBadge');
+        syncBadge.className = 'badge badge-ok google-sync-badge is-synced';
+      }
+      renderUserAvatar(syncAvatar, user, SVG_USER_SM);
+      if (syncName) syncName.textContent = user.name || user.email || 'User';
+      if (syncMeta) syncMeta.textContent = `${user.email || ''} • ${roleLabel}`;
+      syncGoogleBtn?.classList.add('hidden');
+      syncNotice?.classList.add('hidden');
+      if (syncLogoutBtn) {
+        syncLogoutBtn.textContent = t(lang, 'auth.signOut');
+        syncLogoutBtn.classList.remove('hidden');
+      }
+    } else {
+      const googleReady = Boolean(state.authConfig?.googleEnabled && state.authConfig?.googleWebClientId);
+      if (syncBadge) {
+        syncBadge.textContent = t(lang, 'settings.guestBadge');
+        syncBadge.className = 'badge badge-warn google-sync-badge is-guest';
+      }
+      renderUserAvatar(syncAvatar, null, SVG_USER_SM);
+      if (syncName) syncName.textContent = lang === 'en' ? 'Guest Mode' : 'وضع الضيف';
+      if (syncMeta) syncMeta.textContent = t(lang, 'settings.googleGuestSub');
+      syncLogoutBtn?.classList.add('hidden');
+      syncGoogleBtn?.classList.toggle('hidden', !googleReady);
+      if (syncNotice) {
+        syncNotice.textContent = googleReady ? '' : t(lang, 'settings.googleNotConfigured');
+        syncNotice.classList.toggle('hidden', googleReady);
       }
     }
 
