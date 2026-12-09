@@ -1,10 +1,11 @@
 const fs = require("fs");
 const { test, expect } = require("@playwright/test");
 
-const SITE_URL = "https://electronova-smart-strip.up.railway.app/#home";
-// عدّل الرقم ده لآخر ?v= مرفوع في public/index.html (مثلاً 20261205g أو 20261205h)
+const BASE_URL = (process.env.SITE_BASE_URL || "https://electronova-smart-strip.up.railway.app").replace(/\/+$/, "");
+const SITE_URL = `${BASE_URL}/#home`;
+// عدّل الرقم ده لآخر ?v= مرفوع في public/index.html (مثلاً 20261205g أو 20261209a)
 
-const VERSION = process.env.SITE_VERSION || "20261205l";
+const VERSION = process.env.SITE_VERSION || "20261209a";
 test("وسوم CSS/JS الرئيسية في الصفحة بالإصدار الصحيح وبدون أخطاء تحميل", async ({
   page,
 }) => {
@@ -110,7 +111,7 @@ test("التنقل عبر كل الصفحات على الموبايل 360x740 ب
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.setViewportSize({ width: 360, height: 740 });
-  const baseUrl = "https://electronova-smart-strip.up.railway.app/";
+  const baseUrl = `${BASE_URL}/`;
 
   for (const hash of ["#home", "#outlets", "#energy", "#settings"]) {
     await page.goto(`${baseUrl}${hash}`, { waitUntil: "networkidle" });
@@ -171,7 +172,7 @@ test("تفعيل وضع المحاكاة المحلي وتبديل مخرج بد
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto(
-    "https://electronova-smart-strip.up.railway.app/#settings",
+    `${BASE_URL}/#settings`,
     { waitUntil: "networkidle" },
   );
 
@@ -212,7 +213,7 @@ test("شاشة الإعدادات تعرض كارت المنزل ومسار ال
 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(
-    "https://electronova-smart-strip.up.railway.app/#settings",
+    `${BASE_URL}/#settings`,
     { waitUntil: "networkidle" },
   );
 
@@ -245,6 +246,48 @@ test("شاشة الإعدادات تعرض كارت المنزل ومسار ال
 
   await page.locator("#btnWizDone").click();
   await expect(wizModal).toHaveClass(/hidden/);
+
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test("ظهور أيقونات الأجهزة الـ 3D وتبديل الـ Accent بدون أخطاء Console أو Overflow على 360px", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${BASE_URL}/#outlets`, { waitUntil: "networkidle" });
+
+  for (const id of [1, 2, 3, 4]) {
+    const img = page.locator(`#imgOutlet${id}`);
+    await expect(img).toBeVisible();
+    const loaded = await img.evaluate(
+      (el) => el.complete && el.naturalWidth > 0 && /\/assets\/svg\/devices-3d\/(router|cpu|lamp|fan|plug)-(on|off)\.svg$/.test(el.getAttribute("src") || ""),
+    );
+    expect(loaded, `3D icon #imgOutlet${id} failed to load`).toBe(true);
+  }
+
+  await page.goto(`${BASE_URL}/#settings`, { waitUntil: "networkidle" });
+  await page.locator('#accentPickerGroup button[data-accent-option="amber"]').click();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute("data-accent")))
+    .toBe("amber");
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("electronova_accent")))
+    .toBe("amber");
+
+  await page.locator('#accentPickerGroup button[data-accent-option="emerald"]').click();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute("data-accent")))
+    .toBe("emerald");
 
   const overflow = await page.evaluate(
     () =>

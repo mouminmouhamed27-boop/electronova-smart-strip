@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="62" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <radialGradient id="glow_router_off" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="78%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal_router_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#434B5C"/>
+      <stop offset="50%" stop-color="#282D3A"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="metalh_router_off" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#282D3A"/>
+      <stop offset="45%" stop-color="#434B5C"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="scr_router_off" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1C2029" stop-opacity="1"/>
+      <stop offset="55%" stop-color="#14171F" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#0D0F14" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="acc_router_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3C4352" stop-opacity="1"/>
+      <stop offset="45%" stop-color="#282E3A" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#1A1E26" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  
+  <ellipse cx="24" cy="41.5" rx="13" ry="2.6" fill="rgba(0,0,0,0.45)"/>
+  <line x1="15" y1="24" x2="12" y2="10" stroke="url(#metalh_router_off)" stroke-width="2.4" stroke-linecap="round"/>
+      <line x1="33" y1="24" x2="36" y2="10" stroke="url(#metalh_router_off)" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="12" cy="10" r="1.5" fill="#475569"/>
+      <circle cx="36" cy="10" r="1.5" fill="#475569"/>
+      <rect x="8" y="24" width="32" height="13.5" rx="3.5" fill="url(#metal_router_off)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+      <rect x="11.5" y="29" width="25" height="3.6" rx="1.8" fill="#0B0D12"/>
+      <circle cx="15" cy="30.8" r="1.1" fill="#333A4B"/>
+      <circle cx="19.5" cy="30.8" r="1.1" fill="#333A4B"/>
+      <circle cx="24" cy="30.8" r="1.1" fill="#333A4B"/>
+      <circle cx="32.5" cy="30.8" r="1.1" fill="#2E3440"/>
+</svg>

@@ -193,12 +193,34 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     const clean = theme === 'light' ? 'light' : 'dark';
     config.theme = clean;
     saveConfig(config);
-    document.documentElement.style.colorScheme = clean;
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', clean);
+      document.documentElement.style.colorScheme = clean;
+    }
     store.patch({ theme: clean });
   }
 
   function toggleTheme() {
     applyTheme(store.getState().theme === 'dark' ? 'light' : 'dark');
+  }
+
+  function applyAccent(accentId) {
+    const valid = ['cobalt', 'amber', 'cyan', 'emerald', 'coral', 'violet'];
+    const resolved = valid.includes(accentId) ? accentId : 'cobalt';
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('electronova_accent', resolved);
+    } catch (_) {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-accent', resolved);
+    }
+    store.patch({ accent: resolved });
+    return resolved;
+  }
+
+  function isCurrentUserAdmin(user = store.getState().user) {
+    if (!user || typeof user !== 'object') return false;
+    const role = String(user.role || '').trim().toLowerCase();
+    return Boolean(user.isAdmin === true || role === 'owner' || role === 'admin');
   }
 
   function formatServerLog(evt) {
@@ -293,7 +315,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
         transport.fetchHistory().catch(() => null),
         transport.fetchLive().catch(() => null),
         transport.fetchAssistantsStatus().catch(() => null),
-        transport.fetchVoiceStatus().catch(() => null)
+        transport.fetchVoiceStatus().catch(() => null),
+        fetchAuthConfig().catch(() => null)
       ]);
       if (histRes && Array.isArray(histRes.history) && histRes.history.length > 0) {
         const points = histRes.history.slice(-500).map((h) => ({
@@ -327,6 +350,9 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
           countAsUnread: false
         });
         loadBackendLogsAndAnalytics();
+        if (isCurrentUserAdmin(me.user)) {
+          refreshAdminUsers({ silent: true });
+        }
       } catch (_) {
         transport.setToken(null);
         store.patch({ user: null, token: null });
@@ -528,7 +554,8 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
       lastHeartbeatMs: 0,
       history: config.transport === 'backend' ? store.getState().history : [],
       outlets: baseState.outlets,
-      safety: baseState.safety
+      safety: baseState.safety,
+      diagnostics: baseState.diagnostics
     });
 
     const nextTransport = createTransport(config, {
@@ -706,10 +733,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
   }
 
   async function updateOutletMeta(id, meta) {
+    const payload = {
+      ...meta,
+      ...(meta?.isProtected !== undefined && meta?.protectedFromAllOff === undefined
+        ? { protectedFromAllOff: Boolean(meta.isProtected) }
+        : {})
+    };
     if (transport?.isBackend) {
       if (!ensureAuthIfBackend()) return false;
       try {
-        const res = await transport.updateOutletMeta(id, meta);
+        const res = await transport.updateOutletMeta(id, payload);
         if (res?.outlet) {
           store.setState((prev) => ({
             ...prev,
@@ -726,21 +759,23 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
     store.setState((prev) => ({
       ...prev,
-      outlets: prev.outlets.map((o) => (o.id === id ? { ...o, ...meta } : o))
+      outlets: prev.outlets.map((o) => (o.id === id ? { ...o, ...payload } : o))
     }));
     onToast?.(`تم تحديث بيانات مخرج ${id} محلياً`, 'ok');
     return true;
   }
 
-  async function setSchedule(id, enabled, onTime, offTime) {
+  async function setSchedule(id, enabled, onTime, offTime, days) {
     if (!requireOnlineDevice(`outlet-${id}`).ok) return false;
     if (!ensureAuthIfBackend()) return false;
+    const prevSch = store.getState().schedules?.find((s) => s.outletId === id);
+    const resolvedDays = Array.isArray(days) ? [...days] : (Array.isArray(prevSch?.days) ? [...prevSch.days] : [0, 1, 2, 3, 4, 5, 6]);
     try {
-      await transport.publish(buildCommand({ type: 'schedule', id, enabled, onTime, offTime }));
+      await transport.publish(buildCommand({ type: 'schedule', id, enabled, onTime, offTime, days: resolvedDays }));
       store.setState((prev) => ({
         ...prev,
         schedules: prev.schedules.map((s) =>
-          s.outletId === id ? { ...s, enabled: Boolean(enabled), onTime, offTime } : s
+          s.outletId === id ? { ...s, enabled: Boolean(enabled), onTime, offTime, days: resolvedDays } : s
         )
       }));
       addLog(`حفظ جدول مخرج ${id} (${onTime}–${offTime})`, { level: 'cmd', category: 'cmd', source: 'web' });
@@ -1797,6 +1832,46 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     }
   }
 
+  async function fetchAuthConfig() {
+    if (!transport?.isBackend || typeof transport.fetchAuthConfig !== 'function') {
+      return store.getState().authConfig;
+    }
+    try {
+      const cfg = await transport.fetchAuthConfig();
+      const normalized = {
+        googleEnabled: Boolean(cfg?.googleEnabled),
+        googleWebClientId: cfg?.googleWebClientId ? String(cfg.googleWebClientId).trim() : null,
+        allowRegistration: cfg?.allowRegistration !== false
+      };
+      store.patch({ authConfig: normalized });
+      return normalized;
+    } catch (_) {
+      return store.getState().authConfig;
+    }
+  }
+
+  async function refreshAdminUsers({ silent = false } = {}) {
+    if (!transport?.isBackend || !transport.getToken() || typeof transport.fetchAdminUsers !== 'function') {
+      store.patch({ adminUsers: null, adminUsersLoading: false, adminUsersError: null });
+      return null;
+    }
+    if (!isCurrentUserAdmin()) {
+      store.patch({ adminUsers: null, adminUsersLoading: false, adminUsersError: null });
+      return null;
+    }
+    store.patch({ adminUsersLoading: true, adminUsersError: null });
+    try {
+      const data = await transport.fetchAdminUsers();
+      store.patch({ adminUsers: data, adminUsersLoading: false, adminUsersError: null });
+      return data;
+    } catch (err) {
+      const msg = err?.message || 'تعذر تحميل قائمة المستخدمين';
+      store.patch({ adminUsersLoading: false, adminUsersError: msg });
+      if (!silent) onToast?.(msg, 'bad');
+      return null;
+    }
+  }
+
   async function login(email, password) {
     if (!transport?.isBackend) throw new Error('تسجيل الدخول متاح في وضع Backend فقط.');
     const res = await transport.login(email, password);
@@ -1804,6 +1879,24 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     store.patch({ user: res.user, token: res.token });
     addLog(`تسجيل الدخول: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
     loadBackendLogsAndAnalytics();
+    if (isCurrentUserAdmin(res.user)) {
+      refreshAdminUsers({ silent: true });
+    }
+    return res;
+  }
+
+  async function googleLogin(idToken) {
+    if (!transport?.isBackend || typeof transport.googleLogin !== 'function') {
+      throw new Error('تسجيل الدخول عبر Google متاح في وضع Backend فقط.');
+    }
+    const res = await transport.googleLogin(idToken);
+    transport.setToken(res.token);
+    store.patch({ user: res.user, token: res.token });
+    addLog(`تسجيل الدخول عبر Google: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
+    loadBackendLogsAndAnalytics();
+    if (isCurrentUserAdmin(res.user)) {
+      refreshAdminUsers({ silent: true });
+    }
     return res;
   }
 
@@ -1814,13 +1907,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     store.patch({ user: res.user, token: res.token });
     addLog(`إنشاء حساب جديد: ${res.user.name}`, { level: 'ok', category: 'info', source: 'system', userName: res.user.name });
     loadBackendLogsAndAnalytics();
+    if (isCurrentUserAdmin(res.user)) {
+      refreshAdminUsers({ silent: true });
+    }
     return res;
   }
 
   function logout() {
     const prevName = store.getState().user?.name || null;
     if (transport?.setToken) transport.setToken(null);
-    store.patch({ user: null, token: null });
+    store.patch({ user: null, token: null, adminUsers: null, adminUsersLoading: false, adminUsersError: null });
     addLog('تم تسجيل الخروج', { level: 'info', category: 'info', source: 'system', userName: prevName });
   }
 
@@ -1878,8 +1974,18 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     onToast?.('تم تصدير تقرير الطاقة (CSV)', 'ok');
   }
 
-  function clearLogs() {
+  async function clearLogs() {
+    if (transport?.isBackend && transport.getToken() && typeof transport.clearLogs === 'function') {
+      try {
+        await transport.clearLogs();
+      } catch (err) {
+        onToast?.(err.message || 'تعذر مسح السجل من السيرفر', 'bad');
+        return false;
+      }
+    }
     store.patch({ logs: [], unreadLogs: 0 });
+    onToast?.('تم مسح السجل بنجاح', 'ok');
+    return true;
   }
 
   function setActivityFilter(filter) {
@@ -1990,6 +2096,23 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     return { ...uiPrefs };
   }
 
+  async function saveHomeProfile({ homeName, homeDesc }) {
+    const nextPrefs = updateUiPrefs({ homeName, homeDesc });
+    if (transport?.isBackend && transport.getToken() && typeof transport.updateDeviceMeta === 'function') {
+      try {
+        const res = await transport.updateDeviceMeta({ name: nextPrefs.homeName });
+        if (res?.device?.name) {
+          store.patch({ deviceName: res.device.name });
+        }
+        return { prefs: nextPrefs, synced: true };
+      } catch (err) {
+        onToast?.(err.message || 'تم الحفظ محلياً فقط — تعذر المزامنة مع السيرفر', 'warn');
+        return { prefs: nextPrefs, synced: false };
+      }
+    }
+    return { prefs: nextPrefs, synced: false };
+  }
+
   function setConfirmHandler(fn) {
     confirmHandler = typeof fn === 'function' ? fn : null;
   }
@@ -2014,6 +2137,7 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
 
   function start() {
     applyTheme(config.theme);
+    applyAccent(store.getState().accent);
     const initLang = config.voiceLang || 'ar-EG';
     if (Array.isArray(config.customScenes) && config.customScenes.length > 0) {
       store.setState((prev) => ({
@@ -2067,10 +2191,16 @@ export function createController({ createTransport, onToast, onShake, onAuthRequ
     getConfig: () => config,
     getUiPrefs: () => ({ ...uiPrefs }),
     updateUiPrefs,
+    saveHomeProfile,
     setConfirmHandler,
     checkCloudConnection,
     applyTheme,
     toggleTheme,
+    applyAccent,
+    isCurrentUserAdmin,
+    fetchAuthConfig,
+    googleLogin,
+    refreshAdminUsers,
     reconnect: connectTransport,
     updateConfigAndReconnect,
     resetToDefaults,

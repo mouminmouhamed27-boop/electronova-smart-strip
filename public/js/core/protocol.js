@@ -171,9 +171,12 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
       ...prevOutlet,
       name: (isBackendShape && raw.outlets[idx]?.name) || prevOutlet.name,
       priority: (isBackendShape && raw.outlets[idx]?.priority) || prevOutlet.priority,
-      isProtected: (isBackendShape && raw.outlets[idx]?.isProtected !== undefined)
-        ? Boolean(raw.outlets[idx].isProtected)
+      isProtected: (isBackendShape && (raw.outlets[idx]?.isProtected !== undefined || raw.outlets[idx]?.protectedFromAllOff !== undefined))
+        ? Boolean(raw.outlets[idx].isProtected ?? raw.outlets[idx].protectedFromAllOff)
         : prevOutlet.isProtected,
+      maxAmps: (isBackendShape && raw.outlets[idx]?.maxAmps !== undefined)
+        ? finiteOr(raw.outlets[idx].maxAmps, prevOutlet.maxAmps || 10.0)
+        : (prevOutlet.maxAmps || 10.0),
       state: finalState,
       currentAmps: finalState ? amps : 0.0,
       currentWatts: finalState ? watts : 0,
@@ -185,7 +188,13 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
   let schedules = prevState.schedules;
   if (isBackendShape && Array.isArray(raw.schedules)) {
     schedules = prevState.schedules.map((sch, idx) =>
-      raw.schedules[idx] ? { ...sch, ...raw.schedules[idx] } : sch
+      raw.schedules[idx]
+        ? {
+            ...sch,
+            ...raw.schedules[idx],
+            days: Array.isArray(raw.schedules[idx].days) ? [...raw.schedules[idx].days] : (sch.days || [0, 1, 2, 3, 4, 5, 6])
+          }
+        : sch
     );
   } else if (Array.isArray(raw.sch)) {
     schedules = prevState.schedules.map((sch, idx) => {
@@ -195,7 +204,8 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
         ...sch,
         enabled: Boolean(item[0]),
         onTime: item[1] || sch.onTime,
-        offTime: item[2] || sch.offTime
+        offTime: item[2] || sch.offTime,
+        days: Array.isArray(item[3]) ? [...item[3]] : (sch.days || [0, 1, 2, 3, 4, 5, 6])
       };
     });
   }
@@ -248,6 +258,7 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
 
   return {
     deviceId: raw.id || prevState.deviceId,
+    deviceName: raw.name || prevState.deviceName,
     isOnline: nextOnline,
     connectionMode: raw.connectionMode || (nextOnline ? prevState.connectionMode : 'offline'),
     lastHeartbeatMs: nextLastHeartbeatMs,
@@ -278,7 +289,8 @@ export function parseTelemetry(raw, prevState, { retained = false, nowMs = Date.
       activeTrip,
       isContinuousWarning: continuousFlag,
       isVoltageFault: voltageFlag,
-      alert
+      alert,
+      thresholds: isBackendShape && raw.safety.thresholds ? raw.safety.thresholds : (prevSafety.thresholds || null)
     },
     outlets,
     schedules,
@@ -304,7 +316,8 @@ export function buildCommand(action) {
         id: action.id,
         enabled: Boolean(action.enabled),
         on: action.onTime,
-        off: action.offTime
+        off: action.offTime,
+        ...(Array.isArray(action.days) ? { days: action.days } : {})
       };
     case 'timer':
       return {

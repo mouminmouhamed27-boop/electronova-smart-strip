@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="62" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <radialGradient id="glow_plug_on" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0.10"/>
+      <stop offset="78%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal_plug_on" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6E7891"/>
+      <stop offset="50%" stop-color="#3A4254"/>
+      <stop offset="100%" stop-color="#1D212D"/>
+    </linearGradient>
+    <linearGradient id="metalh_plug_on" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3A4254"/>
+      <stop offset="45%" stop-color="#6E7891"/>
+      <stop offset="100%" stop-color="#1D212D"/>
+    </linearGradient>
+    <linearGradient id="scr_plug_on" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.85"/>
+      <stop offset="55%" stop-color="#1E293B" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="acc_plug_on" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3D1" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#F59E0B" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="48" height="48" fill="url(#glow_plug_on)"/>
+  <ellipse cx="24" cy="41.5" rx="13" ry="2.6" fill="rgba(0,0,0,0.45)"/>
+  <rect x="13" y="14" width="22" height="22" rx="6" fill="url(#metal_plug_on)" stroke="rgba(255,255,255,0.34)" stroke-width="1"/>
+      <rect x="18" y="8.5" width="3" height="6" rx="1.2" fill="url(#metalh_plug_on)"/>
+      <rect x="27" y="8.5" width="3" height="6" rx="1.2" fill="url(#metalh_plug_on)"/>
+      <circle cx="24" cy="25" r="5.5" fill="#12151C" stroke="#F59E0B" stroke-width="1.5"/>
+      <circle cx="24" cy="25" r="2.2" fill="#F59E0B"/>
+</svg>

@@ -158,7 +158,8 @@ export function createBackendTransport(_config, handlers) {
           await api(`/schedules/${cmdObj.id}`, 'POST', {
             enabled: Boolean(cmdObj.enabled),
             onTime: cmdObj.on,
-            offTime: cmdObj.off
+            offTime: cmdObj.off,
+            ...(Array.isArray(cmdObj.days) ? { days: cmdObj.days } : {})
           });
           return true;
         case 'timer':
@@ -178,16 +179,21 @@ export function createBackendTransport(_config, handlers) {
     fetchLive: () => api('/telemetry/live'),
     fetchHistory: () => api('/telemetry/history'),
     fetchLogs: () => api('/telemetry/logs'),
+    clearLogs: () => api('/logs', 'DELETE'),
     fetchAnalytics: () => api('/analytics/energy'),
+    fetchAuthConfig: () => api('/auth/config'),
     login: (email, password) => api('/auth/login', 'POST', { email, password }),
+    googleLogin: (idToken) => api('/auth/google', 'POST', { idToken }),
     register: (name, email, password) => api('/auth/register', 'POST', { name, email, password }),
     getMe: () => api('/auth/me'),
+    fetchAdminUsers: () => api('/admin/users'),
     switchDevice: (deviceId) => api('/telemetry/device', 'POST', { deviceId }),
     updateTariff: (payload) => api('/telemetry/tariff', 'POST', payload),
     unlockSafety: () => api('/safety/unlock', 'POST'),
     acknowledgeSafety: () => api('/safety/acknowledge', 'POST'),
     sequentialRestore: (delayMs = 3000) => api('/safety/sequential-restore', 'POST', { delayMs }),
     updateOutletMeta: (id, meta) => api(`/outlets/${id}`, 'PATCH', meta),
+    updateDeviceMeta: (meta) => api('/device', 'PATCH', meta),
     sendVoiceCommand: (transcript, language = 'ar') => api('/voice/command', 'POST', { transcript, language }),
     converseVoice: (payload) => api('/voice/converse', 'POST', payload),
     createLiveVoiceToken: (language = 'ar') => api('/voice/live-token', 'POST', { language }),

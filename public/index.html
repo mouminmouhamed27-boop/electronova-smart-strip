@@ -27,6 +27,10 @@
         }
         d.setAttribute('data-theme', t);
         d.style.colorScheme = t;
+        var acc = localStorage.getItem('electronova_accent');
+        if (acc && /^(cobalt|amber|cyan|emerald|coral|violet)$/.test(acc)) {
+          d.setAttribute('data-accent', acc);
+        }
         var m = document.getElementById('metaThemeColor') || document.querySelector('meta[name="theme-color"]');
         if (m) m.content = t === 'light' ? '#edf3fb' : '#07101f';
       } catch (e) {}
@@ -46,9 +50,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Modular Pure CSS -->
-  <link rel="stylesheet" href="/css/tokens.css?v=20261205l">
-  <link rel="stylesheet" href="/css/base.css?v=20261205l">
-  <link rel="stylesheet" href="/css/components.css?v=20261205l">
+  <link rel="stylesheet" href="/css/tokens.css?v=20261209a">
+  <link rel="stylesheet" href="/css/base.css?v=20261209a">
+  <link rel="stylesheet" href="/css/components.css?v=20261209a">
 </head>
 <body>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -231,7 +235,7 @@
             <article class="t-cell">
               <div class="t-head">
                 <span class="t-label"><i class="fa-solid fa-bolt"></i> التيار الكلي</span>
-                <span class="t-sub-code">الحد <bdi dir="ltr" class="num">16 A</bdi></span>
+                <span id="homeTotalLimitBadge" class="t-sub-code">الحد <bdi dir="ltr" class="num">16 A</bdi></span>
               </div>
               <div class="t-val-row">
                 <bdi dir="ltr" class="t-val-bdi">
@@ -294,7 +298,7 @@
                 <div class="section-header">
                   <div>
                     <h3 class="section-title">المخارج</h3>
-                    <p class="section-sub">4 مخارج، حد مستمر <bdi dir="ltr" class="num">7 A</bdi> لكل مخرج</p>
+                    <p id="homeOutletsSub" class="section-sub">4 مخارج، حد مستمر <bdi dir="ltr" class="num">7 A</bdi> لكل مخرج</p>
                   </div>
                   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                     <button id="btnMasterOn" type="button" class="btn btn-success btn-sm" aria-label="تشغيل كل المخارج">
@@ -317,7 +321,7 @@
                       <h3 class="section-title">حماية الأحمال</h3>
                       <span id="loadWarnBadge" class="badge badge-p3 hidden">اقتراب من الحد</span>
                     </div>
-                    <p class="section-sub">تخفيف تلقائي للأحمال: يُفصل أولاً المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي) حتى حد <bdi dir="ltr" class="num">16 A</bdi></p>
+                    <p id="loadShedSub" class="section-sub">تخفيف تلقائي للأحمال: يُفصل أولاً المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي) حتى حد <bdi dir="ltr" class="num">16 A</bdi></p>
                   </div>
                   <div id="loadRemainingCap" class="section-sub" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-weight:700">
                     <span>السعة قبل الفصل التدريجي <bdi dir="ltr" class="num">--</bdi></span>
@@ -327,8 +331,8 @@
 
                 <div class="scale-wrap">
                   <div class="scale-labels-top">
-                    <span style="color:var(--warn)"><bdi dir="ltr" class="num">12.8 A</bdi> حد آمن</span>
-                    <span style="color:var(--danger)"><bdi dir="ltr" class="num">16 A</bdi> فصل الحماية</span>
+                    <span id="loadScaleSafeLabel" style="color:var(--warn)"><bdi dir="ltr" class="num">12.8 A</bdi> حد آمن</span>
+                    <span id="loadScaleMaxLabel" style="color:var(--danger)"><bdi dir="ltr" class="num">16 A</bdi> فصل الحماية</span>
                   </div>
                   <div class="scale-bar-outer" role="progressbar" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0">
                     <div class="scale-caution-band"></div>
@@ -487,7 +491,7 @@
                 <i class="fa-solid fa-sliders" style="color:var(--accent)"></i>
                 <span>المخارج الذكية الأربعة</span>
               </h2>
-              <p class="section-sub">حد الأمان المستمر <bdi dir="ltr" class="num">7 A</bdi> للمخرج (قطع فوري عند <bdi dir="ltr" class="num">10 A</bdi>) — والحد الإجمالي للمشترك <bdi dir="ltr" class="num">16 A</bdi> (يُفصل أولاً: المخرج 4 ثم 3 ثم 2، والمخرج 1 محمي).</p>
+              <p id="outletsThresholdsSub" class="section-sub">حد الأمان المستمر <bdi dir="ltr" class="num">7 A</bdi> للمخرج (قطع فوري عند <bdi dir="ltr" class="num">10 A</bdi>) — والحد الإجمالي للمشترك <bdi dir="ltr" class="num">16 A</bdi> (يُفصل أولاً: المخرج 4 ثم 3 ثم 2، والمخرج 1 محمي).</p>
             </div>
           </div>
           <div id="outletsContainer" class="outlets-grid"></div>
@@ -653,6 +657,35 @@
                 </button>
               </div>
 
+              <div id="accentPickerBox" class="accent-picker-box">
+                <div class="section-header">
+                  <div>
+                    <div style="font-weight:700;font-size:.82rem">لون التمييز الأساسي</div>
+                    <div class="section-sub" id="settingsAccentText">أزرق (Cobalt)</div>
+                  </div>
+                </div>
+                <div id="accentPickerGroup" class="accent-swatches" role="group" aria-label="اختيار لون التمييز الأساسي">
+                  <button type="button" class="accent-swatch-btn active" data-accent-option="cobalt" aria-pressed="true">
+                    <span class="accent-dot" style="background:#5B9BFF"></span><span>أزرق</span>
+                  </button>
+                  <button type="button" class="accent-swatch-btn" data-accent-option="amber" aria-pressed="false">
+                    <span class="accent-dot" style="background:#F59E0B"></span><span>ذهبي</span>
+                  </button>
+                  <button type="button" class="accent-swatch-btn" data-accent-option="cyan" aria-pressed="false">
+                    <span class="accent-dot" style="background:#00C6FF"></span><span>سماوي</span>
+                  </button>
+                  <button type="button" class="accent-swatch-btn" data-accent-option="emerald" aria-pressed="false">
+                    <span class="accent-dot" style="background:#10B981"></span><span>زمردي</span>
+                  </button>
+                  <button type="button" class="accent-swatch-btn" data-accent-option="coral" aria-pressed="false">
+                    <span class="accent-dot" style="background:#FB923C"></span><span>مرجاني</span>
+                  </button>
+                  <button type="button" class="accent-swatch-btn" data-accent-option="violet" aria-pressed="false">
+                    <span class="accent-dot" style="background:#8B5CF6"></span><span>بنفسجي</span>
+                  </button>
+                </div>
+              </div>
+
               <div class="section-header" style="padding:10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--hairline)">
                 <div>
                   <div style="font-weight:700;font-size:.82rem" id="settingsAccountName">زائر (غير مسجل)</div>
@@ -763,6 +796,56 @@
                 </button>
               </div>
             </section>
+
+            <!-- Card 4 (Admin Only): Users Management -->
+            <section class="card hidden" id="adminUsersCard" style="display:flex;flex-direction:column;gap:12px" aria-label="إدارة المستخدمين">
+              <div class="section-header">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <h3 class="section-title"><i class="fa-solid fa-users-gear" style="color:var(--accent)"></i><span>إدارة المستخدمين</span></h3>
+                  <span id="adminUsersCountBadge" class="badge badge-p1 num">0 / 0</span>
+                  <span id="adminStorageBadge" class="badge badge-p2 num">DB</span>
+                </div>
+                <button id="btnRefreshAdminUsers" class="btn btn-ghost btn-sm" type="button">
+                  <i class="fa-solid fa-arrows-rotate"></i>
+                  <span>تحديث</span>
+                </button>
+              </div>
+
+              <div class="admin-kpi-row">
+                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">إجمالي المستخدمين</span><span id="adminKpiTotal" class="admin-kpi-val num">0</span></div>
+                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">نشط (24 ساعة)</span><span id="adminKpiActive" class="admin-kpi-val num">0</span></div>
+                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">حسابات Google</span><span id="adminKpiGoogle" class="admin-kpi-val num">0</span></div>
+                <div class="admin-kpi-pill"><span class="admin-kpi-lbl">أجهزة مربوطة</span><span id="adminKpiLinked" class="admin-kpi-val num">0</span></div>
+              </div>
+
+              <div class="admin-toolbar">
+                <input id="adminUsersSearch" type="search" class="input admin-search-input" placeholder="ابحث بالاسم أو البريد الإلكتروني...">
+                <div id="adminUsersFilterPills" class="admin-filters" role="group" aria-label="تصفية المستخدمين">
+                  <button type="button" class="range-pill active" data-admin-filter="all">الكل</button>
+                  <button type="button" class="range-pill" data-admin-filter="admin">أدمن</button>
+                  <button type="button" class="range-pill" data-admin-filter="google">Google</button>
+                  <button type="button" class="range-pill" data-admin-filter="email">بريد</button>
+                  <button type="button" class="range-pill" data-admin-filter="active">نشط</button>
+                </div>
+              </div>
+
+              <div id="adminUsersStatusBanner" class="admin-status-banner hidden"></div>
+
+              <div class="admin-table-wrap">
+                <table class="admin-users-table">
+                  <thead>
+                    <tr>
+                      <th>المستخدم</th>
+                      <th>الصلاحية</th>
+                      <th>المزود</th>
+                      <th>الجهاز</th>
+                      <th>آخر نشاط</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminUsersTableBody"></tbody>
+                </table>
+              </div>
+            </section>
           </div>
 
           <!-- Tab 2: Voice AI -->
@@ -802,11 +885,15 @@
                 <div class="section-header"><span style="color:var(--dim)">إصدار البرنامج المثبت:</span><span id="diagFw" class="num">--</span></div>
                 <div class="section-header"><span style="color:var(--dim)">آخر سبب فصل أمان:</span><span id="diagLastTrip" class="num" style="color:var(--warn)">لا يوجد</span></div>
               </div>
-              <div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <a href="/api-docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
                   <i class="fa-solid fa-book"></i>
                   <span>توثيق واجهة البرمجة (API Docs)</span>
                 </a>
+                <button id="btnClearLogsSettings" type="button" class="btn btn-ghost btn-sm hidden">
+                  <i class="fa-solid fa-trash-can"></i>
+                  <span>مسح السجل</span>
+                </button>
               </div>
             </section>
 
@@ -954,7 +1041,7 @@
         <h3 id="authModalTitle" class="section-title"><i class="fa-solid fa-shield-halved" style="color:var(--accent)"></i><span>تسجيل الدخول</span></h3>
         <button id="btnCloseAuthModal" type="button" class="chip chip-icon" aria-label="إغلاق نافذة الدخول"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <div class="modal-tabs">
+      <div id="authTabsRow" class="modal-tabs">
         <button type="button" id="tabAuthLogin" class="modal-tab active">تسجيل دخول</button>
         <button type="button" id="tabAuthRegister" class="modal-tab">إنشاء حساب</button>
       </div>
@@ -977,6 +1064,10 @@
           <button type="submit" id="btnSubmitAuth" class="btn btn-primary btn-sm">دخول</button>
         </div>
       </form>
+      <div id="googleSignInSection" class="google-auth-section hidden">
+        <div class="auth-divider"><span>أو تسجيل الدخول عبر</span></div>
+        <div id="googleBtnContainer" class="google-btn-host"></div>
+      </div>
     </div>
   </div>
 
@@ -1216,6 +1307,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js?v=20261205l"></script>
+  <script type="module" src="/js/main.js?v=20261209a"></script>
 </body>
 </html>

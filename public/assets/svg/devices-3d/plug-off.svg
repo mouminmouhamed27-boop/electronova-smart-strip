@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="62" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <radialGradient id="glow_plug_off" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="78%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal_plug_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#434B5C"/>
+      <stop offset="50%" stop-color="#282D3A"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="metalh_plug_off" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#282D3A"/>
+      <stop offset="45%" stop-color="#434B5C"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="scr_plug_off" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1C2029" stop-opacity="1"/>
+      <stop offset="55%" stop-color="#14171F" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#0D0F14" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="acc_plug_off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3C4352" stop-opacity="1"/>
+      <stop offset="45%" stop-color="#282E3A" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#1A1E26" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  
+  <ellipse cx="24" cy="41.5" rx="13" ry="2.6" fill="rgba(0,0,0,0.45)"/>
+  <rect x="13" y="14" width="22" height="22" rx="6" fill="url(#metal_plug_off)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+      <rect x="18" y="8.5" width="3" height="6" rx="1.2" fill="url(#metalh_plug_off)"/>
+      <rect x="27" y="8.5" width="3" height="6" rx="1.2" fill="url(#metalh_plug_off)"/>
+      <circle cx="24" cy="25" r="5.5" fill="#12151C" stroke="#333A4B" stroke-width="1.5"/>
+      <circle cx="24" cy="25" r="2.2" fill="#333A4B"/>
+</svg>

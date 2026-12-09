@@ -6,6 +6,7 @@
 import { OUTLET_META, STRINGS } from '../strings.js';
 import { store } from '../core/store.js';
 import {
+  getSafetyThresholds,
   isOverheatLocked,
   isOverloadLocked,
   isSensorFaultLocked,
@@ -13,6 +14,27 @@ import {
   isDeviceReady,
   getOutletTripInfo
 } from '../core/safety.js';
+
+const DEVICE_ICON_DEFAULTS = { 1: 'router', 2: 'cpu', 3: 'lamp', 4: 'fan' };
+const WEEKDAY_PILLS = [
+  { id: 6, label: 'سبت' },
+  { id: 0, label: 'أحد' },
+  { id: 1, label: 'إثن' },
+  { id: 2, label: 'ثلا' },
+  { id: 3, label: 'أرب' },
+  { id: 4, label: 'خمي' },
+  { id: 5, label: 'جمع' }
+];
+
+export function resolveDeviceIconKey(outletId, name = '') {
+  const n = String(name || '').toLowerCase();
+  if (/راوتر|router|wifi|واي\s*فاي|مودم|إنترنت|انترنت|نت/.test(n)) return 'router';
+  if (/كمبيوتر|لابتوب|حاسوب|شاشة|محطة|سيرفر|معالج|مكتبي|pc|laptop|monitor|mac|workstation|cpu|server|desktop/.test(n)) return 'cpu';
+  if (/مصباح|إضاءة|اضاءة|لمبة|نور|كشاف|lamp|light|desk/.test(n)) return 'lamp';
+  if (/مروحة|تكييف|مكيف|هواء|منقي|دفاية|fan|ac|air/.test(n)) return 'fan';
+  if (/شاحن|شواحن|قابس|مقبس|charger|plug/.test(n)) return 'plug';
+  return DEVICE_ICON_DEFAULTS[outletId] || 'plug';
+}
 
 const editLockUntil = {}; // { [outletId]: timestampMs }
 
@@ -30,17 +52,24 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
   const container = document.getElementById('outletsContainer');
   if (!container) return;
 
-  container.innerHTML = OUTLET_META.map((m) => `
+  container.innerHTML = OUTLET_META.map((m) => {
+    const defIcon = resolveDeviceIconKey(m.id, m.desc);
+    return `
     <article id="cardOutlet${m.id}" class="card outlet-card">
       <div class="outlet-top">
-        <div style="min-width:0">
-          <div class="section-title">
-            <span id="dotOutlet${m.id}" class="dot"></span>
-            <span>${m.name}</span>
-            <span class="num" style="font-size:.7rem;color:var(--mute)">${m.code}</span>
-            <span id="protBadgeOutlet${m.id}" class="badge badge-ok hidden" title="محمي من الفصل الجماعي التلقائي">🛡️ محمي</span>
+        <div class="outlet-head-main">
+          <div class="outlet-3d-badge" aria-hidden="true">
+            <img id="imgOutlet${m.id}" class="outlet-3d-img" src="/assets/svg/devices-3d/${defIcon}-off.svg" alt="${m.name}" width="30" height="30" loading="lazy">
           </div>
-          <p id="descOutlet${m.id}" class="section-sub outlet-desc" style="margin-top:2px" title="${m.desc}">${m.desc}</p>
+          <div style="min-width:0;flex:1">
+            <div class="section-title">
+              <span id="dotOutlet${m.id}" class="dot"></span>
+              <span>${m.name}</span>
+              <span class="num" style="font-size:.7rem;color:var(--mute)">${m.code}</span>
+              <span id="protBadgeOutlet${m.id}" class="badge badge-ok hidden" title="محمي من الفصل الجماعي التلقائي (protectedFromAllOff)">🛡️ محمي من فصل الكل</span>
+            </div>
+            <p id="descOutlet${m.id}" class="section-sub outlet-desc" style="margin-top:2px" title="${m.desc}">${m.desc}</p>
+          </div>
         </div>
         <span id="prioBadgeOutlet${m.id}" class="badge ${m.badgeClass} num">${m.badge}</span>
       </div>
@@ -95,7 +124,7 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
           </div>
           <label class="checkbox-row" style="min-height:34px">
             <input type="checkbox" id="metaProt${m.id}" ${m.id === 1 ? 'checked' : ''}>
-            <span>🛡️ مخرج حرج (محمي من تخفيف الحمل والإطفاء الجماعي)</span>
+            <span>🛡️ محمي من فصل الكل وتخفيف الحمل</span>
           </label>
 
           <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px">
@@ -114,6 +143,12 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
               <div class="field">
                 <label class="field-label" for="schOff${m.id}">فصل</label>
                 <input id="schOff${m.id}" type="time" value="23:00" class="input num">
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">أيام التكرار</span>
+              <div id="schDaysOutlet${m.id}" class="sch-days-row" role="group" aria-label="أيام الجدولة لمخرج ${m.id}">
+                ${WEEKDAY_PILLS.map((d) => `<button type="button" class="sch-day-btn active" data-day="${d.id}" aria-pressed="true">${d.label}</button>`).join('')}
               </div>
             </div>
             <button id="btnSaveSch${m.id}" type="button" class="btn btn-ghost btn-sm">حفظ الجدول في السيرفر والـ ESP32</button>
@@ -138,7 +173,8 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
         </div>
       </details>
     </article>
-  `).join('');
+  `;
+  }).join('');
 
   OUTLET_META.forEach((m) => {
     const id = m.id;
@@ -187,12 +223,22 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
       editLockUntil[id] = 0;
       const name = document.getElementById(`metaName${id}`).value.trim();
       const isProtected = document.getElementById(`metaProt${id}`).checked;
-      controller.updateOutletMeta(id, { name, isProtected });
+      controller.updateOutletMeta(id, { name, isProtected, protectedFromAllOff: isProtected });
     });
 
     document.getElementById(`metaProt${id}`)?.addEventListener('change', (e) => {
       editLockUntil[id] = 0;
-      controller.updateOutletMeta(id, { isProtected: e.target.checked });
+      const isProtected = e.target.checked;
+      controller.updateOutletMeta(id, { isProtected, protectedFromAllOff: isProtected });
+    });
+
+    document.querySelectorAll(`#schDaysOutlet${id} .sch-day-btn`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        markEditing(id);
+        const nextActive = !btn.classList.contains('active');
+        btn.classList.toggle('active', nextActive);
+        btn.setAttribute('aria-pressed', String(nextActive));
+      });
     });
 
     document.getElementById(`btnSaveSch${id}`)?.addEventListener('click', () => {
@@ -200,7 +246,11 @@ export function initOutletCards(controller, { openConfirmModal } = {}) {
       const enabled = document.getElementById(`schEn${id}`).checked;
       const onTime = document.getElementById(`schOn${id}`).value || '08:00';
       const offTime = document.getElementById(`schOff${id}`).value || '23:00';
-      controller.setSchedule(id, enabled, onTime, offTime);
+      const days = Array.from(document.querySelectorAll(`#schDaysOutlet${id} .sch-day-btn.active`))
+        .map((b) => Number(b.dataset.day))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+        .sort((a, b) => a - b);
+      controller.setSchedule(id, enabled, onTime, offTime, days);
     });
 
     document.getElementById(`btnTimer${id}`)?.addEventListener('click', () => {
@@ -218,9 +268,12 @@ export function patchOutletCards(state) {
   const overload = isOverloadLocked(state.safety);
   const now = Date.now();
 
+  const { perOutletSafeAmps } = getSafetyThresholds(state.safety);
+
   state.outlets.forEach((o) => {
     const card = document.getElementById(`cardOutlet${o.id}`);
     const dot = document.getElementById(`dotOutlet${o.id}`);
+    const imgEl = document.getElementById(`imgOutlet${o.id}`);
     const desc = document.getElementById(`descOutlet${o.id}`);
     const protBadge = document.getElementById(`protBadgeOutlet${o.id}`);
     const ampsEl = document.getElementById(`ampsOutlet${o.id}`);
@@ -239,10 +292,16 @@ export function patchOutletCards(state) {
       desc.textContent = o.name;
       desc.title = o.name;
     }
-    if (protBadge) protBadge.classList.toggle('hidden', !o.isProtected);
+    if (imgEl) {
+      const iconKey = resolveDeviceIconKey(o.id, o.name);
+      const nextSrc = `/assets/svg/devices-3d/${iconKey}-${ready && o.state ? 'on' : 'off'}.svg`;
+      if (imgEl.getAttribute('src') !== nextSrc) imgEl.setAttribute('src', nextSrc);
+    }
+    const isProtected = Boolean(o.isProtected || o.protectedFromAllOff);
+    if (protBadge) protBadge.classList.toggle('hidden', !isProtected);
     const outletAmps = Number(o.currentAmps || 0);
     ampsEl.textContent = isOnline ? `${outletAmps.toFixed(2)} A` : '--';
-    ampsEl.style.color = !isOnline ? 'var(--mute)' : (outletAmps >= 6.5 ? 'var(--danger)' : outletAmps >= 5.0 ? 'var(--warn)' : 'var(--ok)');
+    ampsEl.style.color = !isOnline ? 'var(--mute)' : (outletAmps >= perOutletSafeAmps * 0.93 ? 'var(--danger)' : outletAmps >= perOutletSafeAmps * 0.72 ? 'var(--warn)' : 'var(--ok)');
     wattsEl.textContent = isOnline ? `${Math.round(o.currentWatts || 0)} W` : '--';
     wattsEl.style.color = !isOnline ? 'var(--mute)' : 'var(--accent)';
     kwhEl.textContent = isOnline ? `${Number(o.totalKwh || 0).toFixed(3)} kWh` : '--';
@@ -250,10 +309,10 @@ export function patchOutletCards(state) {
 
     const loadBar = document.getElementById(`loadBarOutlet${o.id}`);
     if (loadBar) {
-      const pct = isOnline && o.state ? Math.min(100, Math.max(0, (outletAmps / 7) * 100)) : 0;
+      const pct = isOnline && o.state ? Math.min(100, Math.max(0, (outletAmps / perOutletSafeAmps) * 100)) : 0;
       loadBar.style.setProperty('--load-pct', `${pct.toFixed(1)}%`);
-      loadBar.classList.toggle('load-warn', isOnline && o.state && outletAmps >= 5.0 && outletAmps < 6.5);
-      loadBar.classList.toggle('load-danger', isOnline && o.state && outletAmps >= 6.5);
+      loadBar.classList.toggle('load-warn', isOnline && o.state && outletAmps >= perOutletSafeAmps * 0.72 && outletAmps < perOutletSafeAmps * 0.93);
+      loadBar.classList.toggle('load-danger', isOnline && o.state && outletAmps >= perOutletSafeAmps * 0.93);
     }
     const isAuthBlocked = state.transportType === 'backend' && !state.token;
     const isPending = (state.pendingUntil?.[o.id] || 0) > now;
@@ -383,12 +442,20 @@ export function patchOutletCards(state) {
 
     if (!isEditing) {
       if (metaNameEl && o.name) metaNameEl.value = o.name;
-      if (metaProtEl) metaProtEl.checked = Boolean(o.isProtected);
+      if (metaProtEl) metaProtEl.checked = Boolean(o.isProtected || o.protectedFromAllOff);
       if (sch && enEl && onEl && offEl && schBadge) {
         enEl.checked = Boolean(sch.enabled);
         if (sch.onTime) onEl.value = sch.onTime;
         if (sch.offTime) offEl.value = sch.offTime;
-        schBadge.textContent = sch.enabled ? `${sch.onTime}–${sch.offTime} ▾` : 'مُطفأ ▾';
+        const activeDays = Array.isArray(sch.days) ? sch.days : [0, 1, 2, 3, 4, 5, 6];
+        document.querySelectorAll(`#schDaysOutlet${o.id} .sch-day-btn`).forEach((btn) => {
+          const dayNum = Number(btn.dataset.day);
+          const isActive = activeDays.includes(dayNum);
+          btn.classList.toggle('active', isActive);
+          btn.setAttribute('aria-pressed', String(isActive));
+        });
+        const daysSummary = activeDays.length === 7 ? '' : ` (${activeDays.length}ي)`;
+        schBadge.textContent = sch.enabled ? `${sch.onTime}–${sch.offTime}${daysSummary} ▾` : 'مُطفأ ▾';
         schBadge.style.color = sch.enabled ? 'var(--accent-2)' : 'var(--mute)';
       }
     }

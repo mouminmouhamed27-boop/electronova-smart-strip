@@ -13,6 +13,20 @@ export const SAFETY_THRESHOLDS = {
   maxVolts: 250.0
 };
 
+export function getSafetyThresholds(safety = {}) {
+  const th = safety?.thresholds || {};
+  return {
+    overheatTripC: Number(th.overheatTripTempC ?? SAFETY_THRESHOLDS.overheatTripC),
+    overheatResetC: Number(th.overheatResetTempC ?? SAFETY_THRESHOLDS.overheatResetC),
+    maxRatedAmps: Number(th.maxRatedAmps ?? th.totalMaxAmps ?? SAFETY_THRESHOLDS.maxRatedAmps),
+    perOutletMaxAmps: Number(th.perOutletMaxAmps ?? SAFETY_THRESHOLDS.perOutletMaxAmps),
+    safeContinuousAmps: Number(th.safeContinuousAmps ?? th.loadShedThresholdAmps ?? SAFETY_THRESHOLDS.safeContinuousAmps),
+    perOutletSafeAmps: Number(th.perOutletSafeAmps ?? SAFETY_THRESHOLDS.perOutletSafeAmps),
+    minVolts: Number(th.minSafeVolts ?? SAFETY_THRESHOLDS.minVolts),
+    maxVolts: Number(th.maxSafeVolts ?? SAFETY_THRESHOLDS.maxVolts)
+  };
+}
+
 export function isSensorFaultLocked(safety = {}) {
   const alert = String(safety.alert || 'OK');
   return Boolean(
@@ -39,12 +53,14 @@ export function isOvercurrentLatched(safety = {}) {
 
 export function isOverloadLocked(safety = {}) {
   const amps = Number(safety.totalAmps || 0);
-  return Boolean(safety.isOverloadBlocked || isOvercurrentLatched(safety) || amps > SAFETY_THRESHOLDS.maxRatedAmps);
+  const { maxRatedAmps } = getSafetyThresholds(safety);
+  return Boolean(safety.isOverloadBlocked || isOvercurrentLatched(safety) || amps > maxRatedAmps);
 }
 
 export function isContinuousWarning(safety = {}) {
   const amps = Number(safety.totalAmps || 0);
-  return Boolean(safety.isContinuousWarning || amps >= SAFETY_THRESHOLDS.safeContinuousAmps);
+  const { safeContinuousAmps } = getSafetyThresholds(safety);
+  return Boolean(safety.isContinuousWarning || amps >= safeContinuousAmps);
 }
 
 export function getOutletTripInfo(state = {}, outletId) {
@@ -59,10 +75,11 @@ export function isOutletTripped(state = {}, outletId) {
 }
 
 export function getSafetyLockReason(safety = {}) {
+  const { overheatTripC, maxRatedAmps } = getSafetyThresholds(safety);
   if (isSensorFaultLocked(safety)) return 'عطل في حساس الحرارة أو التيار (SENSOR_FAULT)';
-  if (isOverheatLocked(safety)) return 'حماية الحرارة مفعّلة (>= 65°C)';
+  if (isOverheatLocked(safety)) return `حماية الحرارة مفعّلة (>= ${overheatTripC}°C)`;
   if (isOvercurrentLatched(safety)) return 'قفل دائم بعد 3 فصلات تيار زائد — افحص الأحمال ثم فك القفل';
-  if (isOverloadLocked(safety)) return 'حماية زيادة الحمل مفعّلة (> 16A)';
+  if (isOverloadLocked(safety)) return `حماية زيادة الحمل مفعّلة (> ${maxRatedAmps}A)`;
   return null;
 }
 

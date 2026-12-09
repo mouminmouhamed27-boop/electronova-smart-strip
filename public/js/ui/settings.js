@@ -7,6 +7,19 @@ import { store } from '../core/store.js';
 export function initSettingsAndModals(controller, { showToast }) {
   let authMode = 'login';
   let pendingConfirmFn = null;
+  let googleInitializedClientId = null;
+  let googleScriptPromise = null;
+  let adminFilter = 'all';
+  let adminSearchQuery = '';
+
+  const ACCENT_LABELS = {
+    cobalt: 'أزرق (Cobalt)',
+    amber: 'ذهبي (Amber)',
+    cyan: 'سماوي (Cyan)',
+    emerald: 'زمردي (Emerald)',
+    coral: 'مرجاني (Coral)',
+    violet: 'بنفسجي (Violet)'
+  };
 
   const authModal = document.getElementById('authModal');
   const accountModal = document.getElementById('accountModal');
@@ -128,6 +141,77 @@ export function initSettingsAndModals(controller, { showToast }) {
     document.getElementById('authFormError')?.classList.add('hidden');
   }
 
+  function ensureGoogleGsiScript() {
+    if (window.google?.accounts?.id) return Promise.resolve(true);
+    if (googleScriptPromise) return googleScriptPromise;
+    googleScriptPromise = new Promise((resolve) => {
+      const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(Boolean(window.google?.accounts?.id)), { once: true });
+        existing.addEventListener('error', () => resolve(false), { once: true });
+        setTimeout(() => resolve(Boolean(window.google?.accounts?.id)), 3000);
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.defer = true;
+      s.onload = () => resolve(Boolean(window.google?.accounts?.id));
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+    return googleScriptPromise;
+  }
+
+  async function renderGoogleSignInButton(authConfig) {
+    const section = document.getElementById('googleSignInSection');
+    const container = document.getElementById('googleBtnContainer');
+    if (!section || !container) return;
+
+    const clientId = String(authConfig?.googleWebClientId || '').trim();
+    const enabled = Boolean(authConfig?.googleEnabled && clientId);
+    section.classList.toggle('hidden', !enabled);
+    if (!enabled) {
+      container.textContent = '';
+      return;
+    }
+
+    const loaded = await ensureGoogleGsiScript();
+    if (!loaded || !window.google?.accounts?.id) return;
+
+    if (googleInitializedClientId !== clientId) {
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response) => {
+          const errBox = document.getElementById('authFormError');
+          errBox?.classList.add('hidden');
+          try {
+            if (!response?.credential) throw new Error('بيانات اعتماد Google غير مكتملة');
+            await controller.googleLogin(response.credential);
+            closeModal(authModal);
+            showToast?.('تم تسجيل الدخول بحساب Google بنجاح', 'ok');
+          } catch (err) {
+            if (errBox) {
+              errBox.textContent = err.message || 'فشل تسجيل الدخول عبر Google';
+              errBox.classList.remove('hidden');
+            }
+          }
+        }
+      });
+      googleInitializedClientId = clientId;
+    }
+
+    container.textContent = '';
+    window.google.accounts.id.renderButton(container, {
+      theme: store.getState().theme === 'light' ? 'outline' : 'filled_black',
+      size: 'large',
+      shape: 'pill',
+      width: 280,
+      text: 'signin_with',
+      locale: 'ar'
+    });
+  }
+
   function openAuthModal(hint = null) {
     const errBox = document.getElementById('authFormError');
     if (hint && errBox) {
@@ -136,6 +220,11 @@ export function initSettingsAndModals(controller, { showToast }) {
     } else if (errBox) {
       errBox.classList.add('hidden');
     }
+    const authCfg = store.getState().authConfig || {};
+    const allowReg = authCfg.allowRegistration !== false;
+    document.getElementById('authTabsRow')?.classList.toggle('hidden', !allowReg);
+    if (!allowReg) setAuthTab('login');
+    renderGoogleSignInButton(authCfg);
     openModal(authModal);
     setTimeout(() => document.getElementById('authEmailInput')?.focus(), 40);
   }
@@ -379,6 +468,29 @@ export function initSettingsAndModals(controller, { showToast }) {
   document.getElementById('btnThemeTopbar')?.addEventListener('click', () => controller.toggleTheme());
   document.getElementById('btnThemeSettings')?.addEventListener('click', () => controller.toggleTheme());
 
+  document.querySelectorAll('#accentPickerGroup .accent-swatch-btn[data-accent-option]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      controller.applyAccent?.(btn.dataset.accentOption);
+    });
+  });
+
+  document.getElementById('btnRefreshAdminUsers')?.addEventListener('click', () => {
+    controller.refreshAdminUsers?.();
+  });
+  document.getElementById('adminUsersSearch')?.addEventListener('input', (e) => {
+    adminSearchQuery = String(e.target.value || '').trim().toLowerCase();
+    renderAdminUsersPanel(store.getState());
+  });
+  document.querySelectorAll('#adminUsersFilterPills [data-admin-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      adminFilter = btn.dataset.adminFilter || 'all';
+      document.querySelectorAll('#adminUsersFilterPills [data-admin-filter]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      renderAdminUsersPanel(store.getState());
+    });
+  });
+
   document.getElementById('btnAuthTopbar')?.addEventListener('click', () => {
     if (store.getState().user) {
       openAccountModal();
@@ -459,15 +571,20 @@ export function initSettingsAndModals(controller, { showToast }) {
   document.getElementById('btnCancelHomeProfile')?.addEventListener('click', () => {
     homeEditForm?.classList.add('hidden');
   });
-  homeEditForm?.addEventListener('submit', (e) => {
+  homeEditForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const homeName = inputHomeName?.value.trim();
     const homeDesc = inputHomeDesc?.value.trim();
     if (!homeName || !homeDesc) return;
-    controller.updateUiPrefs?.({ homeName, homeDesc });
+    const result = controller.saveHomeProfile
+      ? await controller.saveHomeProfile({ homeName, homeDesc })
+      : { synced: false };
+    if (!controller.saveHomeProfile) {
+      controller.updateUiPrefs?.({ homeName, homeDesc });
+    }
     syncHomeProfileUi();
     homeEditForm.classList.add('hidden');
-    showToast('تم حفظ بيانات المنزل', 'ok');
+    showToast(result?.synced ? 'تم حفظ ومزامنة بيانات المنزل مع السيرفر' : 'تم حفظ بيانات المنزل', 'ok');
   });
 
   // ── Safety & Connection Preference Switches ──
@@ -582,7 +699,145 @@ export function initSettingsAndModals(controller, { showToast }) {
     if (tone) el.classList.add(tone);
   }
 
+  function formatAdminDate(iso) {
+    if (!iso) return '—';
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return '—';
+    try {
+      return new Intl.DateTimeFormat('ar-EG', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(new Date(ms));
+    } catch (_) {
+      return new Date(ms).toLocaleDateString();
+    }
+  }
+
+  function renderAdminUsersPanel(st) {
+    const card = document.getElementById('adminUsersCard');
+    if (!card) return;
+    const isAdmin = Boolean(controller.isCurrentUserAdmin?.(st.user));
+    card.classList.toggle('hidden', !isAdmin);
+    if (!isAdmin) return;
+
+    const adminData = st.adminUsers;
+    const summary = adminData?.summary || {};
+    const allUsers = Array.isArray(adminData?.users) ? adminData.users : [];
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+
+    setVal('adminKpiTotal', summary.totalUsers ?? allUsers.length ?? 0);
+    setVal('adminKpiActive', summary.activeRecently ?? 0);
+    setVal('adminKpiGoogle', summary.googleUsers ?? 0);
+    setVal('adminKpiLinked', summary.linkedDevicesCount ?? 0);
+    setVal('adminStorageBadge', adminData?.storageMode === 'mongodb' ? 'MongoDB' : (adminData?.storageMode ? 'JSON Store' : 'DB'));
+
+    const statusBanner = document.getElementById('adminUsersStatusBanner');
+    if (statusBanner) {
+      if (st.adminUsersLoading && allUsers.length === 0) {
+        statusBanner.textContent = 'جاري تحميل قائمة المستخدمين...';
+        statusBanner.classList.remove('hidden', 'is-error');
+      } else if (st.adminUsersError) {
+        statusBanner.textContent = st.adminUsersError;
+        statusBanner.classList.remove('hidden');
+        statusBanner.classList.add('is-error');
+      } else {
+        statusBanner.classList.add('hidden');
+        statusBanner.classList.remove('is-error');
+      }
+    }
+
+    const filteredUsers = allUsers.filter((u) => {
+      if (adminFilter === 'admin' && !u.isAdmin) return false;
+      if (adminFilter === 'google' && u.authProvider !== 'google') return false;
+      if (adminFilter === 'email' && u.authProvider === 'google') return false;
+      if (adminFilter === 'active' && !u.isRecentlyActive) return false;
+      if (adminSearchQuery) {
+        const hay = `${u.name || ''} ${u.email || ''} ${u.deviceId || ''}`.toLowerCase();
+        if (!hay.includes(adminSearchQuery)) return false;
+      }
+      return true;
+    });
+
+    setVal('adminUsersCountBadge', `${filteredUsers.length} / ${allUsers.length}`);
+
+    const tbody = document.getElementById('adminUsersTableBody');
+    if (!tbody) return;
+    tbody.textContent = '';
+
+    if (filteredUsers.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.style.textAlign = 'center';
+      td.style.color = 'var(--mute)';
+      td.textContent = st.adminUsersLoading ? 'جاري التحميل...' : 'لا يوجد مستخدمون مطابقون.';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    filteredUsers.forEach((u) => {
+      const tr = document.createElement('tr');
+
+      const tdUser = document.createElement('td');
+      const nm = document.createElement('div');
+      nm.className = 'admin-user-name';
+      nm.textContent = u.name || 'User';
+      const em = document.createElement('div');
+      em.className = 'admin-user-email num';
+      em.dir = 'ltr';
+      em.textContent = u.email || '';
+      tdUser.appendChild(nm);
+      tdUser.appendChild(em);
+
+      const tdRole = document.createElement('td');
+      const rBadge = document.createElement('span');
+      rBadge.className = u.isAdmin ? 'badge badge-p1' : 'badge badge-p2';
+      rBadge.textContent = u.isAdmin ? 'أدمن' : 'عضو';
+      tdRole.appendChild(rBadge);
+
+      const tdProv = document.createElement('td');
+      const pBadge = document.createElement('span');
+      pBadge.className = u.authProvider === 'google' ? 'badge badge-ok' : 'badge badge-p2';
+      pBadge.textContent = u.authProvider === 'google' ? 'Google' : 'بريد';
+      tdProv.appendChild(pBadge);
+
+      const tdDev = document.createElement('td');
+      tdDev.className = 'num';
+      tdDev.dir = 'ltr';
+      tdDev.textContent = u.deviceId || '—';
+
+      const tdSeen = document.createElement('td');
+      tdSeen.className = 'num';
+      tdSeen.textContent = formatAdminDate(u.lastActiveAt || u.createdAt);
+
+      tr.appendChild(tdUser);
+      tr.appendChild(tdRole);
+      tr.appendChild(tdProv);
+      tr.appendChild(tdDev);
+      tr.appendChild(tdSeen);
+      tbody.appendChild(tr);
+    });
+  }
+
   function renderSettingsStatus(st) {
+    const activeAccent = st.accent || 'cobalt';
+    document.querySelectorAll('#accentPickerGroup .accent-swatch-btn[data-accent-option]').forEach((btn) => {
+      const isSelected = btn.dataset.accentOption === activeAccent;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
+    const accentLbl = document.getElementById('settingsAccentText');
+    if (accentLbl) accentLbl.textContent = ACCENT_LABELS[activeAccent] || ACCENT_LABELS.cobalt;
+
+    renderAdminUsersPanel(st);
+
     const btnAuthSettings = document.getElementById('btnAuthSettings');
     if (btnAuthSettings) {
       btnAuthSettings.className = st.user ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm';

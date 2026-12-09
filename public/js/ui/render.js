@@ -5,6 +5,7 @@
 import { store } from '../core/store.js';
 import { STRINGS, PRIORITY_LABELS } from '../strings.js';
 import {
+  getSafetyThresholds,
   isOverheatLocked,
   isOverloadLocked,
   isSensorFaultLocked,
@@ -14,7 +15,7 @@ import {
   getOutletTripInfo
 } from '../core/safety.js';
 import { renderPowerChart } from './chart.js';
-import { patchOutletCards } from './outletCards.js';
+import { patchOutletCards, resolveDeviceIconKey } from './outletCards.js';
 import { renderEnergyView } from './energyView.js';
 
 const PAGE_TITLES = {
@@ -92,9 +93,14 @@ function initQuickOutletsStrip(controller, openConfirmModal) {
   wrap.innerHTML = [1, 2, 3, 4].map((id) => `
     <div id="quickTile${id}" class="o-cell">
       <div class="o-top">
-        <div>
-          <div id="quickTileTitle${id}" class="o-name">مخرج ${id}</div>
-          <span id="quickTilePrio${id}" class="o-prio">${PRIORITY_LABELS[id] || `أولوية ${id}`}</span>
+        <div class="o-title-wrap">
+          <div class="o-3d-mini" aria-hidden="true">
+            <img id="quickTileImg${id}" class="o-3d-img" src="/assets/svg/devices-3d/${resolveDeviceIconKey(id)}-off.svg" alt="مخرج ${id}" width="21" height="21" loading="lazy">
+          </div>
+          <div style="min-width:0">
+            <div id="quickTileTitle${id}" class="o-name">مخرج ${id}</div>
+            <span id="quickTilePrio${id}" class="o-prio">${PRIORITY_LABELS[id] || `أولوية ${id}`}</span>
+          </div>
         </div>
         <button id="quickTileSwitch${id}" class="switch" type="button" role="switch" aria-checked="false" aria-label="تبديل مخرج ${id}">
           <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -153,20 +159,30 @@ function renderLoadProtectionLadder(state, ready) {
   const scaleFill = document.getElementById('loadScaleFill');
   const remEl = document.getElementById('loadRemainingCap');
   const warnBadge = document.getElementById('loadWarnBadge');
+  const th = getSafetyThresholds(state.safety);
   const amps = Number(state.safety?.totalAmps || 0);
-  const pct = state.isOnline ? Math.min(100, Math.max(0, (amps / 16) * 100)) : 0;
+  const pct = state.isOnline ? Math.min(100, Math.max(0, (amps / th.maxRatedAmps) * 100)) : 0;
 
   if (warnBadge) {
     warnBadge.classList.toggle('hidden', !(ready && isContinuousWarning(state.safety)));
   }
 
+  const shedSub = document.getElementById('loadShedSub');
+  if (shedSub) {
+    shedSub.innerHTML = `تخفيف تلقائي للأحمال: يُفصل أولاً المخرج 4 ثم 3 ثم 2 (المخرج 1 محمي) حتى حد <bdi dir="ltr" class="num">${th.maxRatedAmps.toFixed(1)} A</bdi>`;
+  }
+  const safeLbl = document.getElementById('loadScaleSafeLabel');
+  if (safeLbl) safeLbl.innerHTML = `<bdi dir="ltr" class="num">${th.safeContinuousAmps.toFixed(1)} A</bdi> حد آمن`;
+  const maxLbl = document.getElementById('loadScaleMaxLabel');
+  if (maxLbl) maxLbl.innerHTML = `<bdi dir="ltr" class="num">${th.maxRatedAmps.toFixed(1)} A</bdi> فصل الحماية`;
+
   if (scaleFill) {
     scaleFill.style.width = `${pct}%`;
-    scaleFill.style.background = amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)';
+    scaleFill.style.background = amps >= th.maxRatedAmps ? 'var(--danger)' : amps >= th.safeContinuousAmps ? 'var(--warn)' : 'var(--accent)';
   }
   if (remEl) {
-    const remVal = state.isOnline ? `${Math.max(0, 12.8 - amps).toFixed(2)} A` : '--';
-    remEl.innerHTML = `<span>السعة قبل الفصل التدريجي <bdi dir="ltr" class="num">${remVal}</bdi></span><span style="font-size:.7rem;font-weight:500;color:var(--mute)">الفصل التدريجي عند <bdi dir="ltr" class="num">12.8 A</bdi> • الفصل الكلي عند <bdi dir="ltr" class="num">16 A</bdi></span>`;
+    const remVal = state.isOnline ? `${Math.max(0, th.safeContinuousAmps - amps).toFixed(2)} A` : '--';
+    remEl.innerHTML = `<span>السعة قبل الفصل التدريجي <bdi dir="ltr" class="num">${remVal}</bdi></span><span style="font-size:.7rem;font-weight:500;color:var(--mute)">الفصل التدريجي عند <bdi dir="ltr" class="num">${th.safeContinuousAmps.toFixed(1)} A</bdi> • الفصل الكلي عند <bdi dir="ltr" class="num">${th.maxRatedAmps.toFixed(1)} A</bdi></span>`;
   }
   if (!ladder) return;
 
@@ -606,6 +622,21 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       controller.clearLogs();
     });
   }
+  const btnClearLogsSettings = document.getElementById('btnClearLogsSettings');
+  if (btnClearLogsSettings) {
+    btnClearLogsSettings.addEventListener('click', () => {
+      if (openConfirmModal) {
+        openConfirmModal({
+          heading: 'تأكيد مسح سجل النشاط',
+          message: 'سيتم حذف سجل النشاط والأحداث من السيرفر نهائياً. هل تريد المتابعة؟',
+          confirmText: 'نعم، امسح السجل',
+          onConfirm: () => controller.clearLogs()
+        });
+      } else {
+        controller.clearLogs();
+      }
+    });
+  }
   document.getElementById('btnDrawerExportCsv')?.addEventListener('click', () => controller.exportEnergyCsv());
   document.getElementById('btnBellLogs')?.addEventListener('click', () => controller.setActivityDrawerOpen(true));
   document.getElementById('btnOpenLogsFromHealth')?.addEventListener('click', () => controller.setActivityDrawerOpen(true));
@@ -847,9 +878,23 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       barTemp.style.background = tempColor;
     }
 
+    const canClearLogs = state.transportType !== 'backend' || Boolean(controller.isCurrentUserAdmin?.(state.user));
+    document.getElementById('btnClearLogs')?.classList.toggle('hidden', !canClearLogs);
+    document.getElementById('btnClearLogsSettings')?.classList.toggle('hidden', !canClearLogs);
+
+    const th = getSafetyThresholds(state.safety);
+    const totalLimBadge = document.getElementById('homeTotalLimitBadge');
+    if (totalLimBadge) totalLimBadge.innerHTML = `الحد <bdi dir="ltr" class="num">${th.maxRatedAmps.toFixed(1)} A</bdi>`;
+    const homeOutSub = document.getElementById('homeOutletsSub');
+    if (homeOutSub) homeOutSub.innerHTML = `4 مخارج، حد مستمر <bdi dir="ltr" class="num">${th.perOutletSafeAmps.toFixed(1)} A</bdi> لكل مخرج`;
+    const outletsSub = document.getElementById('outletsThresholdsSub');
+    if (outletsSub) {
+      outletsSub.innerHTML = `حد الأمان المستمر <bdi dir="ltr" class="num">${th.perOutletSafeAmps.toFixed(1)} A</bdi> للمخرج (قطع فوري عند <bdi dir="ltr" class="num">${th.perOutletMaxAmps.toFixed(1)} A</bdi>) — والحد الإجمالي للمشترك <bdi dir="ltr" class="num">${th.maxRatedAmps.toFixed(1)} A</bdi> (تحذير مستمر <bdi dir="ltr" class="num">${th.safeContinuousAmps.toFixed(1)} A</bdi>).`;
+    }
+
     const amps = Number(state.safety.totalAmps || 0);
-    const ampsPct = isOnline ? Math.min(100, Math.max(0, (amps / 16) * 100)) : 0;
-    const ampsColor = !isOnline ? 'var(--mute)' : (amps >= 16 ? 'var(--danger)' : amps >= 12.8 ? 'var(--warn)' : 'var(--accent)');
+    const ampsPct = isOnline ? Math.min(100, Math.max(0, (amps / th.maxRatedAmps) * 100)) : 0;
+    const ampsColor = !isOnline ? 'var(--mute)' : (amps >= th.maxRatedAmps ? 'var(--danger)' : amps >= th.safeContinuousAmps ? 'var(--warn)' : 'var(--accent)');
     const kpiAmps = document.getElementById('kpiAmps');
     const barAmps = document.getElementById('barAmps');
     const ampsFoot = document.getElementById('ampsFootNote');
@@ -867,8 +912,8 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       } else {
         kpiAmps.textContent = sensorFault && state.safety.isCurrentSensorFault ? 'ERR' : amps.toFixed(2);
         kpiAmps.classList.remove('muted');
-        kpiAmps.style.color = amps >= 16 ? 'var(--danger)' : '';
-        if (ampsFoot) ampsFoot.innerHTML = 'حد آمن مستمر <bdi dir="ltr" class="num">12.8 A</bdi>، حماية <bdi dir="ltr" class="num">16 A</bdi>';
+        kpiAmps.style.color = amps >= th.maxRatedAmps ? 'var(--danger)' : '';
+        if (ampsFoot) ampsFoot.innerHTML = `حد آمن مستمر <bdi dir="ltr" class="num">${th.safeContinuousAmps.toFixed(1)} A</bdi>، حماية <bdi dir="ltr" class="num">${th.maxRatedAmps.toFixed(1)} A</bdi>`;
       }
     }
     if (barAmps) {
@@ -985,6 +1030,7 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
 
     state.outlets.forEach((o) => {
       const tile = document.getElementById(`quickTile${o.id}`);
+      const imgEl = document.getElementById(`quickTileImg${o.id}`);
       const title = document.getElementById(`quickTileTitle${o.id}`);
       const prio = document.getElementById(`quickTilePrio${o.id}`);
       const sw = document.getElementById(`quickTileSwitch${o.id}`);
@@ -1001,15 +1047,22 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
       tile.classList.toggle('tripped', isTripped);
       tile.classList.toggle('tile-offline', !ready && !isTripped);
 
+      if (imgEl) {
+        const iconKey = resolveDeviceIconKey(o.id, o.name);
+        const nextSrc = `/assets/svg/devices-3d/${iconKey}-${ready && o.state ? 'on' : 'off'}.svg`;
+        if (imgEl.getAttribute('src') !== nextSrc) imgEl.setAttribute('src', nextSrc);
+      }
+
       if (title) {
         title.textContent = o.name ? o.name.split('/')[0].trim() : `مخرج ${o.id}`;
         title.title = title.textContent;
       }
       const pNum = o.priority || o.id;
       const prioWord = PRIORITY_LABELS[pNum] || `أولوية ${pNum}`;
+      const isProtected = Boolean(o.isProtected || o.protectedFromAllOff || pNum === 1);
       if (prio) {
-        prio.className = `o-prio${o.isProtected || pNum === 1 ? ' prot' : ''}`;
-        prio.textContent = o.isProtected || pNum === 1 ? `${prioWord} • محمي` : prioWord;
+        prio.className = `o-prio${isProtected ? ' prot' : ''}`;
+        prio.textContent = isProtected ? `${prioWord} • محمي من فصل الكل` : prioWord;
       }
 
       const isBlocked = !ready || (!o.state && (sensorFault || overheat || latched || overload));
@@ -1064,12 +1117,12 @@ export function initRenderer(controller, { openConfirmModal } = {}) {
           wattsEl.innerHTML = `<bdi dir="ltr" style="white-space:nowrap">${w} W</bdi>`;
           wattsEl.className = 'o-watts num';
         }
-        if (ampsEl) ampsEl.innerHTML = `<bdi dir="ltr" style="white-space:nowrap">${a.toFixed(2)} / 7 A</bdi>`;
+        if (ampsEl) ampsEl.innerHTML = `<bdi dir="ltr" style="white-space:nowrap">${a.toFixed(2)} / ${th.perOutletSafeAmps.toFixed(1)} A</bdi>`;
         if (barEl) {
-          const pct = o.state ? Math.min(100, Math.max(0, (a / 7) * 100)) : 0;
+          const pct = o.state ? Math.min(100, Math.max(0, (a / th.perOutletSafeAmps) * 100)) : 0;
           barEl.style.setProperty('--load-pct', `${pct.toFixed(1)}%`);
-          barEl.classList.toggle('load-warn', o.state && a >= 5 && a < 6.5);
-          barEl.classList.toggle('load-danger', o.state && a >= 6.5);
+          barEl.classList.toggle('load-warn', o.state && a >= th.perOutletSafeAmps * 0.72 && a < th.perOutletSafeAmps * 0.93);
+          barEl.classList.toggle('load-danger', o.state && a >= th.perOutletSafeAmps * 0.93);
         }
       }
     });
